@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-               BuildableName = "LivestreamRC.app"
-               BlueprintName = "LivestreamRC"
-               ReferencedContainer = "container:LivestreamRC.xcodeproj">
+               BuildableName = "PadelScoreboard.app"
+               BlueprintName = "PadelScoreboard"
+               ReferencedContainer = "container:PadelScoreboard.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -33,9 +33,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "00E356ED1AD99517003FC87E"
-               BuildableName = "LivestreamRCTests.xctest"
-               BlueprintName = "LivestreamRCTests"
-               ReferencedContainer = "container:LivestreamRC.xcodeproj">
+               BuildableName = "PadelScoreboardTests.xctest"
+               BlueprintName = "PadelScoreboardTests"
+               ReferencedContainer = "container:PadelScoreboard.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -55,9 +55,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-            BuildableName = "LivestreamRC.app"
-            BlueprintName = "LivestreamRC"
-            ReferencedContainer = "container:LivestreamRC.xcodeproj">
+            BuildableName = "PadelScoreboard.app"
+            BlueprintName = "PadelScoreboard"
+            ReferencedContainer = "container:PadelScoreboard.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -72,9 +72,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-            BuildableName = "LivestreamRC.app"
-            BlueprintName = "LivestreamRC"
-            ReferencedContainer = "container:LivestreamRC.xcodeproj">
+            BuildableName = "PadelScoreboard.app"
+            BlueprintName = "PadelScoreboard"
+            ReferencedContainer = "container:PadelScoreboard.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

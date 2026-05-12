@@ -1,0 +1,75 @@
+/**
+ * Streaming destinations.
+ *
+ * To add a new destination (e.g. Facebook Live, Kick), append one entry
+ * to PLATFORMS — no other file needs to change.
+ *
+ * Fields:
+ *   id            unique string used as keychain service suffix
+ *   label         user-facing name in the platform picker
+ *   color         accent color when selected (and the picker chip color)
+ *   inputMode     'streamKey' → user pastes a key, we build the full URL
+ *                 'fullUrl'   → user pastes the entire rtmp:// URL
+ *   inputLabel    section header above the text input
+ *   inputPlaceholder  placeholder text
+ *   persistKey    if true, save the entered value to Keychain per-platform
+ *   missingMessage  alert body shown when the input is empty on Go Live
+ *   buildUrl(value) → final RTMP URL passed to the native module
+ */
+export const PLATFORMS = [
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    color: '#FF0000',
+    inputMode: 'streamKey',
+    inputLabel: 'STREAM KEY',
+    inputPlaceholder: 'Paste your stream key here',
+    persistKey: true,
+    missingMessage: 'Please enter your YouTube stream key.',
+    buildUrl: key => `rtmp://a.rtmp.youtube.com/live2/${key}`,
+  },
+  {
+    id: 'twitch',
+    label: 'Twitch',
+    color: '#9146FF',
+    inputMode: 'streamKey',
+    inputLabel: 'STREAM KEY',
+    inputPlaceholder: 'Paste your stream key here',
+    persistKey: true,
+    missingMessage: 'Please enter your Twitch stream key.',
+    buildUrl: key => `rtmp://live.twitch.tv/live/${key}`,
+  },
+  {
+    id: 'tiktok',
+    label: 'TikTok',
+    color: '#010101',
+    inputMode: 'fullUrl',
+    inputLabel: 'TIKTOK RTMP URL',
+    inputPlaceholder: 'rtmp://...',
+    persistKey: false,
+    missingMessage:
+      'TikTok requires you to provide the full RTMP URL from your TikTok Live Studio.',
+    buildUrl: url => url,
+  },
+  {
+    id: 'custom',
+    label: 'Custom RTMP',
+    color: '#1565C0',
+    inputMode: 'fullUrl',
+    inputLabel: 'RTMP URL',
+    inputPlaceholder: 'rtmp://...',
+    persistKey: false,
+    missingMessage: 'Please enter a custom RTMP URL.',
+    buildUrl: url => url,
+  },
+];
+
+export function getPlatform(id) {
+  return PLATFORMS.find(p => p.id === id);
+}
+
+export function buildRtmpUrl(platformId, value) {
+  const p = getPlatform(platformId);
+  if (!p) throw new Error(`Unknown platform: ${platformId}`);
+  return p.buildUrl(value);
+}

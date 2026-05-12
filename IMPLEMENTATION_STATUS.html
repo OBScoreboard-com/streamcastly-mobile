@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PadelScoreboard — Implementation Status vs SRS v1.0</title>
+<style>
+  :root {
+    --bg: #0e1014;
+    --panel: #161a21;
+    --panel-2: #1c222b;
+    --border: #262d39;
+    --text: #e6e8eb;
+    --muted: #8b95a5;
+    --done: #2ea043;
+    --partial: #d29922;
+    --missing: #cf3c3c;
+    --info: #3b82f6;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { background: var(--bg); color: var(--text); margin: 0; font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+  header.doc { border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 28px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13px; }
+  h2 { font-size: 16px; margin: 32px 0 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  h2 .count { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  h3 { font-size: 13px; color: var(--muted); margin: 18px 0 6px; text-transform: uppercase; letter-spacing: 1px; }
+
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0 8px; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .stat .num { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .stat .lbl { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  .stat.done .num { color: var(--done); }
+  .stat.partial .num { color: var(--partial); }
+  .stat.missing .num { color: var(--missing); }
+  .stat.total .num { color: var(--text); }
+
+  .bar { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; display: flex; margin: 14px 0 4px; }
+  .bar > span { display: block; height: 100%; }
+  .bar .b-done { background: var(--done); }
+  .bar .b-partial { background: var(--partial); }
+  .bar .b-missing { background: var(--missing); }
+
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
+  th, td { text-align: left; padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--border); }
+  th { background: var(--panel-2); color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; }
+  tr:last-child td { border-bottom: none; }
+  td.id { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; width: 100px; }
+  td.req { width: 38%; }
+  td.prio { font-size: 12px; color: var(--muted); white-space: nowrap; width: 86px; }
+  td.status { width: 110px; }
+  td.notes { color: var(--muted); font-size: 13px; }
+  td.notes code { font-family: var(--mono); background: var(--panel-2); padding: 1px 5px; border-radius: 3px; font-size: 12px; color: #c4cad3; }
+
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; }
+  .pill.done { background: rgba(46, 160, 67, 0.15); color: var(--done); border: 1px solid rgba(46, 160, 67, 0.3); }
+  .pill.partial { background: rgba(210, 153, 34, 0.15); color: var(--partial); border: 1px solid rgba(210, 153, 34, 0.3); }
+  .pill.missing { background: rgba(207, 60, 60, 0.15); color: var(--missing); border: 1px solid rgba(207, 60, 60, 0.3); }
+  .pill.info    { background: rgba(59, 130, 246, 0.12); color: #6ea8ff; border: 1px solid rgba(59, 130, 246, 0.3); }
+  .pill.scope   { background: rgba(139, 149, 165, 0.12); color: var(--muted); border: 1px solid rgba(139, 149, 165, 0.3); }
+  .pill.must { background: rgba(207, 60, 60, 0.1); color: #f08a8a; }
+  .pill.should { background: rgba(210, 153, 34, 0.1); color: #e3b955; }
+  .pill.could { background: rgba(139, 149, 165, 0.1); color: var(--muted); }
+
+  .legend { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .legend .pill { margin-right: 8px; }
+
+  .callout { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--info); border-radius: 8px; padding: 14px 16px; margin: 16px 0; font-size: 13px; color: var(--muted); }
+  .callout strong { color: var(--text); }
+  .callout.warn { border-left-color: var(--partial); }
+  .callout.muted { border-left-color: var(--muted); }
+  .callout.good { border-left-color: var(--done); }
+
+  ul.bullets { margin: 8px 0; padding-left: 20px; }
+  ul.bullets li { margin: 4px 0; color: var(--muted); }
+  ul.bullets li strong { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc">
+  <h1>PadelScoreboard — Implementation Status</h1>
+  <div class="sub">Cross-check against <em>Software Requirements Specification v1.0 — Mobile App</em> (07 April 2026). Updated 12 May 2026. <strong>v1 scope: padel only.</strong></div>
+</header>
+
+<div class="summary">
+  <div class="stat total"><div class="num">37</div><div class="lbl">In-scope FRs</div></div>
+  <div class="stat done"><div class="num">26</div><div class="lbl">Done</div></div>
+  <div class="stat partial"><div class="num">6</div><div class="lbl">Partial</div></div>
+  <div class="stat missing"><div class="num">5</div><div class="lbl">Not started</div></div>
+</div>
+
+<div class="bar" title="Progress across the 37 in-scope functional requirements (tennis FR-SC-01 and pickleball FR-SC-03 excluded)">
+  <span class="b-done"      style="width: 70.3%"></span>
+  <span class="b-partial"   style="width: 16.2%"></span>
+  <span class="b-missing"   style="width: 13.5%"></span>
+</div>
+<div class="legend">
+  <span class="pill done">Done</span>
+  <span class="pill partial">Partial</span>
+  <span class="pill missing">Not started</span>
+  <span class="pill scope">Out of scope</span>
+  &middot; Priority badges (<span class="pill must">Must</span> <span class="pill should">Should</span> <span class="pill could">Could</span>) reflect SRS MoSCoW prioritisation.
+</div>
+
+<div class="callout warn">
+  <strong>Scope — Padel-only.</strong> The original SRS calls for three scoring engines (tennis, padel, pickleball). For v1 <strong>only padel is in scope</strong>. Tennis (FR-SC-01) and pickleball (FR-SC-03) are reclassified <em>Out of scope</em> below and excluded from completion counts. The acceptance criterion in §10 ("all three scoring engines pass unit tests") is reduced to padel only. The setup UI still lists "Pickleball Blue" as a scoreboard skin — this is a visual template name and not a scoring engine, but should be renamed before M0 to avoid client confusion (suggest <code>court-blue</code>).
+</div>
+
+<div class="callout good">
+  <strong>Big picture.</strong> Streaming + overlay engine (Phases 2 &amp; 3) is complete: RTMP to YouTube/Twitch/TikTok/custom, native overlay compositing, reconnect, bitrate monitoring, secure key storage. <strong>Padel scoring engine + undo/redo + unit tests are done.</strong> <strong>Firebase Auth (email + Google) is wired end to end.</strong> Settings screen exists with sign-out. The remaining gap is the Firestore data layer (match history, template persistence, R2 logos, cross-device sync), and a handful of correctness gaps in streaming lifecycle (FR-ST-10 background disconnect) and overlay behaviour (FR-OV-08 resolution downgrade). <strong>M0 (Alpha) is now achievable</strong> as soon as the FR-ST-10 lifecycle gap is closed.
+</div>
+
+<!-- ─────────────────────────── §1.3 Product Goals ─────────────────────────── -->
+<h2>1.3 Product Goals (per SRS §1.3)</h2>
+<table>
+  <thead><tr><th>Goal</th><th></th><th></th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="req">Single-user live sports streaming with real-time scoreboard from a smartphone.</td><td></td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Padel scoring engine + overlay compositing + streaming pipeline all integrated in <code>StreamScreen.js</code>.</td></tr>
+    <tr><td class="req">RTMP to YouTube, Twitch, TikTok, or any custom destination.</td><td></td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">All four supported via <code>src/modules/platforms.js</code>; URLs built from a single registry.</td></tr>
+    <tr><td class="req">Native on-device compositing before H.264 encoding.</td><td></td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">iOS via <code>CISourceOverCompositing</code>; Android via <code>ImageObjectFilterRender</code> on <code>OpenGlView</code>. Burned into bitstream.</td></tr>
+    <tr><td class="req">Accurate undo/redo-capable scoring for tennis, padel, pickleball. <em>(Padel-only for v1.)</em></td><td></td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Padel engine in <code>src/scoring/padel.js</code> with full deuce, advantage, tiebreak, golden-point support; undo/redo in <code>usePadelScore.js</code>; unit tests in <code>__tests__/scoring/padel.test.js</code>.</td></tr>
+    <tr><td class="req">Persist match history, team templates, stream presets across sessions via cloud sync.</td><td></td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">Firestore not installed (<code>@react-native-firebase/firestore</code> absent from <code>package.json</code>). Stream keys are persisted locally in Keychain only.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §2 Users ─────────────────────────── -->
+<h2>2. Users &amp; Stakeholders (per SRS §2)</h2>
+<div class="callout muted">Informational, not a testable requirement. Three target user types are listed in the SRS: <strong>sports club operator</strong>, <strong>content creator</strong>, <strong>tournament organiser</strong>. The app does not currently distinguish between them in any way (no role concept, no operator vs admin views).</div>
+
+<!-- ─────────────────────────── §3 Tech Stack ─────────────────────────── -->
+<h2>3.2 Technology Decisions (per SRS §3.2)</h2>
+<p class="legend">Verifies whether each prescribed technology layer is actually used in the codebase.</p>
+<table>
+  <thead><tr><th>Layer</th><th>Prescribed</th><th></th><th>Status</th><th>Actually used</th></tr></thead>
+  <tbody>
+    <tr><td class="id">Mobile framework</td><td class="req">Bare React Native (not Expo).</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Bare RN 0.85.2, New Arch enabled. <code>package.json</code> + <code>ios/Podfile</code> + Gradle direct config.</td></tr>
+    <tr><td class="id">Android streaming</td><td class="req">Camera2 + MediaCodec + RTMP client.</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">RootEncoder <code>GenericCamera2</code> wraps Camera2 + MediaCodec + native RTMP.</td></tr>
+    <tr><td class="id">iOS streaming</td><td class="req">AVFoundation + VideoToolbox + RTMP client.</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>AVCaptureSession</code> + HaishinKit (uses VideoToolbox internally for H.264).</td></tr>
+    <tr><td class="id">Android overlay</td><td class="req">OpenGL ES (SurfaceTexture + GLSL shader).</td><td></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">RootEncoder <code>ImageObjectFilterRender</code> on its <code>OpenGlView</code> — SurfaceTexture-backed and ships GLSL shaders, but we don't own a custom shader. Strict reading of SRS may want one.</td></tr>
+    <tr><td class="id">iOS overlay</td><td class="req">CIFilter — CISourceOverCompositing.</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Exact filter name used in <code>StreamingModule.swift</code>.</td></tr>
+    <tr><td class="id">Authentication</td><td class="req">Firebase Auth (email/password + social).</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>@react-native-firebase/auth</code> + <code>@react-native-google-signin/google-signin</code>. <code>GoogleService-Info.plist</code> in iOS target, <code>google-services.json</code> in <code>android/app/</code>, plugins wired.</td></tr>
+    <tr><td class="id">Database</td><td class="req">Cloud Firestore.</td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes"><code>@react-native-firebase/firestore</code> not installed.</td></tr>
+    <tr><td class="id">File storage</td><td class="req">Cloudflare R2 (logos, assets).</td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">No R2 SDK / no upload UI.</td></tr>
+    <tr><td class="id">Secret storage</td><td class="req">iOS Keychain / Android Keystore.</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>react-native-keychain</code>, <code>WHEN_UNLOCKED_THIS_DEVICE_ONLY</code>, per-platform service IDs.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §4.1 Authentication ─────────────────────────── -->
+<h2>4.1 Authentication <span class="count">— 4 / 4 done</span></h2>
+<table>
+  <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">FR-AU-01</td><td class="req">Email/password registration and login.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>signInEmail</code> / <code>signUpEmail</code> in <code>src/auth/AuthContext.js</code> wrap <code>auth().signInWithEmailAndPassword</code> / <code>createUserWithEmailAndPassword</code>. Email/Password provider enabled in Firebase console. UI: <code>LoginScreen.js</code>, <code>RegisterScreen.js</code>.</td></tr>
+    <tr><td class="id">FR-AU-02</td><td class="req">Social login (≥1 OAuth provider).</td><td class="prio"><span class="pill should">Should</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Google Sign-In via <code>@react-native-google-signin</code> → exchange ID token for Firebase credential via <code>auth.GoogleAuthProvider.credential</code>. Web client ID in <code>src/auth/firebase.js</code>. iOS URL scheme (<code>REVERSED_CLIENT_ID</code>) wired in <code>Info.plist</code>.</td></tr>
+    <tr><td class="id">FR-AU-03</td><td class="req">Sessions persist across restarts.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>auth().onAuthStateChanged</code> in <code>AuthProvider</code> restores the user on cold start; gated nav in <code>AppNavigator.js</code> shows authed routes when <code>user</code> is non-null.</td></tr>
+    <tr><td class="id">FR-AU-04</td><td class="req">Sign out from settings screen.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>SettingsScreen.js</code> calls <code>signOut()</code> (clears both Google session and Firebase). Confirmation alert wraps the action.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §4.2 Streaming ─────────────────────────── -->
+<h2>4.2 Camera &amp; Streaming Engine <span class="count">— 12 / 13 done, 1 partial</span></h2>
+<table>
+  <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">FR-ST-01</td><td class="req">Capture live video from rear camera.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">iOS: <code>AVCaptureDevice.default(…, position: .back)</code>. Android: <code>GenericCamera2</code> default rear.</td></tr>
+    <tr><td class="id">FR-ST-02</td><td class="req">H.264 video, AAC audio.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">iOS: <code>kVTProfileLevel_H264_Main_AutoLevel</code>. Android: RootEncoder defaults (H.264 + AAC).</td></tr>
+    <tr><td class="id">FR-ST-03</td><td class="req">RTMP transmit to user-configured destination.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">iOS HaishinKit <code>RTMPConnection</code>; Android RootEncoder <code>startStream(url)</code>.</td></tr>
+    <tr><td class="id">FR-ST-04</td><td class="req">YouTube Live RTMP output.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>rtmp://a.rtmp.youtube.com/live2/&lt;key&gt;</code> in <code>platforms.js</code>.</td></tr>
+    <tr><td class="id">FR-ST-05</td><td class="req">Twitch RTMP output.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>rtmp://live.twitch.tv/live/&lt;key&gt;</code>.</td></tr>
+    <tr><td class="id">FR-ST-06</td><td class="req">TikTok (user-supplied URL).</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Setup screen routes TikTok through the <code>fullUrl</code> input mode; key not persisted (regenerated per session by TikTok).</td></tr>
+    <tr><td class="id">FR-ST-07</td><td class="req">Custom RTMP URL.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Native module accepts any RTMP URL string.</td></tr>
+    <tr><td class="id">FR-ST-08</td><td class="req">Auto-reconnect with exponential backoff.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Both platforms: <code>2^attempt</code> seconds capped at 30s. iOS via <code>Timer</code> + retry, Android via <code>streamClient.reTry</code>.</td></tr>
+    <tr><td class="id">FR-ST-09</td><td class="req">Real-time bitrate monitor; downgrade on thermal throttle.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">2-second loop. Heuristic: actual &lt; 50–60% of target → emit <code>onThermalThrottle</code> + drop bitrate to 60%. Does not read <code>ProcessInfo.thermalState</code> directly.</td></tr>
+    <tr><td class="id">FR-ST-10</td><td class="req">Clean disconnect when app is killed or backgrounded.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">Both modules expose <code>teardown()</code> but it's only invoked on explicit <code>stopStream()</code>. <strong>No <code>AppState</code> listener in JS, no <code>applicationWillResignActive</code> hook in <code>AppDelegate.swift</code></strong> — backgrounding leaves the stream running until the OS kills the process. Small fix; M0-blocking.</td></tr>
+    <tr><td class="id">FR-ST-11</td><td class="req">Stream keys in iOS Keychain / Android Keystore; never sent to backend.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>src/utils/secureStorage.js</code>. Per-platform service IDs <code>com.livestreamrc.streamkey.&lt;platform&gt;</code>.</td></tr>
+    <tr><td class="id">FR-ST-12</td><td class="req">Live connection status indicator in UI.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>StreamStatusIndicator.js</code> — pulsing dot, IDLE/CONNECTING/LIVE/RECONNECTING/ERROR + duration + bitrate.</td></tr>
+    <tr><td class="id">FR-ST-13</td><td class="req">Single shared native session (camera + overlay).</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">iOS: one <code>AVCaptureSession</code> owned by the streaming module; preview attaches via <code>StreamingSessionReady</code> notification. Android: <code>GenericCamera2</code> renders into the same <code>OpenGlView</code> as the preview.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §4.3 Overlay ─────────────────────────── -->
+<h2>4.3 Scoreboard Overlay <span class="count">— 5 / 8 done, 3 partial</span></h2>
+<table>
+  <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">FR-OV-01</td><td class="req">Render scoreboard PNG in React Native.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>ScoreboardOverlay</code> rendered hidden + captured via <code>react-native-view-shot</code> as base64 PNG on every score change.</td></tr>
+    <tr><td class="id">FR-OV-02</td><td class="req">Pass PNG to native and composite before H.264 encode.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>StreamingModule.updateOverlay(base64)</code> on both platforms; iOS composites in the <code>captureOutput</code> delegate before <code>stream.append</code>; Android sets the bitmap on the GL filter that runs before encode.</td></tr>
+    <tr><td class="id">FR-OV-03</td><td class="req">Baked into outgoing stream — no client-side software needed.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Compositing happens before encode → overlay is part of the H.264 bitstream visible to all YouTube/Twitch/TikTok viewers.</td></tr>
+    <tr><td class="id">FR-OV-04</td><td class="req">Sustain 30 fps under typical thermal conditions.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">Configured at 30 fps on both platforms; <strong>not yet measured</strong> on the SRS reference devices (iPhone 12, Galaxy S20). Pending field test.</td></tr>
+    <tr><td class="id">FR-OV-05</td><td class="req">Score updates composite without interrupting the stream.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Overlay swap is a single <code>setImage</code> / <code>CIImage</code> assignment — does not touch encoder state. Verified by inspection of update path.</td></tr>
+    <tr><td class="id">FR-OV-06</td><td class="req">Android: OpenGL ES + GLSL shader (SurfaceTexture pipeline).</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">Implemented via RootEncoder's <code>ImageObjectFilterRender</code> on its <code>OpenGlView</code>. Functionally satisfies the requirement, but <em>we do not own a custom GLSL shader</em>. SRS reviewer should confirm this is acceptable.</td></tr>
+    <tr><td class="id">FR-OV-07</td><td class="req">iOS: CIFilter (CISourceOverCompositing).</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Exact filter name used in <code>StreamingModule.swift</code>.</td></tr>
+    <tr><td class="id">FR-OV-08</td><td class="req">Auto-downgrade to 720p on thermal throttle.</td><td class="prio"><span class="pill should">Should</span></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes"><strong>We downgrade bitrate, not resolution.</strong> The "720p" badge in <code>StreamStatusIndicator</code> is a static label that appears regardless of actual resolution. Either implement true resolution downgrade or rename the badge.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §4.4 Scoring ─────────────────────────── -->
+<h2>4.4 Scoring Engines <span class="count">— 2 / 3 done, 1 partial, 2 out of scope (padel-only v1)</span></h2>
+<div class="callout good"><strong>Padel scoring complete.</strong> Pure-function engine in <code>src/scoring/padel.js</code> handles points (0/15/30/40), deuce, advantage, golden-point (configurable), tiebreak (with 1-2-2-2 server pattern), set completion (6 by 2, 7-5, 7-6 via tiebreak), and best-of-N sets. <code>usePadelScore.js</code> wraps the engine with command-pattern undo/redo using past/future state arrays. Unit tests in <code>__tests__/scoring/padel.test.js</code>.</div>
+<table>
+  <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">FR-SC-01</td><td class="req">Tennis: sets, games, tiebreaks, advantage, deuce.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill scope">Out of scope</span></td><td class="notes">Deferred from v1 per scope decision. Not blocking M0/M1. (Padel engine already covers all of these mechanics — a tennis variant would be a small config shift, easy to add later.)</td></tr>
+    <tr><td class="id">FR-SC-02</td><td class="req">Padel with configurable golden-point option.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Engine: <code>src/scoring/padel.js</code>. Golden-point branch in <code>awardGamePoint</code> (at 3-3, next point ends the game). Config exposed via <code>defaultConfig({ goldenPoint })</code> and wired through <code>usePadelScore({ goldenPoint })</code> in <code>StreamScreen.js:52</code>.</td></tr>
+    <tr><td class="id">FR-SC-03</td><td class="req">Pickleball: rally scoring + side-out.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill scope">Out of scope</span></td><td class="notes">Deferred from v1. The "Pickleball Blue" template in <code>src/components/scoreboards/index.js</code> is only a visual skin (no scoring engine attached) — rename to <code>court-blue</code> before M0 to avoid confusing reviewers.</td></tr>
+    <tr><td class="id">FR-SC-04</td><td class="req">Undo/redo of the last action. <em>(Padel only in v1.)</em></td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Full history (not just last action) via <code>past</code>/<code>future</code> arrays in <code>usePadelScore.js</code>. <code>canUndo</code>/<code>canRedo</code> flags exposed for UI gating.</td></tr>
+    <tr><td class="id">FR-SC-05</td><td class="req">Match state local during play; Firestore writes only on save / template ops.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes"><strong>Local-during-match: ✓</strong> — state lives in <code>useState</code> inside the hook, zero network calls per point. <strong>Firestore-on-save: ✗</strong> — Firestore isn't installed, no "save match" action exists. Closing this requires the FR-DA-* work below.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §4.5 Data ─────────────────────────── -->
+<h2>4.5 Data, Templates &amp; Match History <span class="count">— 0 / 5 done</span></h2>
+<div class="callout warn"><strong>Largest in-scope gap.</strong> Firestore is not installed; there is no match save flow, no template persistence, and no R2 logo upload. This blocks M1 (Launch) acceptance criterion 6 ("cross-device template sync within 5 seconds") and criterion 4 ("field test… save match").</div>
+<table>
+  <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">FR-DA-01</td><td class="req">Persist completed matches to Firestore.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">No <code>@react-native-firebase/firestore</code>. Proposed schema: <code>users/{uid}/matches/{matchId}</code> with <code>{ teamA, teamB, finalScore, setHistory, winner, goldenPoint, durationSec, streamedTo, endedAt }</code>.</td></tr>
+    <tr><td class="id">FR-DA-02</td><td class="req">Browse and delete past matches.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">No history screen.</td></tr>
+    <tr><td class="id">FR-DA-03</td><td class="req">Team templates (names, logos, colours, stream presets).</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes"><code>TemplatesScreen.js</code> currently lists hard-coded visual scoreboard skins, not user-editable presets. Needs a template editor (team names, scoreboard skin choice, goldenPoint, setsToWin) backed by <code>users/{uid}/templates/{templateId}</code>.</td></tr>
+    <tr><td class="id">FR-DA-04</td><td class="req">Logo upload to Cloudflare R2.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">No R2 client, no logo picker. Will require an image picker (e.g. <code>react-native-image-picker</code>) + a signed-URL upload flow.</td></tr>
+    <tr><td class="id">FR-DA-05</td><td class="req">Real-time cross-device sync via Firestore listeners.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">Blocked on FR-DA-01/03. Firestore <code>onSnapshot</code> listeners give this for free once collections exist.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §4.6 UI ─────────────────────────── -->
+<h2>4.6 Settings &amp; UI <span class="count">— 3 / 4 done, 1 partial</span></h2>
+<table>
+  <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">FR-UI-01</td><td class="req">Landscape as primary orientation.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Locked at three layers: iOS <code>Info.plist</code> (<code>UISupportedInterfaceOrientations</code>), Android <code>MainActivity</code> manifest (<code>android:screenOrientation="landscape"</code>), <code>AppNavigator</code> screen options.</td></tr>
+    <tr><td class="id">FR-UI-02</td><td class="req">One-handed operation in landscape.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">StreamScreen has a right-side control panel — but only the right hand is reachable. Setup &amp; Templates screens scroll vertically and aren't one-handed-friendly. No left/right-hand mode toggle.</td></tr>
+    <tr><td class="id">FR-UI-03</td><td class="req">Dark mode.</td><td class="prio"><span class="pill should">Should</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Hardcoded dark palette throughout. No system-theme follow / no toggle — sufficient for SRS wording.</td></tr>
+    <tr><td class="id">FR-UI-04</td><td class="req">Settings screen — account, stream keys, app prefs.</td><td class="prio"><span class="pill must">Must</span></td><td class="status"><span class="pill done">Done</span></td><td class="notes"><code>SettingsScreen.js</code> reachable from the Templates stack. Shows account email + sign-out. Stream-key management is per-platform on the Setup screen (acceptable — keys are platform-scoped).</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §5 NFR ─────────────────────────── -->
+<h2>5. Non-Functional Requirements <span class="count">— some unverified</span></h2>
+<table>
+  <thead><tr><th>ID</th><th>Requirement</th><th></th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">NFR-01</td><td class="req">30 fps on iPhone 12 / Galaxy S20 reference devices.</td><td></td><td class="status"><span class="pill partial">Unverified</span></td><td class="notes">Code is configured for 30 fps. No profiling run on reference hardware has been recorded.</td></tr>
+    <tr><td class="id">NFR-02</td><td class="req">≤1 frame compositing latency.</td><td></td><td class="status"><span class="pill partial">Unverified</span></td><td class="notes">Compositing path is single-pass on both platforms (no extra buffer ring). Not measured.</td></tr>
+    <tr><td class="id">NFR-03</td><td class="req">Auto-reconnect + 1-hour stability test pre-launch.</td><td></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">Reconnect implemented (FR-ST-08). Stability test not run.</td></tr>
+    <tr><td class="id">NFR-04</td><td class="req">Stream keys: secure enclave only; not logged / not transmitted.</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">No logging of key values; Firestore not yet used for keys (and won't be). Keychain-backed.</td></tr>
+    <tr><td class="id">NFR-05</td><td class="req">iOS 15+ on iPhone 12; Android 11+ on Galaxy S20.</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">iOS deployment target 15.1 (<code>PadelScoreboard.xcodeproj</code>). Android <code>compileSdk=36</code>, <code>targetSdk=36</code>, <code>minSdk=24</code> (works on Android 7+; broader than the SRS minimum).</td></tr>
+    <tr><td class="id">NFR-06</td><td class="req">Test on Samsung/Pixel/Xiaomi; MediaCodec fallback profile.</td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">No fallback profile logic in <code>StreamingModule.kt</code>. Multi-vendor testing matrix not run.</td></tr>
+    <tr><td class="id">NFR-07</td><td class="req">Backend infra &lt; $50/mo for first year.</td><td></td><td class="status"><span class="pill info">On track</span></td><td class="notes">Only Firebase Auth in use today (free tier). Firestore + R2 free tiers also generous. See §9 cost reference.</td></tr>
+    <tr><td class="id">NFR-08</td><td class="req">Source delivered with architecture / API / setup docs.</td><td></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes"><code>CLAUDE.md</code> covers architecture. No customer-facing setup guide or API doc yet. <code>README.md</code> is the stock RN template.</td></tr>
+    <tr><td class="id">NFR-09</td><td class="req">App Store + Play Store submission.</td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">Bundle IDs (<code>com.padelscoreboard</code>) set; no provisioning profiles, store listings, or Fastlane config in repo.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §6.1 Phases ─────────────────────────── -->
+<h2>6.1 Phase Progress (per SRS §6.1)</h2>
+<table>
+  <thead><tr><th>Phase</th><th>Deliverables</th><th>Weeks</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">1 — Foundation</td><td class="req">Project scaffold, monorepo, CI/CD, camera preview, Firebase Auth, navigation shell, streaming spike, Cloudflare R2 setup.</td><td class="prio">1–2</td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">RN scaffold + navigation shell + streaming spike + Firebase Auth in. <strong>R2 and CI/CD still missing.</strong></td></tr>
+    <tr><td class="id">2 — Streaming Engine</td><td class="req">Native RTMP, lifecycle, multi-platform, bitrate, stream keys, kill handler.</td><td class="prio">2–4</td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">All present except clean background-disconnect (FR-ST-10). Small fix.</td></tr>
+    <tr><td class="id">3 — Overlay Engine</td><td class="req">PNG render → native composite → 30 fps profile.</td><td class="prio">4–5</td><td class="status"><span class="pill done">Done</span></td><td class="notes">Compositing pipeline complete on both platforms; 30 fps reference-device profile not yet recorded.</td></tr>
+    <tr><td class="id">4 — Scoring Logic</td><td class="req">Padel scoring engine + undo/redo + match state. <em>(Tennis &amp; pickleball deferred.)</em></td><td class="prio">2–4</td><td class="status"><span class="pill done">Done</span></td><td class="notes">Padel engine + undo/redo + unit tests all in. Local-during-match state confirmed.</td></tr>
+    <tr><td class="id">5 — Data &amp; Templates</td><td class="req">Firestore, history, templates, R2 logos, sync.</td><td class="prio">5–6</td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">Single largest remaining work item.</td></tr>
+    <tr><td class="id">6 — Polish</td><td class="req">Settings, dark mode, one-handed UX.</td><td class="prio">7</td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">Settings + dark mode done. One-handed UX still needs work on Setup/Templates screens.</td></tr>
+    <tr><td class="id">7 — Testing &amp; Launch</td><td class="req">Engine unit tests, 1-hour stability, field test, store submit.</td><td class="prio">8</td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">Padel unit tests in. Stability test, field test, and store submission not yet started.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §6.2 Milestones ─────────────────────────── -->
+<h2>6.2 Milestones (per SRS §6.2)</h2>
+<table>
+  <thead><tr><th>Milestone</th><th>Target</th><th>Criteria</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">M0 — Alpha</td><td class="prio">End of Week 5</td><td class="req">Camera streaming with scoreboard overlay works on both platforms; scoring engines complete and tested. <em>(Reduced to padel-only for v1.)</em></td><td class="status"><span class="pill partial">Near</span></td><td class="notes">Streaming + overlay + padel scoring + tests all done. <strong>Only blocker:</strong> FR-ST-10 background-disconnect hook. Estimated ~30 min of work.</td></tr>
+    <tr><td class="id">M1 — Launch</td><td class="prio">End of Week 8</td><td class="req">App live on Apple App Store and Google Play Store.</td><td class="status"><span class="pill missing">Blocked</span></td><td class="notes">Blocked on FR-DA-* (Firestore + R2), CI/CD (Fastlane), 1-hr stability test, store listings, and remaining polish.</td></tr>
+    <tr><td class="id">M2 — Handover</td><td class="prio">End of Week 10</td><td class="req">2-week post-launch bug-fix window complete; source code, documentation, and infrastructure configs delivered.</td><td class="status"><span class="pill missing">Blocked</span></td><td class="notes">Cannot start until M1.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §7 Risks ─────────────────────────── -->
+<h2>7. Risks &amp; Mitigations (per SRS §7)</h2>
+<table>
+  <thead><tr><th>Risk</th><th>Impact</th><th>Mitigation called for</th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="req">Native streaming module complexity.</td><td class="prio">2–4 wk delay</td><td class="req">Week-1 spike (camera+overlay+RTMP PoC) on both platforms; reference RootEncoder + HaishinKit.</td><td class="status"><span class="pill done">Mitigated</span></td><td class="notes">Spike done — both platforms produce a live stream with overlay. Both libraries integrated.</td></tr>
+    <tr><td class="req">Android codec fragmentation.</td><td class="prio">2–4 wk delay</td><td class="req">Test across Samsung/Pixel/Xiaomi; MediaCodec fallback to lower profile.</td><td class="status"><span class="pill missing">Open</span></td><td class="notes">No multi-vendor testing. No fallback profile in <code>StreamingModule.kt</code>.</td></tr>
+    <tr><td class="req">Overlay frame drops.</td><td class="prio">1–2 wk delay</td><td class="req">Cap at 30 fps; native profiling; auto-downgrade to 720p on thermal.</td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">30 fps cap in place; bitrate downgrade in place. <em>Resolution</em> downgrade is not (FR-OV-08). No profiling done.</td></tr>
+    <tr><td class="req">Firestore write hotspots.</td><td class="prio">1 wk delay</td><td class="req">Match state local-only during play; Firestore only on save.</td><td class="status"><span class="pill info">Design-ready</span></td><td class="notes">Scoring engine already keeps state local — once Firestore is added, FR-SC-05 design enforces this naturally.</td></tr>
+    <tr><td class="req">App Store review delays.</td><td class="prio">1 wk delay</td><td class="req">Submit early; clear streaming use-case in store listing.</td><td class="status"><span class="pill missing">Open</span></td><td class="notes">No submission begun. Listing copy not drafted.</td></tr>
+    <tr><td class="req">TikTok RTMP access (1k follower minimum).</td><td class="prio">Informational</td><td class="req">App accepts any RTMP URL; no special TikTok integration needed.</td><td class="status"><span class="pill done">Mitigated</span></td><td class="notes">Setup screen treats TikTok as a custom-URL platform — exactly the SRS recommendation.</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §8 Deliverables & Exclusions ─────────────────────────── -->
+<h2>8.1 Included Deliverables (per SRS §8.1)</h2>
+<table>
+  <thead><tr><th>Deliverable</th><th></th><th></th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="id">Repo</td><td class="req">Source via Git repository.</td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Local repo on <code>main</code>.</td></tr>
+    <tr><td class="id">Stores</td><td class="req">App Store + Google Play submission.</td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">—</td></tr>
+    <tr><td class="id">Support</td><td class="req">2-week post-launch bug-fix support.</td><td></td><td class="status"><span class="pill missing">Pending launch</span></td><td class="notes">—</td></tr>
+    <tr><td class="id">Docs</td><td class="req">Technical docs: architecture, API surface, setup guide.</td><td></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes"><code>CLAUDE.md</code> covers architecture; no client-facing API/setup doc.</td></tr>
+    <tr><td class="id">Firebase</td><td class="req">Firebase project setup &amp; configuration.</td><td></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">Project created, Auth enabled (Email + Google), iOS + Android apps registered, config files installed. <strong>Firestore not yet provisioned.</strong></td></tr>
+    <tr><td class="id">R2</td><td class="req">Cloudflare R2 bucket setup.</td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">—</td></tr>
+    <tr><td class="id">CI/CD</td><td class="req">CI/CD pipeline — Fastlane for iOS &amp; Android builds.</td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">No <code>fastlane/</code> directory; no GitHub Actions / equivalent.</td></tr>
+  </tbody>
+</table>
+
+<h2>8.2 Exclusions (per SRS §8 / §1.4)</h2>
+<div class="callout muted">Per SRS, the following are <strong>explicitly out of scope</strong> for this engagement and should NOT be expected as deliverables:
+  <ul class="bullets">
+    <li>Marketing &amp; user acquisition.</li>
+    <li>Ongoing maintenance after the 2-week post-launch support window.</li>
+    <li>UI/UX design assets (the spec defers visual design — code currently uses ad-hoc dark styling).</li>
+  </ul>
+</div>
+
+<!-- ─────────────────────────── §9 Infrastructure Cost ─────────────────────────── -->
+<h2>9. Infrastructure Cost Reference (per SRS §9)</h2>
+<p class="legend">Informational; not a deliverable. Provided in the SRS for the client's budget planning. Total expected: <strong>~$10–$50/month</strong> at launch.</p>
+<table>
+  <thead><tr><th>Service</th><th>Est. $/month</th><th>Notes</th><th>Setup status</th><th></th></tr></thead>
+  <tbody>
+    <tr><td class="id">Firebase Auth</td><td class="prio">$0</td><td class="notes">Free tier covers up to 50,000 MAU.</td><td class="status"><span class="pill done">Provisioned</span></td><td></td></tr>
+    <tr><td class="id">Cloud Firestore</td><td class="prio">$0–$25</td><td class="notes">Free tier: 1 GB storage, 50K reads/day.</td><td class="status"><span class="pill missing">Not provisioned</span></td><td></td></tr>
+    <tr><td class="id">Cloudflare R2</td><td class="prio">$0–$5</td><td class="notes">Free tier: 10 GB storage, 10M reads/month.</td><td class="status"><span class="pill missing">Not provisioned</span></td><td></td></tr>
+    <tr><td class="id">Cloud Functions</td><td class="prio">$0–$10</td><td class="notes">Pay-per-invocation; free tier generous. Only needed if R2 signed-URL flow is server-side.</td><td class="status"><span class="pill missing">Not provisioned</span></td><td></td></tr>
+    <tr><td class="id">Apple Developer Program</td><td class="prio">$8.25</td><td class="notes">$99/yr billed annually.</td><td class="status"><span class="pill missing">Unknown</span></td><td></td></tr>
+    <tr><td class="id">Google Play Developer</td><td class="prio">$2.08</td><td class="notes">$25 one-time fee, amortised.</td><td class="status"><span class="pill missing">Unknown</span></td><td></td></tr>
+    <tr><td class="id"><strong>Total</strong></td><td class="prio"><strong>~$10–$50</strong></td><td class="notes">Costs scale with usage; free-tier coverage expected at launch.</td><td></td><td></td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── §10 Acceptance ─────────────────────────── -->
+<h2>10. Acceptance Criteria (M1 gate, per SRS §10)</h2>
+<table>
+  <thead><tr><th>Criterion</th><th></th><th></th><th>Status</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td class="req">App live on App Store + Google Play.</td><td></td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">—</td></tr>
+    <tr><td class="req">1-hour YouTube stream w/ overlay, no disconnects, no &lt;30 fps drops.</td><td></td><td></td><td class="status"><span class="pill missing">Not run</span></td><td class="notes">Pipeline is ready; needs the FR-ST-10 background-disconnect fix first to avoid an iOS-resign-active false failure.</td></tr>
+    <tr><td class="req">All scoring engines pass unit tests 100%. <em>(Reduced to padel-only for v1; tennis &amp; pickleball deferred.)</em></td><td></td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Padel unit tests in <code>__tests__/scoring/padel.test.js</code>. Run via <code>npm test</code>.</td></tr>
+    <tr><td class="req">Field test: login → configure → live → score → end → save match.</td><td></td><td></td><td class="status"><span class="pill partial">Partial</span></td><td class="notes">Login → configure → live → score → end all runnable. <strong>"Save match" not implemented</strong> (blocked on FR-DA-01).</td></tr>
+    <tr><td class="req">Stream keys only in secure enclave; never written to Firestore/logs/remote.</td><td></td><td></td><td class="status"><span class="pill done">Done</span></td><td class="notes">Verifiable today by code review. Keychain-backed; no log statements emit key values; no backend transport.</td></tr>
+    <tr><td class="req">Cross-device template sync within 5 seconds.</td><td></td><td></td><td class="status"><span class="pill missing">Not started</span></td><td class="notes">Blocked on FR-DA-03/05 (no Firestore).</td></tr>
+  </tbody>
+</table>
+
+<!-- ─────────────────────────── Recommended next steps ─────────────────────────── -->
+<h2>Recommended next steps to close the gap</h2>
+<ol class="bullets">
+  <li><strong>Close FR-ST-10</strong> (M0 blocker, ~30 min). Add an <code>AppState</code> listener in <code>useStreaming.js</code> that calls <code>stopStream()</code> on <code>background</code>; add <code>applicationWillResignActive</code> to <code>AppDelegate.swift</code> as a belt-and-braces hook.</li>
+  <li><strong>Rename "Pickleball Blue" template</strong> to <code>court-blue</code> in <code>src/components/scoreboards/index.js</code> and update <code>DEFAULT_TEMPLATE_ID</code>. Surface-level alignment with padel-only scope.</li>
+  <li><strong>Resolution-downgrade for FR-OV-08</strong>, or rename the "720p" badge to "ECO" / a generic throttle indicator. Pick one and stop misrepresenting.</li>
+  <li><strong>Install Firestore</strong> (<code>npm i @react-native-firebase/firestore</code> + <code>pod install</code>). Set Firestore Security Rules so a user can only read/write their own subcollections.</li>
+  <li><strong>Build the data layer</strong>: <code>src/data/templates.js</code> + <code>src/data/matches.js</code> with read/write/list/delete functions. Wire a "Save match" prompt to fire on <code>state.matchOver === true</code> in <code>StreamScreen</code>.</li>
+  <li><strong>Template editor</strong>: replace the read-only visual list in <code>TemplatesScreen.js</code> with a CRUD editor (team names, scoreboard skin, goldenPoint, setsToWin) persisted to Firestore.</li>
+  <li><strong>R2 + logo upload</strong>: smallest of the data items; can ship without it if logos are deferred.</li>
+  <li><strong>Operational</strong>: Fastlane lanes (iOS + Android), then a 1-hour soak test on iPhone 12 + Galaxy S20 + multi-vendor (Samsung/Pixel/Xiaomi) sanity check.</li>
+  <li><strong>Store submission</strong>: draft listings, attach screenshots, submit early to absorb review delays.</li>
+</ol>
+
+</div>
+</body></html>

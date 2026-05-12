@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "1026588312885",
+    "project_id": "padelscoreboard-9d7aa",
+    "storage_bucket": "padelscoreboard-9d7aa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1026588312885:android:7674a2dd79a7254d3cf87c",
+        "android_client_info": {
+          "package_name": "com.padelscoreboard"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1026588312885-9h0kg6hkkhdsl97dpte9lcpmdo5rfn15.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.padelscoreboard",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
+          "client_id": "1026588312885-3sa523oqtbsgot306v62kekcesqoa8nv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAZDJcJOVxAMiGbnYernwyfR9EVBt_J_48"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1026588312885-3sa523oqtbsgot306v62kekcesqoa8nv.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1026588312885-mpgsu6a2eaap4oe4dld3b2ah2vapafg5.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.padelscoreboard"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

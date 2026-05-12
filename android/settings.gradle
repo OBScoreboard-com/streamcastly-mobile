@@ -1,6 +1,15 @@
 pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
 plugins { id("com.facebook.react.settings") }
 extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
-rootProject.name = 'LivestreamRC'
+rootProject.name = 'PadelScoreboard'
 include ':app'
 includeBuild('../node_modules/@react-native/gradle-plugin')
+
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        // JitPack — required for RootEncoder
+        maven { url = uri("https://jitpack.io") }
+    }
+}

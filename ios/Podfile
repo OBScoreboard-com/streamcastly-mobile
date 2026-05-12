@@ -8,13 +8,16 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-linkage = ENV['USE_FRAMEWORKS']
-if linkage != nil
-  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
-  use_frameworks! :linkage => linkage.to_sym
-end
+# FirebaseAuth (Firebase iOS SDK 11.x) is Swift-based — its auto-generated
+# `FirebaseAuth-Swift.h` is only resolvable when consumers see FirebaseAuth as
+# a framework, not a static lib. Force static frameworks globally + tell RN
+# Firebase to integrate as static frameworks. Required by @react-native-firebase/*.
+use_frameworks! :linkage => :static
+$RNFirebaseAsStaticFramework = true
 
-target 'LivestreamRC' do
+target 'PadelScoreboard' do
+  use_modular_headers!
+
   config = use_native_modules!
 
   use_react_native!(
@@ -23,12 +26,32 @@ target 'LivestreamRC' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
+  # HaishinKit — AVFoundation + VideoToolbox + RTMP streaming (SRS §3.2)
+  pod 'HaishinKit', '~> 2.0'
+
   post_install do |installer|
     react_native_post_install(
       installer,
       config[:reactNativePath],
       :mac_catalyst_enabled => false,
-      # :ccache_enabled => true
     )
+
+    # Patch react-native-view-shot: RCTScrollView removed in new arch (RCT_REMOVE_LEGACY_ARCH=1)
+    view_shot_file = "#{Pod::Config.instance.installation_root}/../node_modules/react-native-view-shot/ios/RNViewShot.mm"
+    if File.exist?(view_shot_file)
+      content = File.read(view_shot_file)
+      content = content.gsub('RCTScrollView* rctScrollView = view;', 'UIScrollView* rctScrollView = (UIScrollView*)view;')
+      content = content.gsub('scrollView = rctScrollView.scrollView;', 'scrollView = rctScrollView;')
+      File.write(view_shot_file, content)
+    end
+
+    # @react-native-firebase/* umbrella headers import <React/RCTConvert.h> etc.
+    # via the non-framework public-headers path. Under use_frameworks!, clang
+    # rejects that with -Werror=non-modular-include-in-framework-module. Allow it.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+      end
+    end
   end
 end
