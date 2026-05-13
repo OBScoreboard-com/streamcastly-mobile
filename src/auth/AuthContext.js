@@ -1,7 +1,6 @@
 import React, {createContext, useContext, useEffect, useMemo, useState, useCallback} from 'react';
-import auth from '@react-native-firebase/auth';
 import {GoogleSignin, statusCodes} from '@react-native-google-signin/google-signin';
-import {configureGoogleSignIn} from './firebase';
+import {supabase, configureGoogleSignIn} from './supabase';
 
 const AuthContext = createContext(null);
 
@@ -11,34 +10,76 @@ export function AuthProvider({children}) {
 
   useEffect(() => {
     configureGoogleSignIn();
-    const unsub = auth().onAuthStateChanged(u => {
-      setUser(u);
-      if (initializing) setInitializing(false);
+
+    supabase.auth.getSession().then(({data: {session}}) => {
+      setUser(session?.user ?? null);
+      setInitializing(false);
     });
-    return unsub;
-    // initializing intentionally read once at mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    const {data: subscription} = supabase.auth.onAuthStateChange((event, session) => {
+      console.log('[auth] onAuthStateChange', {
+        event,
+        userId: session?.user?.id ?? null,
+        email: session?.user?.email ?? null,
+      });
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription?.subscription?.unsubscribe?.();
   }, []);
 
   const signInEmail = useCallback(async (email, password) => {
-    await auth().signInWithEmailAndPassword(email.trim(), password);
+    console.log('[auth] signInWithPassword →', {email: email.trim()});
+    const {data, error} = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    console.log('[auth] signInWithPassword ←', {
+      userId: data?.user?.id ?? null,
+      email: data?.user?.email ?? null,
+      hasSession: !!data?.session,
+      error: error ? {message: error.message, status: error.status, code: error.code} : null,
+    });
+    if (error) throw error;
   }, []);
 
   const signUpEmail = useCallback(async (email, password) => {
-    await auth().createUserWithEmailAndPassword(email.trim(), password);
+    console.log('[auth] signUp →', {email: email.trim()});
+    const {data, error} = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+    });
+    console.log('[auth] signUp ←', {
+      userId: data?.user?.id ?? null,
+      email: data?.user?.email ?? null,
+      emailConfirmedAt: data?.user?.email_confirmed_at ?? null,
+      identities: data?.user?.identities?.length ?? 0,
+      hasSession: !!data?.session,
+      error: error ? {message: error.message, status: error.status, code: error.code} : null,
+    });
+    if (error) throw error;
+    if (!data?.session) {
+      console.warn(
+        '[auth] signUp returned no session — email confirmation is still ON in Supabase. ' +
+          'User must click the link in their email before they can log in.',
+      );
+    }
   }, []);
 
   const signInGoogle = useCallback(async () => {
     await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog: true});
     const res = await GoogleSignin.signIn();
-    // google-signin v14 returns { type, data: { idToken, user, ... } }
     const idToken = res?.data?.idToken ?? res?.idToken;
     if (!idToken) {
-      const cancelled = res?.type === 'cancelled' || res?.type === statusCodes?.SIGN_IN_CANCELLED;
+      const cancelled =
+        res?.type === 'cancelled' || res?.type === statusCodes?.SIGN_IN_CANCELLED;
       throw new Error(cancelled ? 'Sign-in cancelled' : 'Google did not return an ID token');
     }
-    const credential = auth.GoogleAuthProvider.credential(idToken);
-    await auth().signInWithCredential(credential);
+    const {error} = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
+    });
+    if (error) throw error;
   }, []);
 
   const signOut = useCallback(async () => {
@@ -48,9 +89,9 @@ export function AuthProvider({children}) {
         await GoogleSignin.signOut();
       }
     } catch {
-      // ignore — Firebase sign-out is the source of truth
+      // Supabase sign-out is the source of truth
     }
-    await auth().signOut();
+    await supabase.auth.signOut();
   }, []);
 
   const value = useMemo(

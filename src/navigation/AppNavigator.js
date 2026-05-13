@@ -2,6 +2,7 @@ import React from 'react';
 import {View, ActivityIndicator, StyleSheet} from 'react-native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import TemplatesScreen from '../screens/TemplatesScreen';
+import TemplateEditorScreen from '../screens/TemplateEditorScreen';
 import StreamSetupScreen from '../screens/StreamSetupScreen';
 import StreamScreen from '../screens/StreamScreen';
 import LoginScreen from '../screens/LoginScreen';
@@ -28,6 +29,7 @@ export default function AppNavigator() {
       {user ? (
         <>
           <Stack.Screen name="Templates" component={TemplatesScreen} />
+          <Stack.Screen name="TemplateEditor" component={TemplateEditorScreen} />
           <Stack.Screen name="StreamSetup" component={StreamSetupScreen} />
           <Stack.Screen name="Stream" component={StreamScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />

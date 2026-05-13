@@ -74,6 +74,13 @@ export default function RegisterScreen({navigation}) {
         ]}
         keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+            disabled={busy}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+            <Text style={styles.backText}>← Back</Text>
+          </TouchableOpacity>
           <Text style={styles.brand}>LIVESTREAM<Text style={styles.brandAccent}>RC</Text></Text>
           <Text style={styles.title}>Create account</Text>
 
@@ -138,6 +145,8 @@ const styles = StyleSheet.create({
   root: {flex: 1, backgroundColor: '#0A0A0A'},
   scroll: {flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 24},
   card: {width: '100%', maxWidth: 480, backgroundColor: '#161616', borderRadius: 14, padding: 24, borderWidth: 1, borderColor: '#262626'},
+  backBtn: {alignSelf: 'flex-start', paddingVertical: 4, marginBottom: 4},
+  backText: {color: '#bbb', fontSize: 13, fontWeight: '600'},
   brand: {color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: 2, textAlign: 'center'},
   brandAccent: {color: '#D32F2F'},
   title: {color: '#fff', fontSize: 16, fontWeight: '700', marginTop: 14, marginBottom: 16, textAlign: 'center'},

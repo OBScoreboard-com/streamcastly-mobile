@@ -13,19 +13,19 @@
  *   servingTeam          'A' | 'B' | null
  *   width                pixel width; component computes height from its viewBox
  */
-import PickleballBlue from './PickleballBlue';
+import CourtBlue from './CourtBlue';
 import ClassicDark from './ClassicDark';
 import BroadcastRed from './BroadcastRed';
 import ClubMinimal from './ClubMinimal';
 
 export const TEMPLATES = [
   {
-    id: 'pickleball-blue',
-    name: 'Pickleball Blue',
+    id: 'court-blue',
+    name: 'Court Blue',
     description: 'Classic blue scoreboard, two score columns.',
     columns: 2,
     accent: '#0162a2',
-    component: PickleballBlue,
+    component: CourtBlue,
   },
   {
     id: 'classic-dark',
@@ -53,7 +53,7 @@ export const TEMPLATES = [
   },
 ];
 
-export const DEFAULT_TEMPLATE_ID = 'pickleball-blue';
+export const DEFAULT_TEMPLATE_ID = 'court-blue';
 
 export function getTemplate(id) {
   return TEMPLATES.find(t => t.id === id) || TEMPLATES[0];

@@ -31,6 +31,8 @@ export default function StreamStatusIndicator({
   duration,
   bitrate,
   thermalThrottle,
+  videoHeight,
+  health,
 }) {
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const config = STATUS_CONFIG[status] || STATUS_CONFIG[STREAM_STATUS.IDLE];
@@ -82,11 +84,25 @@ export default function StreamStatusIndicator({
         </>
       )}
 
-      {thermalThrottle && (
-        <View style={styles.thermalBadge}>
-          <Text style={styles.thermalText}>720p</Text>
+      {isLive && videoHeight ? (
+        <View style={styles.resBadge}>
+          <Text style={styles.resText}>
+            {`${videoHeight}p${thermalThrottle ? ' ↓' : ''}`}
+          </Text>
         </View>
-      )}
+      ) : null}
+
+      {isLive && health && health !== 'good' ? (
+        <View
+          style={[
+            styles.healthBadge,
+            health === 'poor' ? styles.healthPoor : styles.healthFair,
+          ]}>
+          <Text style={styles.healthText}>
+            {health === 'poor' ? 'POOR' : 'FAIR'}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -126,16 +142,34 @@ const styles = StyleSheet.create({
     color: '#aaa',
     fontSize: 11,
   },
-  thermalBadge: {
-    backgroundColor: '#FFA000',
+  resBadge: {
+    backgroundColor: 'rgba(255,255,255,0.15)',
     borderRadius: 3,
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     paddingVertical: 1,
     marginLeft: 4,
   },
-  thermalText: {
-    color: '#000',
+  resText: {
+    color: '#fff',
     fontSize: 10,
     fontWeight: '700',
+  },
+  healthBadge: {
+    borderRadius: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    marginLeft: 4,
+  },
+  healthFair: {
+    backgroundColor: '#FFA000',
+  },
+  healthPoor: {
+    backgroundColor: '#D32F2F',
+  },
+  healthText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
 });

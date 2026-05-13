@@ -1,15 +1,17 @@
 import React, {forwardRef} from 'react';
-import {View, StyleSheet} from 'react-native';
+import {View, StyleSheet, Platform} from 'react-native';
 import Svg, {Path, Rect, Text as SvgText, Circle} from 'react-native-svg';
 
 /**
- * PickleballBlue — blue/grey two-row template with two score columns.
+ * CourtBlue — blue/grey two-row template with two score columns.
  * 2 columns: games (left) + points (right). Sets are not displayed.
  */
 const VIEWBOX_W = 629.09;
 const VIEWBOX_H = 98.96;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
-const FONT = 'Roboto';
+// Roboto is Android's system default; iOS uses Helvetica. Without this split,
+// iOS would log "Unrecognized font family 'Roboto'" on every render.
+const FONT = Platform.select({ios: 'Helvetica Neue', android: 'Roboto', default: 'sans-serif'});
 
 const NAME_MAX_WIDTH = 296;
 const NAME_SQUEEZE_AT = 18;
@@ -23,7 +25,7 @@ function fitName(name) {
   return {text: name, squeeze: name.length > NAME_SQUEEZE_AT};
 }
 
-const PickleballBlue = forwardRef(function PickleballBlue(
+const CourtBlue = forwardRef(function CourtBlue(
   {
     teamA = 'TEAM A',
     teamB = 'TEAM B',
@@ -96,4 +98,4 @@ const styles = StyleSheet.create({
   container: {backgroundColor: 'transparent'},
 });
 
-export default PickleballBlue;
+export default CourtBlue;

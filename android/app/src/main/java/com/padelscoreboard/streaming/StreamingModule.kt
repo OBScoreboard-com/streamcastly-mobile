@@ -14,7 +14,11 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.min
 
 class StreamingModule(private val reactContext: ReactApplicationContext) :
-    ReactContextBaseJavaModule(reactContext) {
+    ReactContextBaseJavaModule(reactContext), LifecycleEventListener {
+
+    init {
+        reactContext.addLifecycleEventListener(this)
+    }
 
     companion object {
         const val NAME = "StreamingModule"
@@ -24,8 +28,20 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         private const val EVENT_ERROR = "onStreamError"
         private const val EVENT_BITRATE = "onBitrateUpdate"
         private const val EVENT_THERMAL = "onThermalThrottle"
+        // EVENT_AUDIO_LEVEL is implemented on iOS only for now. Android's
+        // RootEncoder owns the mic via its own AudioRecord, and a parallel
+        // AudioRecord instance for level metering fails on most devices.
+        // A follow-up would tap RootEncoder's internal mic callback to sample
+        // peak amplitude without instantiating a second recorder.
         private const val BASE_RECONNECT_DELAY_MS = 1000L
         private const val MAX_RECONNECT_DELAY_MS = 30_000L
+        private const val BACKGROUND_GRACE_MS = 12_000L
+        private const val MIN_BITRATE = 500_000
+        private const val STEP_DOWN = 0.80
+        private const val STEP_UP = 1.10
+        private const val DOWN_THRESHOLD = 0.70
+        private const val UP_THRESHOLD = 0.90
+        private const val STABLE_TICKS_REQUIRED = 3
     }
 
     override fun getName() = NAME
@@ -34,6 +50,10 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     private var overlayFilter: ImageObjectFilterRender? = null
     private var currentRtmpUrl: String = ""
     private var currentBitrate: Int = 2_500_000
+    // Adaptive ladder: starts at currentBitrate, steps down on choke and back up
+    // when bps is healthy for several consecutive checks. See iOS for thresholds.
+    private var effectiveBitrate: Int = 2_500_000
+    private var stableTicks = 0
     private var isStreaming = false
     private var reconnectAttempts = 0
 
@@ -92,6 +112,8 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
             try {
                 currentRtmpUrl = rtmpUrl
                 currentBitrate = bitrate
+                effectiveBitrate = bitrate
+                stableTicks = 0
 
                 val openGlView = CameraPreviewManager.currentSurface
                     ?: return@runOnUiThread promise.reject("NO_SURFACE", "Camera preview not mounted")
@@ -130,6 +152,12 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun stopStream(promise: Promise) {
+        teardownInternal { ok, err ->
+            if (ok) promise.resolve(null) else promise.reject("STOP_FAIL", err)
+        }
+    }
+
+    private fun teardownInternal(completion: ((Boolean, String?) -> Unit)? = null) {
         isStreaming = false
         cancelReconnect()
         stopBitrateMonitor()
@@ -145,10 +173,39 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                 // CONNECTING also returns the JS UI to IDLE. Safe to fire twice —
                 // the JS handler is idempotent.
                 emit(EVENT_DISCONNECTED, null)
-                promise.resolve(null)
+                completion?.invoke(true, null)
             } catch (e: Exception) {
-                promise.reject("STOP_FAIL", e.message)
+                completion?.invoke(false, e.message)
             }
+        }
+    }
+
+    // FR-ST-10: native-side safety net. Schedule teardown after a grace period
+    // so brief interruptions (notification panel, incoming call) don't kill
+    // an ongoing broadcast. If the app returns before the timer fires
+    // (onHostResume), the pending teardown is cancelled.
+    private var backgroundGraceFuture: ScheduledFuture<*>? = null
+
+    override fun onHostPause() {
+        if (!isStreaming) return
+        backgroundGraceFuture?.cancel(false)
+        backgroundGraceFuture = scheduler.schedule({
+            if (isStreaming) {
+                teardownInternal()
+            }
+        }, BACKGROUND_GRACE_MS, TimeUnit.MILLISECONDS)
+    }
+
+    override fun onHostResume() {
+        backgroundGraceFuture?.cancel(false)
+        backgroundGraceFuture = null
+    }
+
+    override fun onHostDestroy() {
+        backgroundGraceFuture?.cancel(false)
+        backgroundGraceFuture = null
+        if (isStreaming) {
+            teardownInternal()
         }
     }
 
@@ -174,6 +231,44 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod fun addListener(eventName: String) {}
     @ReactMethod fun removeListeners(count: Int) {}
+
+    // Flip between front/back cameras. RootEncoder's GenericCamera2 exposes
+    // a single-call switch that handles re-attaching the new source to the
+    // existing GL pipeline, so the stream and overlay keep flowing.
+    @ReactMethod
+    fun switchCamera(promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            try {
+                camera?.switchCamera()
+                promise.resolve(null)
+            } catch (e: Exception) {
+                promise.reject("SWITCH_FAIL", e.message ?: "switchCamera failed")
+            }
+        }
+    }
+
+    // Pinch-to-zoom. factor is the absolute zoom level (1.0 = no zoom).
+    // RootEncoder clamps internally; we don't need min/max here.
+    @ReactMethod
+    fun setZoom(factor: Double) {
+        UiThreadUtil.runOnUiThread {
+            try {
+                camera?.setZoom(factor.toFloat())
+            } catch (_: Exception) {
+                // Non-fatal; just leave zoom unchanged.
+            }
+        }
+    }
+
+    // Coord-based tap-to-focus isn't first-class in RootEncoder 2.4.x — the
+    // public API takes a MotionEvent. Implementing this properly needs a
+    // touch-handler in CameraPreviewManager that forwards events here. For
+    // now we accept the call so JS is consistent, but it's a no-op on Android.
+    @ReactMethod
+    fun focusAt(x: Double, y: Double) {
+        // TODO: bridge a synthetic MotionEvent from the touch-handler in
+        // CameraPreviewManager into camera?.tapToFocus(event).
+    }
 
     private fun scheduleReconnect() {
         reconnectFuture?.cancel(false)
@@ -205,16 +300,47 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
             val params = Arguments.createMap().apply { putInt("bps", bps) }
             emit(EVENT_BITRATE, params)
 
-            // Heuristic: if the encoder's actual bitrate falls below 60% of target,
-            // we're likely thermally throttled — drop the target so we stay smooth.
-            val throttled = bps in 1 until (currentBitrate * 0.6).toInt()
-            if (throttled) {
-                val t = Arguments.createMap().apply { putBoolean("throttled", true) }
-                emit(EVENT_THERMAL, t)
-                UiThreadUtil.runOnUiThread {
-                    camera?.setVideoBitrateOnFly((currentBitrate * 0.6).toInt())
+            if (bps <= 0) return@scheduleAtFixedRate
+            val target = currentBitrate
+            val effective = effectiveBitrate
+
+            // Step down: bps fell well below the encoder's current setpoint.
+            if (bps < (effective * DOWN_THRESHOLD).toInt()) {
+                val next = maxOf((effective * STEP_DOWN).toInt(), MIN_BITRATE)
+                if (next < effective) {
+                    effectiveBitrate = next
+                    stableTicks = 0
+                    val t = Arguments.createMap().apply { putBoolean("throttled", true) }
+                    emit(EVENT_THERMAL, t)
+                    UiThreadUtil.runOnUiThread {
+                        camera?.setVideoBitrateOnFly(next)
+                    }
                 }
+                return@scheduleAtFixedRate
             }
+
+            // Step up: bps is healthy AND we're below target. Require several
+            // consecutive healthy ticks before climbing to avoid oscillation.
+            if (bps >= (effective * UP_THRESHOLD).toInt() && effective < target) {
+                stableTicks++
+                if (stableTicks >= STABLE_TICKS_REQUIRED) {
+                    val next = minOf((effective * STEP_UP).toInt(), target)
+                    if (next > effective) {
+                        effectiveBitrate = next
+                        stableTicks = 0
+                        val t = Arguments.createMap().apply {
+                            putBoolean("throttled", next < target)
+                        }
+                        emit(EVENT_THERMAL, t)
+                        UiThreadUtil.runOnUiThread {
+                            camera?.setVideoBitrateOnFly(next)
+                        }
+                    }
+                }
+                return@scheduleAtFixedRate
+            }
+
+            stableTicks = 0
         }, 2, 2, TimeUnit.SECONDS)
     }
 

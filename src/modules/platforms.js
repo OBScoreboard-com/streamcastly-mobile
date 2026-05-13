@@ -27,6 +27,15 @@ export const PLATFORMS = [
     persistKey: true,
     missingMessage: 'Please enter your YouTube stream key.',
     buildUrl: key => `rtmp://a.rtmp.youtube.com/live2/${key}`,
+    // Optional channel handle for viewer-facing share link. YouTube exposes a
+    // permanent /live URL on every channel that auto-redirects to whatever's
+    // currently broadcasting. Leave the @ off — we prepend it.
+    handleLabel: 'YOUTUBE CHANNEL HANDLE',
+    handlePlaceholder: '@your-channel',
+    buildWatchUrl: handle => {
+      const h = String(handle || '').trim().replace(/^@/, '');
+      return h ? `https://youtube.com/@${h}/live` : null;
+    },
   },
   {
     id: 'twitch',
@@ -38,6 +47,12 @@ export const PLATFORMS = [
     persistKey: true,
     missingMessage: 'Please enter your Twitch stream key.',
     buildUrl: key => `rtmp://live.twitch.tv/live/${key}`,
+    handleLabel: 'TWITCH USERNAME',
+    handlePlaceholder: 'your_username',
+    buildWatchUrl: handle => {
+      const h = String(handle || '').trim().replace(/^@/, '');
+      return h ? `https://twitch.tv/${h}` : null;
+    },
   },
   {
     id: 'tiktok',
@@ -50,6 +65,8 @@ export const PLATFORMS = [
     missingMessage:
       'TikTok requires you to provide the full RTMP URL from your TikTok Live Studio.',
     buildUrl: url => url,
+    // TikTok live URLs are session-scoped — no stable share link exists.
+    buildWatchUrl: () => null,
   },
   {
     id: 'custom',
@@ -61,6 +78,7 @@ export const PLATFORMS = [
     persistKey: false,
     missingMessage: 'Please enter a custom RTMP URL.',
     buildUrl: url => url,
+    buildWatchUrl: () => null,
   },
 ];
 

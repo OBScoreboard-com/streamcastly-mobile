@@ -8,12 +8,9 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-# FirebaseAuth (Firebase iOS SDK 11.x) is Swift-based — its auto-generated
-# `FirebaseAuth-Swift.h` is only resolvable when consumers see FirebaseAuth as
-# a framework, not a static lib. Force static frameworks globally + tell RN
-# Firebase to integrate as static frameworks. Required by @react-native-firebase/*.
-use_frameworks! :linkage => :static
-$RNFirebaseAsStaticFramework = true
+# Static frameworks were required by @react-native-firebase/*; Firebase has been
+# replaced with Supabase. Keep `use_frameworks!` only if a future pod requires it.
+# (Removed: $RNFirebaseAsStaticFramework, use_frameworks!:linkage=static.)
 
 target 'PadelScoreboard' do
   use_modular_headers!

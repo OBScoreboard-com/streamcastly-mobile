@@ -7,11 +7,17 @@ import {
   ScrollView,
   StyleSheet,
   Alert,
+  Platform,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { saveStreamKey, loadStreamKey } from '../utils/secureStorage';
+import { measureUploadBps, classifyBandwidth } from '../utils/bandwidthCheck';
 import { PLATFORMS, getPlatform } from '../modules/platforms';
-import { DEFAULT_TEMPLATE_ID } from '../components/scoreboards';
+import { TEMPLATES, DEFAULT_TEMPLATE_ID } from '../components/scoreboards';
+import ScoreboardPreview from '../components/ScoreboardPreview';
+
+const handleStorageKey = platformId => `channel-handle:${platformId}`;
 
 const BITRATE_OPTIONS = [
   { label: '1 Mbps', value: 1000000 },
@@ -27,17 +33,27 @@ const RESOLUTION_OPTIONS = [
 
 export default function StreamSetupScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
-  const templateId = route?.params?.templateId || DEFAULT_TEMPLATE_ID;
+  const initialTemplateId = route?.params?.templateId || DEFAULT_TEMPLATE_ID;
+  const prefill = route?.params?.prefill;
+  const [templateId, setTemplateId] = useState(initialTemplateId);
   const [platformId, setPlatformId] = useState('youtube');
   const [inputValue, setInputValue] = useState('');
+  const [channelHandle, setChannelHandle] = useState('');
   const [bitrate, setBitrate] = useState(2500000);
   const [resolution, setResolution] = useState(RESOLUTION_OPTIONS[0]);
-  const [teamA, setTeamA] = useState('');
-  const [teamB, setTeamB] = useState('');
+  const [teamA, setTeamA] = useState(prefill?.teamA ?? '');
+  const [teamB, setTeamB] = useState(prefill?.teamB ?? '');
   const [sport, setSport] = useState('padel');
-  const [goldenPoint, setGoldenPoint] = useState(false);
+  const [goldenPoint, setGoldenPoint] = useState(!!prefill?.goldenPoint);
+  const [setsToWin] = useState(prefill?.setsToWin ?? 2);
+  const [checkingBandwidth, setCheckingBandwidth] = useState(false);
+  // Simulcast — additional RTMP URLs to fan out to (up to 2). Each adds its
+  // own encoder thread on iOS; on Android only the primary is used today.
+  const [simulcastUrl1, setSimulcastUrl1] = useState('');
+  const [simulcastUrl2, setSimulcastUrl2] = useState('');
 
   const platform = useMemo(() => getPlatform(platformId), [platformId]);
+  const supportsWatchUrl = !!platform.buildWatchUrl?.('placeholder');
 
   useEffect(() => {
     let cancelled = false;
@@ -55,23 +71,54 @@ export default function StreamSetupScreen({ route, navigation }) {
     };
   }, [platformId, platform.persistKey]);
 
-  const handleGoLive = useCallback(async () => {
-    const value = inputValue.trim();
-    if (!value) {
-      Alert.alert('Missing input', platform.missingMessage);
+  // Load saved channel handle for the current platform (if it supports one).
+  useEffect(() => {
+    let cancelled = false;
+    if (!supportsWatchUrl) {
+      setChannelHandle('');
       return;
     }
+    AsyncStorage.getItem(handleStorageKey(platformId))
+      .then(saved => {
+        if (!cancelled) setChannelHandle(saved || '');
+      })
+      .catch(() => { });
+    return () => {
+      cancelled = true;
+    };
+  }, [platformId, supportsWatchUrl]);
 
+  // Navigates to the Stream screen after persisting any input and building
+  // the final RTMP / watch URLs. Extracted so the bandwidth-check confirm
+  // dialog can call back into it after the user accepts the warning.
+  const proceedToStream = useCallback(async () => {
+    const value = inputValue.trim();
     if (platform.persistKey) {
       try {
         await saveStreamKey(platformId, value);
       } catch { }
     }
 
+    const trimmedHandle = channelHandle.trim();
+    if (supportsWatchUrl && trimmedHandle) {
+      try {
+        await AsyncStorage.setItem(handleStorageKey(platformId), trimmedHandle);
+      } catch { }
+    }
+
     const rtmpUrl = platform.buildUrl(value);
+    const watchUrl = supportsWatchUrl
+      ? platform.buildWatchUrl(trimmedHandle)
+      : null;
+
+    // Collect any non-empty simulcast URLs; rejected silently if empty.
+    const secondaryUrls = [simulcastUrl1.trim(), simulcastUrl2.trim()].filter(
+      u => u.startsWith('rtmp://') || u.startsWith('rtmps://'),
+    );
 
     navigation.navigate('Stream', {
       rtmpUrl,
+      watchUrl,
       streamConfig: {
         width: resolution.width,
         height: resolution.height,
@@ -79,6 +126,7 @@ export default function StreamSetupScreen({ route, navigation }) {
         bitrate,
         audioSampleRate: 44100,
         audioBitrate: 128000,
+        secondaryUrls,
       },
       teamA: teamA.trim() || 'TEAM A',
       teamB: teamB.trim() || 'TEAM B',
@@ -86,11 +134,15 @@ export default function StreamSetupScreen({ route, navigation }) {
       platform: platformId,
       templateId,
       goldenPoint,
+      setsToWin,
+      sourceTemplateId: prefill?.sourceTemplateId ?? null,
     });
   }, [
     platform,
     platformId,
     inputValue,
+    channelHandle,
+    supportsWatchUrl,
     bitrate,
     resolution,
     teamA,
@@ -98,8 +150,46 @@ export default function StreamSetupScreen({ route, navigation }) {
     sport,
     templateId,
     goldenPoint,
+    setsToWin,
+    prefill,
     navigation,
   ]);
+
+  const handleGoLive = useCallback(async () => {
+    const value = inputValue.trim();
+    if (!value) {
+      Alert.alert('Missing input', platform.missingMessage);
+      return;
+    }
+
+    // Pre-flight bandwidth probe. Skipped if it can't complete (no network,
+    // captive portal, blocked DNS) — better to let the user attempt than
+    // false-block them on a flaky probe.
+    setCheckingBandwidth(true);
+    let measuredBps;
+    try {
+      measuredBps = await measureUploadBps();
+    } finally {
+      setCheckingBandwidth(false);
+    }
+    const verdict = classifyBandwidth(measuredBps, bitrate);
+
+    if (verdict === 'low' || verdict === 'borderline') {
+      const measuredMbps = (measuredBps / 1_000_000).toFixed(1);
+      const targetMbps = (bitrate / 1_000_000).toFixed(1);
+      const msg =
+        verdict === 'low'
+          ? `Your upload speed (${measuredMbps} Mbps) is below the stream target (${targetMbps} Mbps). The stream is likely to stutter or disconnect. Consider lowering the bitrate or moving closer to your router.`
+          : `Your upload speed (${measuredMbps} Mbps) is close to the stream target (${targetMbps} Mbps). The stream may stutter under load. We recommend at least 1.5× headroom.`;
+      Alert.alert('Bandwidth Warning', msg, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Go Live Anyway', style: 'destructive', onPress: () => proceedToStream() },
+      ]);
+      return;
+    }
+
+    proceedToStream();
+  }, [inputValue, platform, bitrate, proceedToStream]);
 
   return (
     <View style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -108,7 +198,16 @@ export default function StreamSetupScreen({ route, navigation }) {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled">
 
-        <Text style={styles.title}>Livestream Remote Control</Text>
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+            <Text style={styles.backText}>← Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.title}>Livestream Remote Control</Text>
+          <View style={styles.backBtn} />
+        </View>
 
         {/* Platform */}
         <Text style={styles.sectionLabel}>STREAMING PLATFORM</Text>
@@ -148,6 +247,23 @@ export default function StreamSetupScreen({ route, navigation }) {
           autoCorrect={false}
         />
 
+        {/* Channel handle — optional, only for platforms with a stable watch URL.
+            Lets us surface a "Share watch URL" button on the live screen. */}
+        {supportsWatchUrl && (
+          <>
+            <Text style={styles.sectionLabel}>{platform.handleLabel} (OPTIONAL)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder={platform.handlePlaceholder}
+              placeholderTextColor="#666"
+              value={channelHandle}
+              onChangeText={setChannelHandle}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </>
+        )}
+
         {/* Teams & Sport */}
         <View style={styles.row}>
           <View style={styles.halfCol}>
@@ -170,6 +286,38 @@ export default function StreamSetupScreen({ route, navigation }) {
               onChangeText={setTeamB}
             />
           </View>
+        </View>
+
+        {/* Scoreboard skin — picker + live preview using the entered team names */}
+        <Text style={styles.sectionLabel}>SCOREBOARD SKIN</Text>
+        <ScoreboardPreview
+          scoreboardId={templateId}
+          teamA={teamA}
+          teamB={teamB}
+          width={360}
+          style={styles.skinPreview}
+        />
+        <View style={styles.platformRow}>
+          {TEMPLATES.map(t => (
+            <TouchableOpacity
+              key={t.id}
+              style={[
+                styles.platformBtn,
+                templateId === t.id && {
+                  backgroundColor: t.accent,
+                  borderColor: t.accent,
+                },
+              ]}
+              onPress={() => setTemplateId(t.id)}>
+              <Text
+                style={[
+                  styles.platformLabel,
+                  templateId === t.id && styles.platformLabelActive,
+                ]}>
+                {t.name}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
         {/* Sport */}
@@ -250,6 +398,33 @@ export default function StreamSetupScreen({ route, navigation }) {
           ))}
         </View>
 
+        {/* Simulcast — optional extra RTMP destinations. Each one runs its
+            own encoder on iOS, so total CPU scales linearly. We cap at 2 here
+            (3 destinations total). Android currently uses the primary only. */}
+        <Text style={styles.sectionLabel}>SIMULCAST (OPTIONAL)</Text>
+        <Text style={styles.helperText}>
+          Add up to 2 extra RTMP URLs. Each one increases CPU and upload load.
+          {Platform.OS === 'android' ? ' (iOS only for now)' : ''}
+        </Text>
+        <TextInput
+          style={styles.input}
+          placeholder="rtmp://… (extra destination 1)"
+          placeholderTextColor="#666"
+          value={simulcastUrl1}
+          onChangeText={setSimulcastUrl1}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="rtmp://… (extra destination 2)"
+          placeholderTextColor="#666"
+          value={simulcastUrl2}
+          onChangeText={setSimulcastUrl2}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+
         {/* Bitrate */}
         <Text style={styles.sectionLabel}>TARGET BITRATE</Text>
         <View style={styles.platformRow}>
@@ -275,8 +450,13 @@ export default function StreamSetupScreen({ route, navigation }) {
 
       {/* Go Live Button */}
       <View style={[styles.footer, { paddingRight: insets.right + 16 }]}>
-        <TouchableOpacity style={styles.goLiveBtn} onPress={handleGoLive}>
-          <Text style={styles.goLiveText}>GO LIVE</Text>
+        <TouchableOpacity
+          style={[styles.goLiveBtn, checkingBandwidth && styles.goLiveBtnDisabled]}
+          onPress={handleGoLive}
+          disabled={checkingBandwidth}>
+          <Text style={styles.goLiveText}>
+            {checkingBandwidth ? 'CHECKING NETWORK…' : 'GO LIVE'}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -294,11 +474,20 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 40,
   },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 24,
+  },
+  backBtn: { width: 80 },
+  backText: { color: '#bbb', fontSize: 14, fontWeight: '600' },
   title: {
     color: '#fff',
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
-    marginBottom: 24,
+    flex: 1,
+    textAlign: 'center',
   },
   sectionLabel: {
     color: '#888',
@@ -307,6 +496,12 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     marginBottom: 8,
     marginTop: 16,
+  },
+  helperText: {
+    color: '#666',
+    fontSize: 11,
+    marginBottom: 8,
+    lineHeight: 16,
   },
   platformRow: {
     flexDirection: 'row',
@@ -346,6 +541,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   halfCol: { flex: 1 },
+  skinPreview: { marginBottom: 10 },
   footer: {
     justifyContent: 'center',
     padding: 16,
@@ -358,6 +554,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     paddingVertical: 16,
     alignItems: 'center',
+  },
+  goLiveBtnDisabled: {
+    backgroundColor: '#555',
   },
   goLiveText: {
     color: '#fff',

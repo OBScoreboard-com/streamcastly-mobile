@@ -13,13 +13,19 @@ import {
   NativeModules,
   requireNativeComponent,
   Platform,
+  Share,
+  PanResponder,
+  Animated,
 } from 'react-native';
+import StreamingBridge from '../modules/StreamingBridge';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
 import StreamStatusIndicator from '../components/StreamStatusIndicator';
+import AudioLevelMeter from '../components/AudioLevelMeter';
 import {getTemplate} from '../components/scoreboards';
 import useStreaming, {STREAM_STATUS} from '../hooks/useStreaming';
 import usePadelScore from '../scoring/usePadelScore';
+import {saveMatch} from '../data/matches';
 
 // Native camera preview view registered from native module
 const CameraPreviewView = requireNativeComponent('CameraPreview');
@@ -28,6 +34,7 @@ export default function StreamScreen({route, navigation}) {
   const insets = useSafeAreaInsets();
   const {
     rtmpUrl,
+    watchUrl,
     streamConfig,
     teamA,
     teamB,
@@ -35,21 +42,83 @@ export default function StreamScreen({route, navigation}) {
     platform,
     templateId,
     goldenPoint,
+    setsToWin,
+    sourceTemplateId,
   } = route.params || {};
   const template = getTemplate(templateId);
   const Scoreboard = template.component;
 
-  const {status, bitrate, duration, error, thermalThrottle, startPreview, startStream, stopStream, updateOverlay} =
+  const {status, bitrate, duration, error, thermalThrottle, health, audioLevel, startPreview, startStream, stopStream, updateOverlay} =
     useStreaming();
 
   const {
     state: score,
     display,
-    awardPoint,
+    awardPoint: awardPointRaw,
     undo,
-    reset: resetScore,
+    reset: resetScoreRaw,
     canUndo,
-  } = usePadelScore({goldenPoint: !!goldenPoint});
+  } = usePadelScore({goldenPoint: !!goldenPoint, setsToWin: setsToWin ?? 2});
+
+  const awardPoint = useCallback(
+    team => {
+      if (!matchStartRef.current) {
+        matchStartRef.current = Date.now();
+      }
+      awardPointRaw(team);
+    },
+    [awardPointRaw],
+  );
+
+  const resetScore = useCallback(() => {
+    matchStartRef.current = null;
+    matchSavePromptedRef.current = false;
+    resetScoreRaw();
+  }, [resetScoreRaw]);
+
+  const handleSaveMatch = useCallback(
+    async finalState => {
+      const durationSec = matchStartRef.current
+        ? Math.max(0, Math.floor((Date.now() - matchStartRef.current) / 1000))
+        : 0;
+      try {
+        await saveMatch({
+          templateId: sourceTemplateId ?? null,
+          teamA: teamA || 'Team A',
+          teamB: teamB || 'Team B',
+          finalScore: {
+            setsA: finalState.setsA,
+            setsB: finalState.setsB,
+            setHistory: finalState.setHistory,
+          },
+          setHistory: finalState.setHistory,
+          winner: finalState.winner,
+          goldenPoint: !!goldenPoint,
+          durationSec,
+          streamedTo: platform ?? null,
+        });
+      } catch (e) {
+        Alert.alert('Save failed', e?.message || 'Could not save match.');
+      }
+    },
+    [teamA, teamB, sourceTemplateId, goldenPoint, platform],
+  );
+
+  // Prompt to save once when the match ends.
+  useEffect(() => {
+    if (!score.matchOver) return;
+    if (matchSavePromptedRef.current) return;
+    matchSavePromptedRef.current = true;
+    const winnerName = score.winner === 'A' ? teamA || 'Team A' : teamB || 'Team B';
+    Alert.alert(
+      'Match Complete',
+      `${winnerName} wins. Save this match to history?`,
+      [
+        {text: 'Skip', style: 'cancel'},
+        {text: 'Save', onPress: () => handleSaveMatch(score)},
+      ],
+    );
+  }, [score, teamA, teamB, handleSaveMatch]);
 
   const [overlayVisible, setOverlayVisible] = useState(true);
   const [streamEnded, setStreamEnded] = useState(false);
@@ -57,7 +126,17 @@ export default function StreamScreen({route, navigation}) {
 
   const scoreBoardRef = useRef(null);
   const viewShotRef = useRef(null);
-  const captureTimerRef = useRef(null);
+  // Tracks the last-captured overlay state so we skip identical re-captures
+  // and the last-emitted timestamp so we throttle the bridge round trip.
+  // PNG encode + base64 transfer + native decode is the most expensive
+  // part of the overlay pipeline; skipping no-op captures is a big win.
+  const lastOverlayHashRef = useRef('');
+  const lastCaptureAtRef = useRef(0);
+  const pendingCaptureRef = useRef(null);
+
+  // Match duration tracking: starts on first point, frozen when matchOver flips.
+  const matchStartRef = useRef(null);
+  const matchSavePromptedRef = useRef(false);
 
   // Start camera preview as soon as the screen mounts
   useEffect(() => {
@@ -66,23 +145,134 @@ export default function StreamScreen({route, navigation}) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Capture scoreboard as PNG and push to native compositor whenever score changes
+  // ── Camera controls: switch, tap-to-focus, pinch-to-zoom ──
+  const [previewLayout, setPreviewLayout] = useState({width: 0, height: 0});
+  const [focusReticle, setFocusReticle] = useState(null);
+  const focusReticleOpacity = useRef(new Animated.Value(0)).current;
+  const zoomFactorRef = useRef(1.0);
+  const pinchStartDistRef = useRef(null);
+  const pinchStartZoomRef = useRef(1.0);
+  const MIN_ZOOM = 1.0;
+  const MAX_ZOOM = 5.0;
+
+  const handleSwitchCamera = useCallback(async () => {
+    try {
+      zoomFactorRef.current = 1.0;
+      await StreamingBridge.switchCamera();
+    } catch (e) {
+      Alert.alert('Switch failed', e?.message || 'Could not switch camera');
+    }
+  }, []);
+
+  const cameraGestureResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => {
+        // Claim the gesture once it's clearly a pinch (two fingers) or a tap.
+        return gesture.numberActiveTouches >= 2;
+      },
+      onPanResponderGrant: () => {
+        pinchStartDistRef.current = null;
+      },
+      onPanResponderMove: (evt) => {
+        const touches = evt.nativeEvent.touches;
+        if (touches.length === 2) {
+          const dx = touches[0].pageX - touches[1].pageX;
+          const dy = touches[0].pageY - touches[1].pageY;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (pinchStartDistRef.current == null) {
+            pinchStartDistRef.current = dist;
+            pinchStartZoomRef.current = zoomFactorRef.current;
+            return;
+          }
+          const ratio = dist / pinchStartDistRef.current;
+          const next = Math.max(
+            MIN_ZOOM,
+            Math.min(MAX_ZOOM, pinchStartZoomRef.current * ratio),
+          );
+          zoomFactorRef.current = next;
+          StreamingBridge.setZoom(next);
+        }
+      },
+      onPanResponderRelease: (evt) => {
+        // Single-finger tap → tap-to-focus.
+        const t = evt.nativeEvent;
+        if (
+          pinchStartDistRef.current == null &&
+          previewLayout.width > 0 &&
+          previewLayout.height > 0
+        ) {
+          const nx = Math.max(0, Math.min(1, t.locationX / previewLayout.width));
+          const ny = Math.max(0, Math.min(1, t.locationY / previewLayout.height));
+          StreamingBridge.focusAt(nx, ny);
+          // Show the focus reticle at the touch point briefly.
+          setFocusReticle({x: t.locationX, y: t.locationY});
+          focusReticleOpacity.setValue(1);
+          Animated.timing(focusReticleOpacity, {
+            toValue: 0,
+            duration: 700,
+            delay: 300,
+            useNativeDriver: true,
+          }).start(() => setFocusReticle(null));
+        }
+        pinchStartDistRef.current = null;
+      },
+    }),
+  ).current;
+
+  // Build a tiny hash of the values the scoreboard component actually renders.
+  // If the hash didn't change, the captured PNG would be byte-identical, so we
+  // skip the entire view-shot → base64 → native-decode round trip.
+  const overlayHash =
+    `${overlayVisible ? 1 : 0}|${teamA}|${teamB}|${display.pointsA}|${display.pointsB}|` +
+    `${score.gamesA}|${score.gamesB}|${score.setsA}|${score.setsB}|${score.servingTeam || ''}`;
+
+  // Throttle window. Padel scoring is sparse but undo/reset can fire fast, and
+  // serving rotation flips with every game. 250ms keeps the overlay
+  // visually responsive without flooding the encoder thread.
+  const OVERLAY_MIN_INTERVAL_MS = 250;
+
   const captureAndPushOverlay = useCallback(() => {
     if (!viewShotRef.current || !overlayVisible) return;
     viewShotRef.current
       .capture()
       .then(base64Uri => {
-        // Strip data URI prefix — native module expects raw base64
         const base64 = base64Uri.replace(/^data:image\/png;base64,/, '');
         updateOverlay(base64);
       })
       .catch(e => console.warn('Overlay capture failed:', e));
   }, [overlayVisible, updateOverlay]);
 
-  // Re-push overlay whenever score or visibility changes
+  // Re-capture only when the rendered overlay would actually change, and
+  // never more than once per OVERLAY_MIN_INTERVAL_MS. If a change arrives
+  // inside the cooldown, defer it to a trailing-edge timer so the final
+  // state always reaches the wire.
   useEffect(() => {
-    captureAndPushOverlay();
-  }, [score, overlayVisible, captureAndPushOverlay]);
+    if (overlayHash === lastOverlayHashRef.current) return;
+    lastOverlayHashRef.current = overlayHash;
+    const now = Date.now();
+    const sinceLast = now - lastCaptureAtRef.current;
+    if (pendingCaptureRef.current) {
+      clearTimeout(pendingCaptureRef.current);
+      pendingCaptureRef.current = null;
+    }
+    if (sinceLast >= OVERLAY_MIN_INTERVAL_MS) {
+      lastCaptureAtRef.current = now;
+      captureAndPushOverlay();
+    } else {
+      pendingCaptureRef.current = setTimeout(() => {
+        pendingCaptureRef.current = null;
+        lastCaptureAtRef.current = Date.now();
+        captureAndPushOverlay();
+      }, OVERLAY_MIN_INTERVAL_MS - sinceLast);
+    }
+    return () => {
+      if (pendingCaptureRef.current) {
+        clearTimeout(pendingCaptureRef.current);
+        pendingCaptureRef.current = null;
+      }
+    };
+  }, [overlayHash, captureAndPushOverlay]);
 
   const handleStart = useCallback(async () => {
     if (!rtmpUrl) {
@@ -119,6 +309,18 @@ export default function StreamScreen({route, navigation}) {
     await startPreview();
   }, [startPreview]);
 
+  const handleShareWatchUrl = useCallback(async () => {
+    if (!watchUrl) return;
+    try {
+      await Share.share({
+        message: `Watch ${teamA || 'Team A'} vs ${teamB || 'Team B'} live: ${watchUrl}`,
+        url: watchUrl, // iOS uses url; Android falls back to message.
+      });
+    } catch (e) {
+      console.warn('Share failed:', e);
+    }
+  }, [watchUrl, teamA, teamB]);
+
   const handleBack = useCallback(() => {
     if (status === STREAM_STATUS.LIVE || status === STREAM_STATUS.CONNECTING) {
       Alert.alert('Stream is Active', 'Stop the stream before leaving.', [
@@ -134,8 +336,33 @@ export default function StreamScreen({route, navigation}) {
 
   return (
     <View style={styles.root}>
-      {/* Camera Preview — fills the screen */}
-      <CameraPreviewView style={StyleSheet.absoluteFill} />
+      {/* Camera Preview — fills the screen. Wrapper view captures gestures
+          (tap-to-focus, pinch-to-zoom) and measures bounds to translate
+          touches into normalized device coordinates. */}
+      <View
+        style={StyleSheet.absoluteFill}
+        onLayout={e =>
+          setPreviewLayout({
+            width: e.nativeEvent.layout.width,
+            height: e.nativeEvent.layout.height,
+          })
+        }
+        {...cameraGestureResponder.panHandlers}>
+        <CameraPreviewView style={StyleSheet.absoluteFill} />
+        {focusReticle && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.focusReticle,
+              {
+                left: focusReticle.x - 30,
+                top: focusReticle.y - 30,
+                opacity: focusReticleOpacity,
+              },
+            ]}
+          />
+        )}
+      </View>
 
       {/* ── TOP BAR ── */}
       <View style={[styles.topBar, {paddingLeft: insets.left + 12, paddingRight: insets.right + 12}]}>
@@ -143,20 +370,32 @@ export default function StreamScreen({route, navigation}) {
           <Text style={styles.backText}>{'← Setup'}</Text>
         </TouchableOpacity>
 
-        <StreamStatusIndicator
-          status={status}
-          duration={duration}
-          bitrate={bitrate}
-          thermalThrottle={thermalThrottle}
-        />
+        <View style={styles.statusGroup}>
+          <StreamStatusIndicator
+            status={status}
+            duration={duration}
+            bitrate={bitrate}
+            thermalThrottle={thermalThrottle}
+            videoHeight={streamConfig?.height}
+            health={health}
+          />
+          {status === STREAM_STATUS.LIVE && <AudioLevelMeter level={audioLevel} />}
+        </View>
 
-        <TouchableOpacity
-          onPress={() => setOverlayVisible(v => !v)}
-          style={styles.overlayToggle}>
-          <Text style={styles.overlayToggleText}>
-            {overlayVisible ? 'Hide OVL' : 'Show OVL'}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.topBarRight}>
+          <TouchableOpacity
+            onPress={handleSwitchCamera}
+            style={styles.iconBtn}>
+            <Text style={styles.iconBtnText}>⟲</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setOverlayVisible(v => !v)}
+            style={styles.overlayToggle}>
+            <Text style={styles.overlayToggleText}>
+              {overlayVisible ? 'Hide OVL' : 'Show OVL'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* ── SCOREBOARD OVERLAY — positioned bottom-left (visible on screen) ── */}
@@ -249,6 +488,13 @@ export default function StreamScreen({route, navigation}) {
           )}
         </View>
 
+        {/* Share watch URL — only when LIVE on a platform with a stable URL pattern */}
+        {status === STREAM_STATUS.LIVE && watchUrl && (
+          <TouchableOpacity style={styles.shareBtn} onPress={handleShareWatchUrl}>
+            <Text style={styles.shareBtnText}>↗ SHARE LINK</Text>
+          </TouchableOpacity>
+        )}
+
         {/* Stream Toggle */}
         {canStart ? (
           <TouchableOpacity style={styles.goLiveBtn} onPress={handleStart}>
@@ -329,6 +575,16 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   backText: {color: '#fff', fontSize: 13, fontWeight: '600'},
+  statusGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   overlayToggle: {
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -336,6 +592,27 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   overlayToggleText: {color: '#fff', fontSize: 12, fontWeight: '600'},
+  iconBtn: {
+    width: 36,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 6,
+  },
+  iconBtnText: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  focusReticle: {
+    position: 'absolute',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: '#FFEB3B',
+  },
   overlayPosition: {
     position: 'absolute',
     zIndex: 5,
@@ -417,6 +694,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 1.5,
+  },
+  shareBtn: {
+    backgroundColor: '#1565C0',
+    marginHorizontal: 8,
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  shareBtnText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1.2,
   },
   errorBanner: {
     position: 'absolute',

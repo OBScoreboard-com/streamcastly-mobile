@@ -18,8 +18,20 @@ RCT_EXTERN_METHOD(
   reject:(RCTPromiseRejectBlock)reject
 )
 
+// Adds an additional RTMP destination to the running stream. Must be called
+// AFTER startStream succeeds. Up to 2 secondaries (3 destinations total).
+RCT_EXTERN_METHOD(
+  addSecondaryDestination:(NSString *)rtmpUrl
+  resolve:(RCTPromiseResolveBlock)resolve
+  reject:(RCTPromiseRejectBlock)reject
+)
+
 RCT_EXTERN_METHOD(stopStream:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(updateOverlay:(NSString *)base64Png)
 RCT_EXTERN_METHOD(setOverlayVisible:(BOOL)visible)
+
+RCT_EXTERN_METHOD(switchCamera:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(focusAt:(nonnull NSNumber *)x y:(nonnull NSNumber *)y)
+RCT_EXTERN_METHOD(setZoom:(nonnull NSNumber *)factor)
 
 @end

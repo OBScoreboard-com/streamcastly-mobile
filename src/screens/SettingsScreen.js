@@ -46,11 +46,11 @@ export default function SettingsScreen({navigation}) {
         <Text style={styles.sectionLabel}>SIGNED IN AS</Text>
         <View style={styles.row}>
           <Text style={styles.email} numberOfLines={1}>
-            {user?.email || user?.displayName || user?.uid || '—'}
+            {user?.email || user?.user_metadata?.full_name || user?.id || '—'}
           </Text>
         </View>
-        {user?.displayName && user?.email ? (
-          <Text style={styles.subtle}>{user.displayName}</Text>
+        {user?.user_metadata?.full_name && user?.email ? (
+          <Text style={styles.subtle}>{user.user_metadata.full_name}</Text>
         ) : null}
       </View>
 

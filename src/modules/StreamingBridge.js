@@ -19,6 +19,7 @@ export const STREAM_EVENTS = {
   ERROR: 'onStreamError',
   BITRATE_UPDATE: 'onBitrateUpdate',
   THERMAL_THROTTLE: 'onThermalThrottle',
+  AUDIO_LEVEL: 'onAudioLevel',
 };
 
 /**
@@ -40,16 +41,40 @@ export function startStream(rtmpUrl, config = {}) {
     bitrate = 2500000,
     audioSampleRate = 44100,
     audioBitrate = 128000,
+    secondaryUrls = [],
   } = config;
+  // Accept either a single URL or an array — first becomes primary, rest are
+  // simulcast secondaries added after the primary connects.
+  const primary = Array.isArray(rtmpUrl) ? rtmpUrl[0] : rtmpUrl;
+  const extra = Array.isArray(rtmpUrl) ? rtmpUrl.slice(1) : secondaryUrls;
   return StreamingModule.startStream(
-    rtmpUrl,
+    primary,
     width,
     height,
     fps,
     bitrate,
     audioSampleRate,
     audioBitrate,
-  );
+  ).then(async () => {
+    // Fire-and-forget secondaries. They may fail without taking down the
+    // primary — that's by design. Each one creates its own encoder thread.
+    for (const url of extra) {
+      try {
+        if (StreamingModule.addSecondaryDestination) {
+          await StreamingModule.addSecondaryDestination(url);
+        }
+      } catch (e) {
+        console.warn('Simulcast destination failed:', url, e?.message);
+      }
+    }
+  });
+}
+
+export function addSecondaryDestination(rtmpUrl) {
+  if (!StreamingModule || !StreamingModule.addSecondaryDestination) {
+    return Promise.reject(new Error('Simulcast not supported on this platform'));
+  }
+  return StreamingModule.addSecondaryDestination(rtmpUrl);
 }
 
 export function stopStream() {
@@ -71,6 +96,23 @@ export function setOverlayVisible(visible) {
   StreamingModule.setOverlayVisible(visible);
 }
 
+// Camera controls
+export function switchCamera() {
+  if (!StreamingModule) return Promise.reject(new Error('Native module missing'));
+  return StreamingModule.switchCamera();
+}
+
+export function focusAt(x, y) {
+  if (!StreamingModule) return;
+  // (x, y) are normalized 0..1 device-coordinates (top-left origin).
+  StreamingModule.focusAt(x, y);
+}
+
+export function setZoom(factor) {
+  if (!StreamingModule) return;
+  StreamingModule.setZoom(factor);
+}
+
 export function addEventListener(event, callback) {
   if (!emitter) return {remove: () => {}};
   return emitter.addListener(event, callback);
@@ -82,6 +124,10 @@ export default {
   stopStream,
   updateOverlay,
   setOverlayVisible,
+  switchCamera,
+  focusAt,
+  setZoom,
+  addSecondaryDestination,
   addEventListener,
   STREAM_EVENTS,
 };
