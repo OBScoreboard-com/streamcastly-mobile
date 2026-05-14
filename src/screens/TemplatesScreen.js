@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   View,
   Text,
@@ -8,11 +8,12 @@ import {
   Alert,
   ActivityIndicator,
   RefreshControl,
+  Image,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {getTemplate as getScoreboardTemplate, DEFAULT_TEMPLATE_ID} from '../components/scoreboards';
-import {listTemplates, deleteTemplate} from '../data/templates';
+import {listTemplates, deleteTemplate, subscribeTemplates} from '../data/templates';
 
 export default function TemplatesScreen({navigation}) {
   const insets = useSafeAreaInsets();
@@ -39,6 +40,12 @@ export default function TemplatesScreen({navigation}) {
     }, [load]),
   );
 
+  // Realtime sync (FR-DA-05) — picks up changes made on another device.
+  useEffect(() => {
+    const unsubscribe = subscribeTemplates(setTemplates);
+    return unsubscribe;
+  }, []);
+
   const handleUseTemplate = useCallback(
     t => {
       navigation.navigate('StreamSetup', {
@@ -50,6 +57,16 @@ export default function TemplatesScreen({navigation}) {
           goldenPoint: t.goldenPoint,
           setsToWin: t.setsToWin,
           sourceTemplateId: t.id,
+          teamALogoUrl: t.teamALogoUrl,
+          teamBLogoUrl: t.teamBLogoUrl,
+          teamAColor: t.teamAColor,
+          teamBColor: t.teamBColor,
+          streamPlatform: t.streamPlatform,
+          streamHandle: t.streamHandle,
+          videoWidth: t.videoWidth,
+          videoHeight: t.videoHeight,
+          videoFps: t.videoFps,
+          videoBitrate: t.videoBitrate,
         },
       });
     },
@@ -95,6 +112,12 @@ export default function TemplatesScreen({navigation}) {
           <Text style={styles.title}>Match Templates</Text>
           <Text style={styles.subtitle}>Saved presets — tap to start, edit, or delete.</Text>
         </View>
+        <TouchableOpacity
+          style={styles.iconBtn}
+          onPress={() => navigation.navigate('MatchHistory')}
+          hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}>
+          <Text style={styles.historyIcon}>⏱</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconBtn}
           onPress={() => navigation.navigate('TemplateEditor')}
@@ -152,11 +175,24 @@ export default function TemplatesScreen({navigation}) {
                     <View style={[styles.dot, {backgroundColor: accent}]} />
                     <Text style={styles.cardName} numberOfLines={1}>{t.name}</Text>
                   </View>
-                  <Text style={styles.cardMeta} numberOfLines={1}>
-                    {(t.teamA || 'Team A')} vs {(t.teamB || 'Team B')}
-                  </Text>
+                  <View style={styles.teamsRow}>
+                    {t.teamALogoUrl ? (
+                      <Image source={{uri: t.teamALogoUrl}} style={styles.logoThumb} />
+                    ) : t.teamAColor ? (
+                      <View style={[styles.logoThumb, {backgroundColor: t.teamAColor}]} />
+                    ) : null}
+                    <Text style={styles.cardMeta} numberOfLines={1}>
+                      {(t.teamA || 'Team A')} vs {(t.teamB || 'Team B')}
+                    </Text>
+                    {t.teamBLogoUrl ? (
+                      <Image source={{uri: t.teamBLogoUrl}} style={styles.logoThumb} />
+                    ) : t.teamBColor ? (
+                      <View style={[styles.logoThumb, {backgroundColor: t.teamBColor}]} />
+                    ) : null}
+                  </View>
                   <Text style={styles.cardSub}>
                     {skin?.name || 'Default skin'} · {t.goldenPoint ? 'Golden Point' : 'Advantage'} · Best of {t.setsToWin * 2 - 1}
+                    {t.streamPlatform ? ` · ${t.streamPlatform}` : ''}
                   </Text>
                 </TouchableOpacity>
                 <View style={styles.cardActions}>
@@ -188,6 +224,9 @@ const styles = StyleSheet.create({
   },
   iconBtnText: {color: '#fff', fontSize: 22, fontWeight: '300'},
   gearIcon: {color: '#fff', fontSize: 20},
+  historyIcon: {color: '#fff', fontSize: 18},
+  teamsRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 4, gap: 8},
+  logoThumb: {width: 20, height: 20, borderRadius: 4, backgroundColor: '#222'},
   title: {color: '#fff', fontSize: 20, fontWeight: '700'},
   subtitle: {color: '#888', fontSize: 13, marginTop: 4},
   center: {flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40},

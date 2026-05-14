@@ -5,6 +5,7 @@ function rowToMatch(r) {
   return {
     id: r.id,
     templateId: r.template_id,
+    sport: r.sport ?? 'padel',
     teamA: r.team_a ?? '',
     teamB: r.team_b ?? '',
     finalScore: r.final_score ?? {},
@@ -34,6 +35,7 @@ export async function saveMatch(match) {
   const row = {
     user_id: userId,
     template_id: match.templateId ?? null,
+    sport: match.sport ?? 'padel',
     team_a: match.teamA ?? '',
     team_b: match.teamB ?? '',
     final_score: match.finalScore ?? {},
@@ -52,4 +54,42 @@ export async function saveMatch(match) {
 export async function deleteMatch(id) {
   const {error} = await supabase.from('matches').delete().eq('id', id);
   if (error) throw error;
+}
+
+// Subscribes to realtime changes on the current user's matches. The callback
+// is invoked with the full refreshed list on every insert/update/delete —
+// simpler for the UI than reconciling individual change events. Returns an
+// unsubscribe function.
+export function subscribeMatches(onChange) {
+  let cancelled = false;
+  let channel = null;
+
+  const refresh = async () => {
+    try {
+      const items = await listMatches();
+      if (!cancelled) onChange(items);
+    } catch {
+      // swallow — caller's initial load already surfaces fetch errors
+    }
+  };
+
+  (async () => {
+    const {data: userResult} = await supabase.auth.getUser();
+    const userId = userResult?.user?.id;
+    if (!userId || cancelled) return;
+
+    channel = supabase
+      .channel(`matches:${userId}`)
+      .on(
+        'postgres_changes',
+        {event: '*', schema: 'public', table: 'matches', filter: `user_id=eq.${userId}`},
+        () => { refresh(); },
+      )
+      .subscribe();
+  })();
+
+  return () => {
+    cancelled = true;
+    if (channel) supabase.removeChannel(channel);
+  };
 }

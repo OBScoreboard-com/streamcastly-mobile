@@ -16,6 +16,7 @@ import { measureUploadBps, classifyBandwidth } from '../utils/bandwidthCheck';
 import { PLATFORMS, getPlatform } from '../modules/platforms';
 import { TEMPLATES, DEFAULT_TEMPLATE_ID } from '../components/scoreboards';
 import ScoreboardPreview from '../components/ScoreboardPreview';
+import { getPreferences } from '../utils/preferences';
 
 const handleStorageKey = platformId => `channel-handle:${platformId}`;
 
@@ -36,17 +37,56 @@ export default function StreamSetupScreen({ route, navigation }) {
   const initialTemplateId = route?.params?.templateId || DEFAULT_TEMPLATE_ID;
   const prefill = route?.params?.prefill;
   const [templateId, setTemplateId] = useState(initialTemplateId);
-  const [platformId, setPlatformId] = useState('youtube');
+  const [platformId, setPlatformId] = useState(prefill?.streamPlatform || 'youtube');
   const [inputValue, setInputValue] = useState('');
-  const [channelHandle, setChannelHandle] = useState('');
-  const [bitrate, setBitrate] = useState(2500000);
-  const [resolution, setResolution] = useState(RESOLUTION_OPTIONS[0]);
+  // Pre-populate the channel handle from the template (if provided); the
+  // platform-scoped AsyncStorage load below will override this once it
+  // resolves, but only when a saved handle exists for that platform.
+  const [channelHandle, setChannelHandle] = useState(prefill?.streamHandle ?? '');
+  const [bitrate, setBitrate] = useState(prefill?.videoBitrate ?? 2500000);
+  const [resolution, setResolution] = useState(() => {
+    if (prefill?.videoWidth && prefill?.videoHeight) {
+      const match = RESOLUTION_OPTIONS.find(
+        r => r.width === prefill.videoWidth && r.height === prefill.videoHeight,
+      );
+      if (match) return match;
+    }
+    return RESOLUTION_OPTIONS[0];
+  });
   const [teamA, setTeamA] = useState(prefill?.teamA ?? '');
   const [teamB, setTeamB] = useState(prefill?.teamB ?? '');
   const [sport, setSport] = useState('padel');
   const [goldenPoint, setGoldenPoint] = useState(!!prefill?.goldenPoint);
   const [setsToWin] = useState(prefill?.setsToWin ?? 2);
   const [checkingBandwidth, setCheckingBandwidth] = useState(false);
+
+  // Apply saved user defaults from Settings on first mount. Only fields that
+  // weren't explicitly prefilled by a template are overridden — a template
+  // selection always wins over the global default.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const prefs = await getPreferences();
+      if (cancelled) return;
+      if (!prefill?.streamPlatform) {
+        setPlatformId(prefs.defaultPlatform);
+      }
+      if (!prefill?.videoWidth) {
+        const r = RESOLUTION_OPTIONS.find(o => o.label === prefs.defaultResolution);
+        if (r) setResolution(r);
+      }
+      if (prefill?.videoBitrate == null) {
+        setBitrate(prefs.defaultBitrate);
+      }
+      if (prefill?.goldenPoint == null) {
+        setGoldenPoint(prefs.defaultGoldenPoint);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Simulcast — additional RTMP URLs to fan out to (up to 2). Each adds its
   // own encoder thread on iOS; on Android only the primary is used today.
   const [simulcastUrl1, setSimulcastUrl1] = useState('');
@@ -136,6 +176,10 @@ export default function StreamSetupScreen({ route, navigation }) {
       goldenPoint,
       setsToWin,
       sourceTemplateId: prefill?.sourceTemplateId ?? null,
+      teamALogoUrl: prefill?.teamALogoUrl ?? null,
+      teamBLogoUrl: prefill?.teamBLogoUrl ?? null,
+      teamAColor: prefill?.teamAColor ?? null,
+      teamBColor: prefill?.teamBColor ?? null,
     });
   }, [
     platform,

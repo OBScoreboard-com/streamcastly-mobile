@@ -8,6 +8,7 @@ import StreamScreen from '../screens/StreamScreen';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import MatchHistoryScreen from '../screens/MatchHistoryScreen';
 import {useAuth} from '../auth/AuthContext';
 
 const Stack = createNativeStackNavigator();
@@ -33,6 +34,7 @@ export default function AppNavigator() {
           <Stack.Screen name="StreamSetup" component={StreamSetupScreen} />
           <Stack.Screen name="Stream" component={StreamScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
+          <Stack.Screen name="MatchHistory" component={MatchHistoryScreen} />
         </>
       ) : (
         <>

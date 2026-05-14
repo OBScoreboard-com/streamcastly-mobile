@@ -2,6 +2,8 @@ import {supabase} from '../auth/supabase';
 
 // Row shape (camelCase, what the app sees):
 //   { id, name, teamA, teamB, scoreboardId, goldenPoint, setsToWin,
+//     teamALogoUrl, teamBLogoUrl, teamAColor, teamBColor,
+//     streamPlatform, streamHandle, videoWidth, videoHeight, videoFps, videoBitrate,
 //     createdAt, updatedAt }
 //
 // Postgres columns are snake_case; map at the boundary.
@@ -16,6 +18,16 @@ function rowToTemplate(r) {
     scoreboardId: r.scoreboard_id,
     goldenPoint: !!r.golden_point,
     setsToWin: r.sets_to_win ?? 2,
+    teamALogoUrl: r.team_a_logo_url ?? null,
+    teamBLogoUrl: r.team_b_logo_url ?? null,
+    teamAColor: r.team_a_color ?? null,
+    teamBColor: r.team_b_color ?? null,
+    streamPlatform: r.stream_platform ?? null,
+    streamHandle: r.stream_handle ?? null,
+    videoWidth: r.video_width ?? null,
+    videoHeight: r.video_height ?? null,
+    videoFps: r.video_fps ?? null,
+    videoBitrate: r.video_bitrate ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -29,6 +41,16 @@ function templateToRow(t) {
     scoreboard_id: t.scoreboardId ?? 'classic-dark',
     golden_point: !!t.goldenPoint,
     sets_to_win: t.setsToWin ?? 2,
+    team_a_logo_url: t.teamALogoUrl ?? null,
+    team_b_logo_url: t.teamBLogoUrl ?? null,
+    team_a_color: t.teamAColor ?? null,
+    team_b_color: t.teamBColor ?? null,
+    stream_platform: t.streamPlatform ?? null,
+    stream_handle: t.streamHandle ?? null,
+    video_width: t.videoWidth ?? null,
+    video_height: t.videoHeight ?? null,
+    video_fps: t.videoFps ?? null,
+    video_bitrate: t.videoBitrate ?? null,
   };
 }
 
@@ -74,4 +96,37 @@ export async function updateTemplate(id, template) {
 export async function deleteTemplate(id) {
   const {error} = await supabase.from('templates').delete().eq('id', id);
   if (error) throw error;
+}
+
+// Realtime subscription — see notes on subscribeMatches in matches.js.
+export function subscribeTemplates(onChange) {
+  let cancelled = false;
+  let channel = null;
+
+  const refresh = async () => {
+    try {
+      const items = await listTemplates();
+      if (!cancelled) onChange(items);
+    } catch {}
+  };
+
+  (async () => {
+    const {data: userResult} = await supabase.auth.getUser();
+    const userId = userResult?.user?.id;
+    if (!userId || cancelled) return;
+
+    channel = supabase
+      .channel(`templates:${userId}`)
+      .on(
+        'postgres_changes',
+        {event: '*', schema: 'public', table: 'templates', filter: `user_id=eq.${userId}`},
+        () => { refresh(); },
+      )
+      .subscribe();
+  })();
+
+  return () => {
+    cancelled = true;
+    if (channel) supabase.removeChannel(channel);
+  };
 }

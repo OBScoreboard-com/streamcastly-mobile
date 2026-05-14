@@ -81,17 +81,50 @@ export default function StreamScreen({route, navigation}) {
       const durationSec = matchStartRef.current
         ? Math.max(0, Math.floor((Date.now() - matchStartRef.current) / 1000))
         : 0;
+
+      // The padel engine only advances setsA/setsB/setHistory when a whole set
+      // completes. For a match ended mid-set (typical when the user just
+      // stops the stream), all the in-progress games would be lost. Capture
+      // the partial set here so the history record reflects what the user
+      // actually played.
+      const hasPartialSet =
+        finalState.gamesA > 0 ||
+        finalState.gamesB > 0 ||
+        finalState.inTiebreak ||
+        finalState.pointsA > 0 ||
+        finalState.pointsB > 0;
+      const currentSet = hasPartialSet
+        ? {
+            gamesA: finalState.gamesA,
+            gamesB: finalState.gamesB,
+            pointsA: finalState.pointsA,
+            pointsB: finalState.pointsB,
+            inTiebreak: !!finalState.inTiebreak,
+            tiebreakA: finalState.tiebreakA ?? 0,
+            tiebreakB: finalState.tiebreakB ?? 0,
+            incomplete: true,
+          }
+        : null;
+
+      // Mirror the completed sets and append the partial set (if any) so a
+      // single consumer can read `setHistory` and get the full picture.
+      const persistedSetHistory = currentSet
+        ? [...finalState.setHistory, currentSet]
+        : finalState.setHistory;
+
       try {
         await saveMatch({
           templateId: sourceTemplateId ?? null,
+          sport: sport ?? 'padel',
           teamA: teamA || 'Team A',
           teamB: teamB || 'Team B',
           finalScore: {
             setsA: finalState.setsA,
             setsB: finalState.setsB,
-            setHistory: finalState.setHistory,
+            setHistory: persistedSetHistory,
+            currentSet,
           },
-          setHistory: finalState.setHistory,
+          setHistory: persistedSetHistory,
           winner: finalState.winner,
           goldenPoint: !!goldenPoint,
           durationSec,
@@ -101,7 +134,7 @@ export default function StreamScreen({route, navigation}) {
         Alert.alert('Save failed', e?.message || 'Could not save match.');
       }
     },
-    [teamA, teamB, sourceTemplateId, goldenPoint, platform],
+    [teamA, teamB, sport, sourceTemplateId, goldenPoint, platform],
   );
 
   // Prompt to save once when the match ends.
@@ -297,10 +330,31 @@ export default function StreamScreen({route, navigation}) {
           setFinalDuration(duration);
           await stopStream();
           setStreamEnded(true);
+
+          // If the match never reached a best-of win (typical for casual
+          // streams), the matchOver effect above never fires — so we'd lose
+          // the result. Prompt here too if any points were scored. The
+          // ref guard makes this safe to call alongside the matchOver path.
+          const anyPoints =
+            !!matchStartRef.current ||
+            score.setsA > 0 ||
+            score.setsB > 0 ||
+            (score.setHistory && score.setHistory.length > 0);
+          if (anyPoints && !matchSavePromptedRef.current) {
+            matchSavePromptedRef.current = true;
+            Alert.alert(
+              'Save Match?',
+              'Save the current score to your match history?',
+              [
+                {text: 'Skip', style: 'cancel'},
+                {text: 'Save', onPress: () => handleSaveMatch(score)},
+              ],
+            );
+          }
         },
       },
     ]);
-  }, [stopStream, duration]);
+  }, [stopStream, duration, score, handleSaveMatch]);
 
   const handleStreamAgain = useCallback(async () => {
     setStreamEnded(false);
