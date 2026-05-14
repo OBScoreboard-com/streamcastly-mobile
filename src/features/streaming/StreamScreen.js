@@ -17,15 +17,15 @@ import {
   PanResponder,
   Animated,
 } from 'react-native';
-import StreamingBridge from '../modules/StreamingBridge';
+import StreamingBridge from './StreamingBridge';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
-import StreamStatusIndicator from '../components/StreamStatusIndicator';
-import AudioLevelMeter from '../components/AudioLevelMeter';
-import {getTemplate} from '../components/scoreboards';
-import useStreaming, {STREAM_STATUS} from '../hooks/useStreaming';
-import usePadelScore from '../scoring/usePadelScore';
-import {saveMatch} from '../data/matches';
+import StreamStatusIndicator from './StreamStatusIndicator';
+import AudioLevelMeter from './AudioLevelMeter';
+import {getTemplate} from '../../components/scoreboards';
+import useStreaming, {STREAM_STATUS} from './useStreaming';
+import usePadelScore from './scoring/usePadelScore';
+import {saveMatch} from '../history/data';
 
 // Native camera preview view registered from native module
 const CameraPreviewView = requireNativeComponent('CameraPreview');

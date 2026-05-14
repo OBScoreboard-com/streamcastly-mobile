@@ -1,15 +1,15 @@
 import React from 'react';
 import {View, ActivityIndicator, StyleSheet} from 'react-native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import TemplatesScreen from '../screens/TemplatesScreen';
-import TemplateEditorScreen from '../screens/TemplateEditorScreen';
-import StreamSetupScreen from '../screens/StreamSetupScreen';
-import StreamScreen from '../screens/StreamScreen';
-import LoginScreen from '../screens/LoginScreen';
-import RegisterScreen from '../screens/RegisterScreen';
-import SettingsScreen from '../screens/SettingsScreen';
-import MatchHistoryScreen from '../screens/MatchHistoryScreen';
-import {useAuth} from '../auth/AuthContext';
+import TemplatesScreen from '../features/templates/TemplatesScreen';
+import TemplateEditorScreen from '../features/templates/TemplateEditorScreen';
+import StreamSetupScreen from '../features/streaming/StreamSetupScreen';
+import StreamScreen from '../features/streaming/StreamScreen';
+import LoginScreen from '../features/auth/LoginScreen';
+import RegisterScreen from '../features/auth/RegisterScreen';
+import SettingsScreen from '../features/settings/SettingsScreen';
+import MatchHistoryScreen from '../features/history/MatchHistoryScreen';
+import {useAuth} from '../features/auth/AuthContext';
 
 const Stack = createNativeStackNavigator();
 

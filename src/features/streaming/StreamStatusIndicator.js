@@ -1,6 +1,6 @@
 import React, {useEffect, useRef} from 'react';
 import {View, Text, StyleSheet, Animated} from 'react-native';
-import {STREAM_STATUS} from '../hooks/useStreaming';
+import {STREAM_STATUS} from './useStreaming';
 
 const STATUS_CONFIG = {
   [STREAM_STATUS.IDLE]: {color: '#666', label: 'OFFLINE'},

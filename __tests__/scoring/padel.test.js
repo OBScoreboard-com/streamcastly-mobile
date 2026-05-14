@@ -4,7 +4,7 @@ import {
   defaultConfig,
   displayPoints,
   TEAM,
-} from '../../src/scoring/padel';
+} from '../../src/features/streaming/scoring/padel';
 
 // Drive a sequence of points and return the final state.
 function play(state, sequence, config = defaultConfig()) {

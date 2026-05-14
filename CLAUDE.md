@@ -22,9 +22,37 @@ iOS native deps: `cd ios && bundle install && bundle exec pod install`. The Podf
 
 The app is a thin JS/React shell over per-platform native streaming pipelines. Two screens (`StreamSetupScreen` → `StreamScreen`) wired by `@react-navigation/native-stack` in `src/navigation/AppNavigator.js`. The interesting logic lives at the JS↔native boundary.
 
+### Folder layout — feature-based
+
+Code is organised by **feature**, not by file type:
+
+```
+src/
+  features/
+    auth/        AuthContext, supabase, LoginScreen+styles, RegisterScreen+styles
+    history/     MatchHistoryScreen+styles, data.js
+    settings/    SettingsScreen+styles
+    streaming/   StreamScreen, StreamSetupScreen, StreamingBridge, useStreaming,
+                 platforms, bandwidthCheck, AudioLevelMeter, StreamStatusIndicator,
+                 scoring/ (padel, usePadelScore)
+    templates/   TemplatesScreen+styles, TemplateEditorScreen+styles, data.js, logos.js
+
+  components/    ui/ (cross-feature primitives), scoreboards/, ScoreboardPreview.js
+  theme/         ThemeContext.js
+  navigation/    AppNavigator.js
+  utils/         preferences.js, secureStorage.js  (cross-feature key/value stores)
+```
+
+**Rules of thumb:**
+- A new screen and the data, hooks, and feature-private components it needs live together under `src/features/<feature>/`.
+- The per-feature data wrapper is `data.js` (one per feature that owns a table). Imports the Supabase client from `../auth/supabase`.
+- Cross-feature imports (`../streaming/platforms` from `templates/`) are allowed but a smell — if you find yourself reaching across features often, the boundary is probably wrong. Consider whether the imported thing belongs in `components/`, `utils/`, or `theme/` instead.
+- `components/ui/` is the only directory for cross-feature presentational components. Anything streaming-specific (e.g. `StreamStatusIndicator`) lives in `features/streaming/`, not `components/`.
+- `__tests__/scoring/padel.test.js` imports from `src/features/streaming/scoring/padel` — the test path mirrors the source path.
+
 ### JS ↔ native bridge
 
-`src/modules/StreamingBridge.js` is the single JS-side interface to native streaming. It wraps `NativeModules.StreamingModule` plus a `NativeEventEmitter`. The hook `src/hooks/useStreaming.js` consumes those events and exposes `{ status, bitrate, duration, error, thermalThrottle, startPreview, startStream, stopStream, updateOverlay }`.
+`src/features/streaming/StreamingBridge.js` is the single JS-side interface to native streaming. It wraps `NativeModules.StreamingModule` plus a `NativeEventEmitter`. The hook `src/features/streaming/useStreaming.js` consumes those events and exposes `{ status, bitrate, duration, error, thermalThrottle, startPreview, startStream, stopStream, updateOverlay }`.
 
 The native module exposes the same surface on both platforms:
 - Methods: `startPreview()` (iOS only — Android starts capture inside `startStream`), `startStream(rtmpUrl, w, h, fps, vBitrate, audioSR, audioBitrate)`, `stopStream()`, `updateOverlay(base64Png)`, `setOverlayVisible(bool)`.
@@ -36,7 +64,7 @@ Native implementations:
 
 ### Camera preview component
 
-`src/screens/StreamScreen.js` mounts `requireNativeComponent('CameraPreview')`, backed by:
+`src/features/streaming/StreamScreen.js` mounts `requireNativeComponent('CameraPreview')`, backed by:
 - iOS: `CameraPreviewManager.swift` registers a `CameraPreviewView` (UIView wrapping `AVCaptureVideoPreviewLayer`). The streaming module posts a `StreamingSessionReady` `NSNotification` carrying the `AVCaptureSession`; the preview view observes it and attaches its layer. **The preview view does not own the session — the StreamingModule does.**
 - Android: `CameraPreviewManager.kt` exposes a `com.pedro.library.view.OpenGlView`. The view manager stores the active surface in a static `currentSurface` field; `StreamingModule.startStream` reads that field to know where to render. **There is no separate preview without a stream on Android** — the `OpenGlView` is the surface RootEncoder draws into.
 
@@ -63,7 +91,72 @@ Exponential backoff capped at 30s. iOS uses a `Timer` + `RTMPConnection.connect(
 
 ### Stream key storage
 
-`src/utils/secureStorage.js` uses `react-native-keychain` with per-platform service IDs (`com.livestreamrc.streamkey.<platform>`). Keys are stored `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. TikTok and "custom" don't store keys — the user pastes a full RTMP URL each time.
+`src/utils/secureStorage.js` uses `react-native-keychain` with per-platform service IDs (`com.padelscoreboard.streamkey.<platform>`). Keys are stored `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. TikTok and "custom" don't store keys — the user pastes a full RTMP URL each time. Lives in `utils/` (not `features/streaming/`) because both Settings and StreamSetup consume it.
+
+## Coding conventions
+
+### UI primitives — use them
+
+`src/components/ui/` holds the screen-level primitives. **Use them.** Don't reach for raw `<TouchableOpacity>` + `<Text>` when there's a primitive that already does the job — that's how the codebase grew dozens of slightly-different button shapes before the refactor.
+
+| Primitive | When to use |
+|---|---|
+| `Screen` | Wrap the top of every screen. Applies themed background + landscape safe-area insets. Pass `padded` for 16px horizontal padding. |
+| `ScreenHeader` | Standard header: back arrow + centred title + optional right slot (pass `right={...}` for buttons). |
+| `Card` | Rounded surface container (Settings sections, list items). `padded={false}` for cards whose children manage their own padding. |
+| `SectionLabel` | Uppercase tracked label above a form group. `tone="sub"` for the smaller in-section label. |
+| `HelperText` | Subtle one-liner under a section header. |
+| `TextField` | Themed `<TextInput>`. Forwards all standard props. Don't set `placeholderTextColor` manually. |
+| `Button` | Variants: `primary` (default red CTA), `secondary` (surface + border), `ghost` (no chrome), `danger` (red text), `solid` (custom-coloured, e.g. Google's white). Sizes: `sm`/`md`/`lg`. Pass `loading` for an in-button spinner. |
+| `IconButton` | Round icon button used in screen headers. |
+| `Chip` + `ChipRow` | Mutually-exclusive toggle groups (resolution, bitrate, platform). `activeColor` overrides the default info-blue when selected. |
+| `EmptyState` | Centred title + subtitle + optional children for "nothing here" states. |
+
+If a pattern repeats across **two screens**, it belongs in `src/components/ui/`. If it's used in one place, keep it inline as a sub-component below the screen export. **Don't add a primitive for a one-off.**
+
+### Theming
+
+All colour goes through `useTheme()` from `src/theme/ThemeContext.js`. The palette exposes semantic tokens (`bg`, `surface`, `surfaceAlt`, `surfaceMuted`, `border`, `borderStrong`, `text`, `textMuted`, `textSubtle`, `textFaint`, `accent`, `info`, `success`, `danger`, `inputBg`, `placeholder`, `overlay`).
+
+- **Never hardcode hex** in screens or stylesheets. If a new colour is needed, add a token in `ThemeContext.js` so light and dark stay in lockstep.
+- The UI primitives already consume `useTheme()`. Screens only need it for screen-specific elements (e.g. a winner-name colour set to `t.success`).
+- **`StreamScreen` (the live broadcast screen) intentionally stays dark and unthemed** — a glowing phone makes for poor live video. Every other screen, including `StreamSetupScreen`, is themed via the primitives. The helper text in Settings → Appearance documents the live-screen exception — don't try to "fix" it.
+
+### Styles live next to screens, not inside them
+
+Every screen has a co-located `<ScreenName>.styles.js`:
+
+```
+src/screens/SettingsScreen.js          # logic + JSX
+src/screens/SettingsScreen.styles.js   # StyleSheet.create({...}) default export
+```
+
+- **Layout only** — paddings, margins, flex, font sizes. **No colours.** Colours come from the theme at render time.
+- Default-export a single `StyleSheet.create` call. Don't fragment into named exports.
+- If a style is dynamic (depends on a prop or palette token), apply it inline as a second item in a `style={[styles.x, {color: t.text}]}` array.
+
+### Modals are landscape-cursed
+
+Every `<Modal>` in this app **must** include:
+
+```jsx
+supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+```
+
+The app is landscape-locked. RN Modal defaults to portrait presentation, which crashes in release builds (and shows a redbox in dev). See `src/screens/SettingsScreen.js` for the canonical pattern.
+
+### Data layer
+
+- **Supabase only.** Postgres tables with RLS for structured data, Supabase Storage for files, Supabase Realtime channels for cross-device sync. Never propose Firestore or Cloudflare R2, even if you find them mentioned in the spec PDF — they're aspirational, not the current truth.
+- Schema lives in `supabase/migrations/NNNN_*.sql`. Migrations are run by hand in the Supabase SQL Editor. Keep them idempotent (`create table if not exists`, `do $$ if not exists ... end $$`).
+- Data access wrappers live **inside their feature folder** as `data.js` (e.g. `src/features/templates/data.js`). Each file owns one table: `rowTo<Entity>` mapping, `list`/`get`/`save`/`delete`, and a `subscribe<Entity>(onChange)` realtime helper that returns an unsubscribe. The Supabase client itself lives in `src/features/auth/supabase.js` because auth owns the session.
+
+### React patterns
+
+- Reusable components consume `useTheme()` themselves; screens shouldn't pass the palette down as props.
+- Keep screens lean. Tight sub-components (form sections, list rows) belong **in the same file** unless they're reused — splitting too early creates more files than insight.
+- `useCallback`/`useMemo` only when the dependency is referentially unstable (passed to a memoised child, used in a `useEffect` dep array). Don't memoise everything.
+- Prefer destructured `route?.params` reads at the top of the screen with sane defaults, not deep-link parsing scattered through callbacks.
 
 ## Repo gotchas
 

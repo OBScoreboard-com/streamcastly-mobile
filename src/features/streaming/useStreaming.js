@@ -1,6 +1,6 @@
 import {useState, useEffect, useRef, useCallback} from 'react';
 import {AppState} from 'react-native';
-import StreamingBridge, {STREAM_EVENTS} from '../modules/StreamingBridge';
+import StreamingBridge, {STREAM_EVENTS} from './StreamingBridge';
 
 export const STREAM_STATUS = {
   IDLE: 'idle',
