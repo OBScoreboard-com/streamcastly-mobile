@@ -8,5 +8,5 @@ export default function HelperText({children, style}) {
 }
 
 const styles = StyleSheet.create({
-  text: {fontSize: 11, lineHeight: 16, marginBottom: 10},
+  text: {fontSize: 12, lineHeight: 18, marginBottom: 10},
 });

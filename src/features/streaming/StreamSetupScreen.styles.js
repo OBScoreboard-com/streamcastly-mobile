@@ -3,39 +3,47 @@ import {StyleSheet} from 'react-native';
 // Layout only — no colours. Theme palette is applied at render via the UI
 // primitives (Screen, TextField, Chip, etc.) and a handful of inline tokens.
 export default StyleSheet.create({
-  root: {flexDirection: 'row'},
+  // Body wraps the scrollable form + the GO LIVE action. Orientation flips
+  // the axis: row in landscape (sidebar on the right), column in portrait
+  // (sticky action footer at the bottom).
+  bodyRow: {flex: 1, flexDirection: 'row'},
+  bodyColumn: {flex: 1, flexDirection: 'column'},
+
   scroll: {flex: 1},
-  scrollContent: {padding: 20, paddingBottom: 40},
+  // 16px outer padding + 14px gap between cards. Bottom padding leaves room
+  // for the sticky GO LIVE footer in portrait without crowding the last chip.
+  scrollContent: {padding: 16, paddingBottom: 32, gap: 14},
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-  },
-  backBtn: {width: 80},
-  backText: {fontSize: 14, fontWeight: '600'},
-  title: {fontSize: 18, fontWeight: '700', flex: 1, textAlign: 'center'},
+  // Card groupings ("Destination", "Match", "Quality"). `gap` spaces each
+  // sub-section (Label + content View) inside the card so the form breathes
+  // in portrait instead of cramming labels into the previous field.
+  cardGroup: {gap: 18},
 
-  row: {flexDirection: 'row', gap: 12},
+  // Two-column row used for Team A / Team B inputs.
+  teamsRow: {flexDirection: 'row', gap: 12},
   halfCol: {flex: 1},
+
+  // Inline-stacked sibling that follows another input (e.g. second simulcast
+  // URL under the first).
   field: {marginTop: 8},
 
-  skinPreview: {marginBottom: 10, marginTop: 8},
+  // Scoreboard preview sits centred in the card. Chips below it get a small
+  // breathing line so the preview doesn't visually merge with the picker row.
+  skinPreviewWrap: {alignItems: 'center'},
+  skinChips: {marginTop: 12},
 
-  // Right-side sidebar that hosts GO LIVE — unique to this screen, so its
-  // styles live here rather than in a UI primitive.
-  footer: {
+  // Landscape: vertical sidebar that hosts GO LIVE on the right.
+  footerLandscape: {
     justifyContent: 'center',
     padding: 16,
     borderLeftWidth: 1,
   },
-  goLiveBtn: {
-    borderRadius: 10,
-    paddingHorizontal: 32,
-    paddingVertical: 16,
-    alignItems: 'center',
+  // Portrait: sticky action bar at the bottom of the screen.
+  footerPortrait: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
+    borderTopWidth: 1,
   },
-  goLiveBtnDisabled: {opacity: 0.5},
-  goLiveText: {color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 2},
+  goLiveBtn: {alignSelf: 'stretch'},
 });

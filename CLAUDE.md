@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-LivestreamRC is a React Native app (RN 0.85, React 19, New Arch enabled) that streams a phone/tablet camera feed via RTMP to YouTube / Twitch / TikTok / custom endpoints, with an on-screen sports scoreboard (padel, pickleball, tennis) burned into the encoded video. The app is landscape-only on phones.
+LivestreamRC is a React Native app (RN 0.85, React 19, New Arch enabled) that streams a phone/tablet camera feed via RTMP to YouTube / Twitch / TikTok / custom endpoints, with an on-screen sports scoreboard (padel, pickleball, tennis) burned into the encoded video. The app launches in portrait and supports rotation everywhere except the live `StreamScreen`, which is locked to landscape (broadcasts always go out in landscape).
 
 ## Common commands
 
@@ -135,15 +135,15 @@ src/screens/SettingsScreen.styles.js   # StyleSheet.create({...}) default export
 - Default-export a single `StyleSheet.create` call. Don't fragment into named exports.
 - If a style is dynamic (depends on a prop or palette token), apply it inline as a second item in a `style={[styles.x, {color: t.text}]}` array.
 
-### Modals are landscape-cursed
+### Modals — declare every orientation you support
 
 Every `<Modal>` in this app **must** include:
 
 ```jsx
-supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
 ```
 
-The app is landscape-locked. RN Modal defaults to portrait presentation, which crashes in release builds (and shows a redbox in dev). See `src/screens/SettingsScreen.js` for the canonical pattern.
+Most screens rotate freely; only `StreamScreen` is landscape-locked. RN Modal won't present in an orientation that isn't listed (and crashes in release builds if mismatched), so list every orientation the host screen allows. For a modal that only ever appears on `StreamScreen`, the landscape-only list is fine. See `src/features/settings/SettingsScreen.js` for the canonical pattern.
 
 ### Data layer
 
@@ -163,5 +163,5 @@ The app is landscape-locked. RN Modal defaults to portrait presentation, which c
 - **Two App entry points:** `App.js` (real, used by `index.js` because Metro's default `sourceExts` resolves `.js` before `.tsx`) sets up navigation; `App.tsx` is a leftover from the RN template. If you "fix" `App.tsx`, nothing happens — edit `App.js`. Likewise, `__tests__/App.test.tsx` imports `../App` which resolves to `App.js` at runtime but TypeScript may resolve `App.tsx` — the test currently passes only because `App.js` happens to be importable.
 - **iOS native sources live in `ios/`, not `ios/PadelScoreboard/`:** `StreamingModule.{swift,m}` and `CameraPreviewManager.{swift,m}` are at the `ios/` root — the Xcode group references them with bare `path = StreamingModule.swift` (no folder prefix), which resolves against the project root. Only the **bridging header** lives inside `ios/PadelScoreboard/` (per `SWIFT_OBJC_BRIDGING_HEADER` build setting). If a duplicate ever reappears at `ios/PadelScoreboard/StreamingModule.swift`, it's dead — delete it.
 - **New Arch is on** (`RCTNewArchEnabled=true` in `Info.plist`). Native modules use the legacy `RCTBridgeModule` / `RCT_EXTERN_MODULE` interop, which works under New Arch but means turbo-module codegen is not in play here.
-- **Landscape lock:** iOS `Info.plist` allows only landscape on iPhone (portrait too on iPad); Android `MainActivity` has `screenOrientation="landscape"`; `AppNavigator` sets `orientation: 'landscape'` in screen options. If a screen looks broken in portrait, that's expected — don't add portrait support without coordinating all three places.
+- **Per-screen orientation:** orientation is coordinated in three places — iOS `Info.plist` `UISupportedInterfaceOrientations` lists every orientation the app can ever present (portrait + both landscapes on iPhone, all four on iPad); Android `MainActivity` has `screenOrientation="portrait"` as the launch default; `AppNavigator` sets `orientation: 'portrait'` in default `screenOptions`, with `Stream` overriding to `orientation: 'landscape'` via per-screen options. The native-stack lock (via `react-native-screens`) is what actually rotates the device when you navigate to `Stream`. To add a new always-landscape screen, copy the `Stream` per-screen `options`; to lock something portrait-only, just rely on the default. Adding a new orientation anywhere requires updating all three places.
 - **`NSAllowsArbitraryLoads=true`** is set because RTMP ingest URLs are plain TCP. Don't remove it.

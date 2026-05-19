@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1,
   },
-  text: {fontSize: 13, fontWeight: '600'},
+  text: {fontSize: 14, fontWeight: '600'},
   textActive: {color: '#fff'},
   disabled: {opacity: 0.5},
 });

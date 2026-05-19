@@ -12,66 +12,70 @@ export const THEME_MODES = {SYSTEM: 'system', LIGHT: 'light', DARK: 'dark'};
 // Semantic palette tokens — screens reference these, not raw hex values.
 // Adding a new screen-level colour? Add the token here and update both
 // palettes so light/dark stay in sync.
+//
+// Source of truth: design-tokens.json (web app). Hex values below come from
+// the obscoreboard.com /stream design tokens — keep them aligned so the
+// mobile UI reads as the same product as the web.
 const DARK = {
   mode: 'dark',
-  bg: '#0A0A0A',
-  surface: '#161616',
-  surfaceAlt: '#1A1A1A',
-  surfaceMuted: '#111111',
+  bg: '#171717',         // palette.dark-gray
+  surface: '#1C1C1C',    // background.bg4
+  surfaceAlt: '#1C1C1C',
+  surfaceMuted: '#0A0A0A',
   border: '#262626',
   borderStrong: '#333333',
-  text: '#FFFFFF',
-  textMuted: '#AAAAAA',
-  textSubtle: '#888888',
-  textFaint: '#666666',
-  accent: '#D32F2F',
+  text: '#F4F4F4',       // palette.white
+  textMuted: '#CBCBCB',  // palette.light-gray
+  textSubtle: '#737373', // palette.mixed / text5
+  textFaint: '#525252',
+  accent: '#156289',     // palette.blue — primary CTA / active state
   accentOn: '#FFFFFF',
-  info: '#1565C0',
-  success: '#4CAF50',
-  danger: '#FF6B6B',
-  inputBg: '#1A1A1A',
-  placeholder: '#666666',
+  info: '#475569',       // background.bg5 — slate, secondary highlights
+  success: '#22C55E',    // palette.green
+  danger: '#DC2626',     // palette.red — Go Live / destructive
+  inputBg: '#1C1C1C',
+  placeholder: '#737373',
   overlay: 'rgba(0,0,0,0.7)',
 };
 
 const LIGHT = {
   mode: 'light',
-  bg: '#F4F5F7',
+  bg: '#FFFFFF',          // background.primary
   surface: '#FFFFFF',
   surfaceAlt: '#FFFFFF',
-  surfaceMuted: '#ECEDEF',
-  border: '#E2E3E7',
-  borderStrong: '#CFD1D6',
-  text: '#111213',
-  textMuted: '#52555A',
-  textSubtle: '#74787E',
-  textFaint: '#9CA0A6',
-  accent: '#D32F2F',
+  surfaceMuted: '#F4F4F4', // palette.white (light surface)
+  border: '#CBCBCB',       // palette.light-gray
+  borderStrong: '#737373', // palette.mixed
+  text: '#0A0A0A',         // text.primary
+  textMuted: '#1C1C1C',    // text4
+  textSubtle: '#737373',   // text5 / palette.mixed
+  textFaint: '#9CA3AF',
+  accent: '#156289',       // palette.blue
   accentOn: '#FFFFFF',
-  info: '#1565C0',
-  success: '#2E7D32',
-  danger: '#C62828',
+  info: '#475569',         // background.bg5
+  success: '#22C55E',
+  danger: '#DC2626',
   inputBg: '#FFFFFF',
-  placeholder: '#9CA0A6',
-  overlay: 'rgba(20,20,20,0.45)',
+  placeholder: '#737373',
+  overlay: 'rgba(0,0,0,0.45)',
 };
 
 function resolvePalette(mode, systemScheme) {
   if (mode === THEME_MODES.LIGHT) return LIGHT;
   if (mode === THEME_MODES.DARK) return DARK;
-  return systemScheme === 'light' ? LIGHT : DARK;
+  return systemScheme === 'dark' ? DARK : LIGHT;
 }
 
 const ThemeContext = createContext({
-  mode: THEME_MODES.DARK,
-  palette: DARK,
+  mode: THEME_MODES.LIGHT,
+  palette: LIGHT,
   setMode: () => {},
 });
 
 export function ThemeProvider({children}) {
-  const [mode, setModeState] = useState(THEME_MODES.DARK);
+  const [mode, setModeState] = useState(THEME_MODES.LIGHT);
   const [systemScheme, setSystemScheme] = useState(
-    Appearance.getColorScheme() || 'dark',
+    Appearance.getColorScheme() || 'light',
   );
   const [ready, setReady] = useState(false);
 

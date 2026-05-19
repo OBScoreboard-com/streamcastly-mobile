@@ -19,20 +19,24 @@ export default function AppNavigator() {
   if (initializing) {
     return (
       <View style={styles.splash}>
-        <ActivityIndicator size="large" color="#D32F2F" />
+        <ActivityIndicator size="large" color="#156289" />
       </View>
     );
   }
 
   return (
     <Stack.Navigator
-      screenOptions={{headerShown: false, orientation: 'landscape'}}>
+      screenOptions={{headerShown: false, orientation: 'portrait'}}>
       {user ? (
         <>
           <Stack.Screen name="Templates" component={TemplatesScreen} />
           <Stack.Screen name="TemplateEditor" component={TemplateEditorScreen} />
           <Stack.Screen name="StreamSetup" component={StreamSetupScreen} />
-          <Stack.Screen name="Stream" component={StreamScreen} />
+          <Stack.Screen
+            name="Stream"
+            component={StreamScreen}
+            options={{orientation: 'landscape'}}
+          />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="MatchHistory" component={MatchHistoryScreen} />
         </>
@@ -47,5 +51,5 @@ export default function AppNavigator() {
 }
 
 const styles = StyleSheet.create({
-  splash: {flex: 1, backgroundColor: '#0A0A0A', justifyContent: 'center', alignItems: 'center'},
+  splash: {flex: 1, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center'},
 });

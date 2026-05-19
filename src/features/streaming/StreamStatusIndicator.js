@@ -5,7 +5,7 @@ import {STREAM_STATUS} from './useStreaming';
 const STATUS_CONFIG = {
   [STREAM_STATUS.IDLE]: {color: '#666', label: 'OFFLINE'},
   [STREAM_STATUS.CONNECTING]: {color: '#FFA000', label: 'CONNECTING'},
-  [STREAM_STATUS.LIVE]: {color: '#D32F2F', label: 'LIVE'},
+  [STREAM_STATUS.LIVE]: {color: '#DC2626', label: 'LIVE'},
   [STREAM_STATUS.RECONNECTING]: {color: '#FFA000', label: 'RECONNECTING'},
   [STREAM_STATUS.ERROR]: {color: '#B71C1C', label: 'ERROR'},
 };
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFA000',
   },
   healthPoor: {
-    backgroundColor: '#D32F2F',
+    backgroundColor: '#DC2626',
   },
   healthText: {
     color: '#fff',

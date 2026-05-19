@@ -94,17 +94,19 @@ function resolveVariant(variant, t, color) {
   }
 }
 
+// Radii follow the design-tokens.json scale: sm=8, lg=6. Small buttons stay
+// snappy at 6; md/lg use the 8 token to match the web's primary-CTA shape.
 const SIZES = {
   sm: {
     btn: {paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6},
     text: {fontSize: 12},
   },
   md: {
-    btn: {paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10},
+    btn: {paddingHorizontal: 18, paddingVertical: 12, borderRadius: 8},
     text: {fontSize: 14},
   },
   lg: {
-    btn: {paddingHorizontal: 28, paddingVertical: 14, borderRadius: 10},
+    btn: {paddingHorizontal: 28, paddingVertical: 14, borderRadius: 8},
     text: {fontSize: 14},
   },
 };

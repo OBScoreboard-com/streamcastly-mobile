@@ -71,7 +71,7 @@ export const PLATFORMS = [
   {
     id: 'custom',
     label: 'Custom RTMP',
-    color: '#1565C0',
+    color: '#156289',
     inputMode: 'fullUrl',
     inputLabel: 'RTMP URL',
     inputPlaceholder: 'rtmp://...',

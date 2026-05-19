@@ -350,7 +350,7 @@ export default function SettingsScreen({navigation}) {
         visible={!!editing}
         transparent
         animationType="fade"
-        supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+        supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
         onRequestClose={closeEditor}>
         <View style={[styles.modalBackdrop, {backgroundColor: t.overlay}]}>
           <View

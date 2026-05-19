@@ -1,11 +1,10 @@
 import React, {useState, useEffect, useCallback, useMemo} from 'react';
 import {
   View,
-  Text,
-  TouchableOpacity,
   ScrollView,
   Alert,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {saveStreamKey, loadStreamKey} from '../../utils/secureStorage';
@@ -17,11 +16,14 @@ import {getPreferences} from '../../utils/preferences';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
+  ScreenHeader,
   TextField,
   SectionLabel,
   HelperText,
   Chip,
   ChipRow,
+  Button,
+  Card,
 } from '../../components/ui';
 import styles from './StreamSetupScreen.styles';
 
@@ -43,6 +45,8 @@ const SPORT_OPTIONS = ['padel'];
 
 export default function StreamSetupScreen({route, navigation}) {
   const {palette: t} = useTheme();
+  const {width, height} = useWindowDimensions();
+  const isLandscape = width > height;
   const initialTemplateId = route?.params?.templateId || DEFAULT_TEMPLATE_ID;
   const prefill = route?.params?.prefill;
   const [templateId, setTemplateId] = useState(initialTemplateId);
@@ -210,203 +214,219 @@ export default function StreamSetupScreen({route, navigation}) {
     proceedToStream();
   }, [inputValue, platform, bitrate, proceedToStream]);
 
+  // Responsive preview width — in portrait the fixed 360 used to overflow on
+  // ~390px-wide phones once 16px scroll padding + 16px card padding were
+  // subtracted. Cap to that available width; landscape keeps the bigger size.
+  // Width math: window - 2*scrollPadding(16) - 2*cardPadding(16) = w - 64.
+  const previewWidth = isLandscape ? 360 : Math.max(240, Math.min(360, width - 64));
+
   return (
-    <Screen style={styles.root}>
+    <Screen>
+      <ScreenHeader
+        title="Livestream Remote Control"
+        onBack={() => navigation.goBack()}
+      />
+      <View style={isLandscape ? styles.bodyRow : styles.bodyColumn}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled">
 
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={() => navigation.goBack()}
-            hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}>
-            <Text style={[styles.backText, {color: t.textMuted}]}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={[styles.title, {color: t.text}]}>Livestream Remote Control</Text>
-          <View style={styles.backBtn} />
-        </View>
+        {/* Destination — where the stream goes. */}
+        <Card style={styles.cardGroup}>
+          <View>
+            <SectionLabel>STREAMING PLATFORM</SectionLabel>
+            <ChipRow>
+              {PLATFORMS.map(p => (
+                <Chip
+                  key={p.id}
+                  label={p.label}
+                  active={platformId === p.id}
+                  activeColor={p.color}
+                  onPress={() => setPlatformId(p.id)}
+                />
+              ))}
+            </ChipRow>
+          </View>
 
-        {/* Platform */}
-        <SectionLabel>STREAMING PLATFORM</SectionLabel>
-        <ChipRow>
-          {PLATFORMS.map(p => (
-            <Chip
-              key={p.id}
-              label={p.label}
-              active={platformId === p.id}
-              activeColor={p.color}
-              onPress={() => setPlatformId(p.id)}
-            />
-          ))}
-        </ChipRow>
-
-        {/* Destination input — stream key OR full RTMP URL, driven by platform config */}
-        <SectionLabel>{platform.inputLabel}</SectionLabel>
-        <TextField
-          placeholder={platform.inputPlaceholder}
-          secureTextEntry={platform.inputMode === 'streamKey'}
-          value={inputValue}
-          onChangeText={setInputValue}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-
-        {/* Channel handle — optional, only for platforms with a stable watch URL.
-            Lets us surface a "Share watch URL" button on the live screen. */}
-        {supportsWatchUrl && (
-          <>
-            <SectionLabel>{platform.handleLabel} (OPTIONAL)</SectionLabel>
+          <View>
+            <SectionLabel>{platform.inputLabel}</SectionLabel>
             <TextField
-              placeholder={platform.handlePlaceholder}
-              value={channelHandle}
-              onChangeText={setChannelHandle}
+              placeholder={platform.inputPlaceholder}
+              secureTextEntry={platform.inputMode === 'streamKey'}
+              value={inputValue}
+              onChangeText={setInputValue}
               autoCapitalize="none"
               autoCorrect={false}
             />
-          </>
-        )}
-
-        {/* Teams */}
-        <View style={styles.row}>
-          <View style={styles.halfCol}>
-            <SectionLabel>TEAM A</SectionLabel>
-            <TextField
-              placeholder="Team A name"
-              value={teamA}
-              onChangeText={setTeamA}
-            />
           </View>
-          <View style={styles.halfCol}>
-            <SectionLabel>TEAM B</SectionLabel>
-            <TextField
-              placeholder="Team B name"
-              value={teamB}
-              onChangeText={setTeamB}
-            />
+
+          {supportsWatchUrl && (
+            <View>
+              <SectionLabel>{platform.handleLabel} (OPTIONAL)</SectionLabel>
+              <TextField
+                placeholder={platform.handlePlaceholder}
+                value={channelHandle}
+                onChangeText={setChannelHandle}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+          )}
+        </Card>
+
+        {/* Match — who's playing and how it looks on the overlay. */}
+        <Card style={styles.cardGroup}>
+          <View style={styles.teamsRow}>
+            <View style={styles.halfCol}>
+              <SectionLabel>TEAM A</SectionLabel>
+              <TextField
+                placeholder="Team A name"
+                value={teamA}
+                onChangeText={setTeamA}
+              />
+            </View>
+            <View style={styles.halfCol}>
+              <SectionLabel>TEAM B</SectionLabel>
+              <TextField
+                placeholder="Team B name"
+                value={teamB}
+                onChangeText={setTeamB}
+              />
+            </View>
           </View>
-        </View>
 
-        {/* Scoreboard skin — picker + live preview using the entered team names */}
-        <SectionLabel>SCOREBOARD SKIN</SectionLabel>
-        <ScoreboardPreview
-          scoreboardId={templateId}
-          teamA={teamA}
-          teamB={teamB}
-          width={360}
-          style={styles.skinPreview}
-        />
-        <ChipRow>
-          {TEMPLATES.map(tpl => (
-            <Chip
-              key={tpl.id}
-              label={tpl.name}
-              active={templateId === tpl.id}
-              activeColor={tpl.accent}
-              onPress={() => setTemplateId(tpl.id)}
-            />
-          ))}
-        </ChipRow>
-
-        {/* Sport */}
-        <SectionLabel>SPORT</SectionLabel>
-        <ChipRow>
-          {SPORT_OPTIONS.map(s => (
-            <Chip
-              key={s}
-              label={s.charAt(0).toUpperCase() + s.slice(1)}
-              active={sport === s}
-              onPress={() => setSport(s)}
-            />
-          ))}
-        </ChipRow>
-
-        {/* Golden Point — padel-specific scoring rule. Only relevant for padel. */}
-        {sport === 'padel' && (
-          <>
-            <SectionLabel>GOLDEN POINT</SectionLabel>
-            <ChipRow>
-              <Chip
-                label="Off (Advantage)"
-                active={!goldenPoint}
-                onPress={() => setGoldenPoint(false)}
+          <View>
+            <SectionLabel>SCOREBOARD SKIN</SectionLabel>
+            <View style={styles.skinPreviewWrap}>
+              <ScoreboardPreview
+                scoreboardId={templateId}
+                teamA={teamA}
+                teamB={teamB}
+                width={previewWidth}
               />
-              <Chip
-                label="On (Sudden Death)"
-                active={goldenPoint}
-                onPress={() => setGoldenPoint(true)}
-              />
+            </View>
+            <ChipRow style={styles.skinChips}>
+              {TEMPLATES.map(tpl => (
+                <Chip
+                  key={tpl.id}
+                  label={tpl.name}
+                  active={templateId === tpl.id}
+                  activeColor={tpl.accent}
+                  onPress={() => setTemplateId(tpl.id)}
+                />
+              ))}
             </ChipRow>
-          </>
-        )}
+          </View>
 
-        {/* Resolution */}
-        <SectionLabel>RESOLUTION</SectionLabel>
-        <ChipRow>
-          {RESOLUTION_OPTIONS.map(r => (
-            <Chip
-              key={r.label}
-              label={r.label}
-              active={resolution.label === r.label}
-              onPress={() => setResolution(r)}
+          <View>
+            <SectionLabel>SPORT</SectionLabel>
+            <ChipRow>
+              {SPORT_OPTIONS.map(s => (
+                <Chip
+                  key={s}
+                  label={s.charAt(0).toUpperCase() + s.slice(1)}
+                  active={sport === s}
+                  onPress={() => setSport(s)}
+                />
+              ))}
+            </ChipRow>
+          </View>
+
+          {sport === 'padel' && (
+            <View>
+              <SectionLabel>GOLDEN POINT</SectionLabel>
+              <ChipRow>
+                <Chip
+                  label="Off (Advantage)"
+                  active={!goldenPoint}
+                  onPress={() => setGoldenPoint(false)}
+                />
+                <Chip
+                  label="On (Sudden Death)"
+                  active={goldenPoint}
+                  onPress={() => setGoldenPoint(true)}
+                />
+              </ChipRow>
+            </View>
+          )}
+        </Card>
+
+        {/* Quality — resolution, bitrate, simulcast fan-out. */}
+        <Card style={styles.cardGroup}>
+          <View>
+            <SectionLabel>RESOLUTION</SectionLabel>
+            <ChipRow>
+              {RESOLUTION_OPTIONS.map(r => (
+                <Chip
+                  key={r.label}
+                  label={r.label}
+                  active={resolution.label === r.label}
+                  onPress={() => setResolution(r)}
+                />
+              ))}
+            </ChipRow>
+          </View>
+
+          <View>
+            <SectionLabel>TARGET BITRATE</SectionLabel>
+            <ChipRow>
+              {BITRATE_OPTIONS.map(b => (
+                <Chip
+                  key={b.value}
+                  label={b.label}
+                  active={bitrate === b.value}
+                  onPress={() => setBitrate(b.value)}
+                />
+              ))}
+            </ChipRow>
+          </View>
+
+          {/* Simulcast — optional extra RTMP destinations. Each one runs its
+              own encoder on iOS, so total CPU scales linearly. We cap at 2 here
+              (3 destinations total). Android currently uses the primary only. */}
+          <View>
+            <SectionLabel>SIMULCAST (OPTIONAL)</SectionLabel>
+            <HelperText>
+              Add up to 2 extra RTMP URLs. Each one increases CPU and upload load.
+              {Platform.OS === 'android' ? ' (iOS only for now)' : ''}
+            </HelperText>
+            <TextField
+              placeholder="rtmp://… (extra destination 1)"
+              value={simulcastUrl1}
+              onChangeText={setSimulcastUrl1}
+              autoCapitalize="none"
+              autoCorrect={false}
             />
-          ))}
-        </ChipRow>
-
-        {/* Simulcast — optional extra RTMP destinations. Each one runs its
-            own encoder on iOS, so total CPU scales linearly. We cap at 2 here
-            (3 destinations total). Android currently uses the primary only. */}
-        <SectionLabel>SIMULCAST (OPTIONAL)</SectionLabel>
-        <HelperText>
-          Add up to 2 extra RTMP URLs. Each one increases CPU and upload load.
-          {Platform.OS === 'android' ? ' (iOS only for now)' : ''}
-        </HelperText>
-        <TextField
-          style={styles.field}
-          placeholder="rtmp://… (extra destination 1)"
-          value={simulcastUrl1}
-          onChangeText={setSimulcastUrl1}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <TextField
-          style={styles.field}
-          placeholder="rtmp://… (extra destination 2)"
-          value={simulcastUrl2}
-          onChangeText={setSimulcastUrl2}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-
-        {/* Bitrate */}
-        <SectionLabel>TARGET BITRATE</SectionLabel>
-        <ChipRow>
-          {BITRATE_OPTIONS.map(b => (
-            <Chip
-              key={b.value}
-              label={b.label}
-              active={bitrate === b.value}
-              onPress={() => setBitrate(b.value)}
+            <TextField
+              style={styles.field}
+              placeholder="rtmp://… (extra destination 2)"
+              value={simulcastUrl2}
+              onChangeText={setSimulcastUrl2}
+              autoCapitalize="none"
+              autoCorrect={false}
             />
-          ))}
-        </ChipRow>
+          </View>
+        </Card>
       </ScrollView>
 
-      {/* Go Live sidebar — unique to this screen, doesn't fit a primitive */}
-      <View style={[styles.footer, {borderLeftColor: t.border}]}>
-        <TouchableOpacity
-          style={[
-            styles.goLiveBtn,
-            {backgroundColor: t.accent},
-            checkingBandwidth && styles.goLiveBtnDisabled,
-          ]}
+      {/* Go Live action — sidebar in landscape, sticky footer in portrait */}
+      <View
+        style={[
+          isLandscape ? styles.footerLandscape : styles.footerPortrait,
+          isLandscape
+            ? {borderLeftColor: t.border}
+            : {borderTopColor: t.border, backgroundColor: t.bg},
+        ]}>
+        <Button
+          variant="primary"
+          size="lg"
+          loading={checkingBandwidth}
           onPress={handleGoLive}
-          disabled={checkingBandwidth}>
-          <Text style={styles.goLiveText}>
-            {checkingBandwidth ? 'CHECKING NETWORK…' : 'GO LIVE'}
-          </Text>
-        </TouchableOpacity>
+          style={styles.goLiveBtn}>
+          {checkingBandwidth ? 'CHECKING NETWORK…' : 'GO LIVE'}
+        </Button>
+      </View>
       </View>
     </Screen>
   );

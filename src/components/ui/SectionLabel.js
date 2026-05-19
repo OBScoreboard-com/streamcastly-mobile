@@ -20,7 +20,7 @@ export default function SectionLabel({children, tone = 'primary', style}) {
 
 const styles = StyleSheet.create({
   primary: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     letterSpacing: 1.5,
     marginBottom: 10,
