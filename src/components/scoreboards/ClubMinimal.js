@@ -23,6 +23,13 @@ function fitName(name) {
   return {text: name, squeeze: name.length > NAME_SQUEEZE_AT};
 }
 
+// Narrow 64px pill, 22px font — "Deuce" needs compression.
+const POINT_CELL_TEXT_WIDTH = 54;
+const pointFit = pts =>
+  String(pts).length > 3
+    ? {textLength: POINT_CELL_TEXT_WIDTH, lengthAdjust: 'spacingAndGlyphs'}
+    : {};
+
 const ClubMinimal = forwardRef(function ClubMinimal(
   {
     teamA = 'TEAM A',
@@ -95,11 +102,11 @@ const ClubMinimal = forwardRef(function ClubMinimal(
 
         {/* Points column (big, brand colour) */}
         <Rect x="462" y="14" width="64" height="36" rx="6" fill="#2e7d32" />
-        <SvgText x="494" y="40" fill="#fff" fontFamily={FONT} fontWeight="900" fontSize="22" textAnchor="middle">
+        <SvgText x="494" y="40" fill="#fff" fontFamily={FONT} fontWeight="900" fontSize="22" textAnchor="middle" {...pointFit(pointsA)}>
           {String(pointsA)}
         </SvgText>
         <Rect x="462" y="60" width="64" height="36" rx="6" fill="#2e7d32" />
-        <SvgText x="494" y="86" fill="#fff" fontFamily={FONT} fontWeight="900" fontSize="22" textAnchor="middle">
+        <SvgText x="494" y="86" fill="#fff" fontFamily={FONT} fontWeight="900" fontSize="22" textAnchor="middle" {...pointFit(pointsB)}>
           {String(pointsB)}
         </SvgText>
       </Svg>

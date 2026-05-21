@@ -4,6 +4,8 @@ import {
   createInitialState,
   defaultConfig,
   displayPoints as engineDisplayPoints,
+  getMatchEvent,
+  getCriticalPoint,
 } from './padel';
 
 /**
@@ -27,6 +29,10 @@ export default function usePadelScore(configOverrides = {}) {
   const [past, setPast] = useState([]);
   const [present, setPresent] = useState(() => createInitialState(config));
   const [future, setFuture] = useState([]);
+  // Last point-award transition (game/set/match win). Carries a timestamp so
+  // consumers can retrigger UI animations even when the same logical event
+  // recurs (e.g. award → undo → award again).
+  const [lastEvent, setLastEvent] = useState(null);
 
   const awardPoint = useCallback(
     team => {
@@ -35,6 +41,8 @@ export default function usePadelScore(configOverrides = {}) {
       setPast(p => [...p, present]);
       setPresent(next);
       setFuture([]);
+      const evt = getMatchEvent(present, next);
+      if (evt) setLastEvent({...evt, ts: Date.now()});
     },
     [present, config],
   );
@@ -63,12 +71,18 @@ export default function usePadelScore(configOverrides = {}) {
     setPast([]);
     setFuture([]);
     setPresent(createInitialState(config));
+    setLastEvent(null);
   }, [config]);
 
   const display = useMemo(() => engineDisplayPoints(present, config), [
     present,
     config,
   ]);
+
+  const criticalPoint = useMemo(
+    () => getCriticalPoint(present, config),
+    [present, config],
+  );
 
   return {
     state: present,
@@ -79,5 +93,7 @@ export default function usePadelScore(configOverrides = {}) {
     reset,
     canUndo: past.length > 0,
     canRedo: future.length > 0,
+    lastEvent,
+    criticalPoint,
   };
 }

@@ -25,6 +25,15 @@ function fitName(name) {
   return {text: name, squeeze: name.length > NAME_SQUEEZE_AT};
 }
 
+// Point cell is ~36px after padding. "Deuce" / "Advantage" overflow it at the
+// 25.95 px font size, so we squeeze long strings via SVG textLength. Digits
+// and short Ad-tokens render at natural width.
+const POINT_CELL_TEXT_WIDTH = 36;
+const pointFit = pts =>
+  String(pts).length > 3
+    ? {textLength: POINT_CELL_TEXT_WIDTH, lengthAdjust: 'spacingAndGlyphs'}
+    : {};
+
 const CourtBlue = forwardRef(function CourtBlue(
   {
     teamA = 'TEAM A',
@@ -80,11 +89,11 @@ const CourtBlue = forwardRef(function CourtBlue(
         </SvgText>
 
         <Rect x="378.7" y="25.65" width="43.96" height="33.04" rx="1.28" ry="1.28" fill="#fff" />
-        <SvgText x="400.1" y="51.85" fill="#0062a2" fontFamily={FONT} fontWeight="900" fontSize="25.95" textAnchor="middle">
+        <SvgText x="400.1" y="51.85" fill="#0062a2" fontFamily={FONT} fontWeight="900" fontSize="25.95" textAnchor="middle" {...pointFit(pointsA)}>
           {String(pointsA)}
         </SvgText>
         <Rect x="378.7" y="62.47" width="43.96" height="33.04" rx="1.28" ry="1.28" fill="#fff" />
-        <SvgText x="400.1" y="89.36" fill="#0062a2" fontFamily={FONT} fontWeight="900" fontSize="25.95" textAnchor="middle">
+        <SvgText x="400.1" y="89.36" fill="#0062a2" fontFamily={FONT} fontWeight="900" fontSize="25.95" textAnchor="middle" {...pointFit(pointsB)}>
           {String(pointsB)}
         </SvgText>
 

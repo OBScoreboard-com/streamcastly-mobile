@@ -9,8 +9,7 @@ import {
   Image,
 } from 'react-native';
 import {launchImageLibrary} from 'react-native-image-picker';
-import {TEMPLATES, DEFAULT_TEMPLATE_ID} from '../../components/scoreboards';
-import ScoreboardPreview from '../../components/ScoreboardPreview';
+import {DEFAULT_TEMPLATE_ID} from '../../components/scoreboards';
 import {createTemplate, updateTemplate, getTemplate} from './data';
 import {uploadLogo, deleteLogo} from './logos';
 import {PLATFORMS} from '../streaming/platforms';
@@ -29,7 +28,7 @@ import styles from './TemplateEditorScreen.styles';
 const SETS_TO_WIN_OPTIONS = [1, 2, 3];
 
 // Curated swatches — keeps the UI simple without pulling in a full colour
-// picker. `null` means "no colour" (fall back to scoreboard skin default).
+// picker. `null` means "no colour" (fall back to overlay default).
 const COLOR_SWATCHES = [
   null,
   '#D32F2F', '#1565C0', '#2E7D32', '#F9A825',
@@ -262,28 +261,6 @@ export default function TemplateEditorScreen({route, navigation}) {
             onClearLogo={() => clearLogo('B')}
             onColor={setTeamBColor}
           />
-        </View>
-
-        <View>
-          <SectionLabel>SCOREBOARD SKIN</SectionLabel>
-          <ScoreboardPreview
-            scoreboardId={scoreboardId}
-            teamA={teamA}
-            teamB={teamB}
-            width={340}
-            style={styles.preview}
-          />
-          <ChipRow>
-            {TEMPLATES.map(tpl => (
-              <Chip
-                key={tpl.id}
-                label={tpl.name}
-                active={scoreboardId === tpl.id}
-                activeColor={tpl.accent}
-                onPress={() => setScoreboardId(tpl.id)}
-              />
-            ))}
-          </ChipRow>
         </View>
 
         <View>

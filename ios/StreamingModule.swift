@@ -32,6 +32,12 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
 
   private var overlayImage: CIImage?
   private var overlayVisible = true
+  // 6-point anchor controlling where compositeOverlay draws the overlay PNG
+  // on each frame. Mirrors the JS overlayPosition helper so the on-screen
+  // scoreboard and the burned-in stream stay visually identical.
+  // Values: "top-left" | "top-center" | "top-right"
+  //         "bottom-left" | "bottom-center" | "bottom-right"
+  private var overlayPosition: String = "bottom-left"
 
   private var currentRtmpUrl = ""
   private var currentAppUrl = ""
@@ -145,7 +151,19 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   ) {
     sessionQueue.async { [weak self] in
       guard let self else { return }
+      // Already-running fast path: re-post the session-ready notification so
+      // any CameraPreviewView mounted *after* the original startPreview (e.g.
+      // the Stream screen pushed on top of the Preview screen) can attach
+      // its layer to the existing session.
       if self.captureSession?.isRunning == true {
+        if let session = self.captureSession {
+          DispatchQueue.main.async {
+            NotificationCenter.default.post(
+              name: NSNotification.Name("StreamingSessionReady"),
+              object: session
+            )
+          }
+        }
         resolve(nil)
         return
       }
@@ -241,8 +259,8 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
         await stream.setVideoSettings(VideoCodecSettings(
           videoSize: CGSize(width: width, height: height),
           bitRate: target,
-          profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String,
-          maxKeyFrameIntervalDuration: 2
+          profileLevel: kVTProfileLevel_H264_Baseline_AutoLevel as String,
+          maxKeyFrameIntervalDuration: 1
         ))
         await stream.setAudioSettings(AudioCodecSettings(bitRate: 128_000))
         Self.log("secondary[\(self.secondaryStreams.count)] settings applied → \(appUrl)")
@@ -308,6 +326,14 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
 
   @objc func setOverlayVisible(_ visible: Bool) {
     overlayVisible = visible
+  }
+
+  // 6-point anchor for where the overlay PNG is composited on each frame.
+  // Anything outside the known set falls back to bottom-left (the historical
+  // default). Cheap to call repeatedly — only the property is updated; the
+  // translation is recomputed per-frame in compositeOverlay.
+  @objc func setOverlayPosition(_ anchor: NSString) {
+    overlayPosition = anchor as String
   }
 
   // Flip between back and front camera. Re-attaches AVCaptureDeviceInput on
@@ -534,10 +560,30 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     let frameImage = CIImage(cvPixelBuffer: pixelBuffer)
     let extent = frameImage.extent
     let scale = (extent.width * 0.35) / overlay.extent.width
+    let oW = overlay.extent.width * scale
+    let oH = overlay.extent.height * scale
+    // Horizontal/vertical edge padding as a fraction of the frame.
+    let padX = extent.width * 0.02
+    let padY = extent.height * 0.04
+    // CoreImage origin is bottom-left, so "top" anchors have a larger y.
+    let xLeft   = extent.minX + padX
+    let xCenter = extent.minX + (extent.width - oW) / 2
+    let xRight  = extent.minX + extent.width - oW - padX
+    let yTop    = extent.minY + extent.height - oH - padY
+    let yBottom = extent.minY + padY
+    let tx: CGFloat
+    let ty: CGFloat
+    switch overlayPosition {
+    case "top-left":      tx = xLeft;   ty = yTop
+    case "top-center":    tx = xCenter; ty = yTop
+    case "top-right":     tx = xRight;  ty = yTop
+    case "bottom-center": tx = xCenter; ty = yBottom
+    case "bottom-right":  tx = xRight;  ty = yBottom
+    default:              tx = xLeft;   ty = yBottom // bottom-left + fallback
+    }
     let scaledOverlay = overlay
       .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-      .transformed(by: CGAffineTransform(translationX: extent.minX + extent.width * 0.02,
-                                         y: extent.minY + extent.height * 0.04))
+      .transformed(by: CGAffineTransform(translationX: tx, y: ty))
     guard let filter = CIFilter(name: "CISourceOverCompositing") else { return sampleBuffer }
     filter.setValue(scaledOverlay, forKey: kCIInputImageKey)
     filter.setValue(frameImage, forKey: kCIInputBackgroundImageKey)
@@ -635,12 +681,19 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     self.currentStreamKey = streamKey
     Self.log("setupHaishinKit appUrl=\(appUrl) keyMasked=\(Self.maskKey(streamKey)) size=\(width)x\(height) fps=\(fps) bitrate=\(bitrate)")
 
+    // Low-latency encoder settings:
+    //   • Baseline profile — no B-frames, no decoder reordering delay
+    //     (~1 frame saved vs. Main, at the cost of ~10% larger bitstream).
+    //   • 1s GOP — viewer (and platform ingest) can start decoding sooner;
+    //     halving from 2s costs roughly 5–10% extra bitrate.
+    // The other three call sites below mirror these values so the adaptive
+    // step-down / step-up / secondary code paths stay in lockstep.
     Task {
       await stream.setVideoSettings(VideoCodecSettings(
         videoSize: CGSize(width: width, height: height),
         bitRate: bitrate,
-        profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String,
-        maxKeyFrameIntervalDuration: 2
+        profileLevel: kVTProfileLevel_H264_Baseline_AutoLevel as String,
+        maxKeyFrameIntervalDuration: 1
       ))
       await stream.setAudioSettings(AudioCodecSettings(bitRate: audioBitrate))
       Self.log("codec settings applied")
@@ -818,8 +871,8 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
               await stream.setVideoSettings(VideoCodecSettings(
                 videoSize: CGSize(width: width, height: height),
                 bitRate: next,
-                profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String,
-                maxKeyFrameIntervalDuration: 2
+                profileLevel: kVTProfileLevel_H264_Baseline_AutoLevel as String,
+                maxKeyFrameIntervalDuration: 1
               ))
             }
             return
@@ -839,8 +892,8 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
                 await stream.setVideoSettings(VideoCodecSettings(
                   videoSize: CGSize(width: width, height: height),
                   bitRate: next,
-                  profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String,
-                  maxKeyFrameIntervalDuration: 2
+                  profileLevel: kVTProfileLevel_H264_Baseline_AutoLevel as String,
+                  maxKeyFrameIntervalDuration: 1
                 ))
               }
             }

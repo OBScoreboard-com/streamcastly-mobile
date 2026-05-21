@@ -277,3 +277,70 @@ function nextServer(current) {
 function otherTeam(team) {
   return team === TEAM.A ? TEAM.B : TEAM.A;
 }
+
+// ── Scoring-event derivation (UI feedback) ───────────────────────────────
+
+/**
+ * Diff two consecutive states and classify what just happened. Returned shape:
+ *   { type: 'game' | 'set' | 'match', team: 'A' | 'B' }
+ * or null if the transition was just a regular point.
+ *
+ * Match wins are prioritised over set wins, which in turn win over game wins
+ * — a single point at 6-5, 5-3, 40-15 produces *one* event ('match'), not
+ * three.
+ */
+export function getMatchEvent(prev, next) {
+  if (!prev || !next || prev === next) return null;
+  if (!prev.matchOver && next.matchOver) {
+    return {type: 'match', team: next.winner};
+  }
+  const prevSets = prev.setsA + prev.setsB;
+  const nextSets = next.setsA + next.setsB;
+  if (nextSets > prevSets) {
+    return {type: 'set', team: next.setsA > prev.setsA ? TEAM.A : TEAM.B};
+  }
+  const prevGames = prev.gamesA + prev.gamesB;
+  const nextGames = next.gamesA + next.gamesB;
+  if (nextGames > prevGames) {
+    return {type: 'game', team: next.gamesA > prev.gamesA ? TEAM.A : TEAM.B};
+  }
+  return null;
+}
+
+/**
+ * Look ahead one point and report whether the next point is "critical":
+ *   - matchPoint: winning ends the match
+ *   - setPoint:   winning ends the set (but not the match)
+ *   - breakPoint: receiver winning ends the game (but not the set/match,
+ *                 and not during a tiebreak — server rotation makes the
+ *                 concept moot there)
+ *
+ * Returned shape: { type, team } where team is the side whose next-point
+ * win would trigger it. Null if no critical point.
+ *
+ * Implementation note: simulates a point award to each side using the
+ * engine itself, so the predicate stays in lockstep with scoring rules.
+ */
+export function getCriticalPoint(state, config = defaultConfig()) {
+  if (!state || state.matchOver) return null;
+  const cfg = defaultConfig(config);
+  const afterA = awardPoint(state, TEAM.A, cfg);
+  const afterB = awardPoint(state, TEAM.B, cfg);
+
+  if (afterA.matchOver && afterA.winner === TEAM.A) return {type: 'matchPoint', team: TEAM.A};
+  if (afterB.matchOver && afterB.winner === TEAM.B) return {type: 'matchPoint', team: TEAM.B};
+
+  if (afterA.setsA > state.setsA) return {type: 'setPoint', team: TEAM.A};
+  if (afterB.setsB > state.setsB) return {type: 'setPoint', team: TEAM.B};
+
+  if (!state.inTiebreak) {
+    const receiver = otherTeam(state.servingTeam);
+    const after = receiver === TEAM.A ? afterA : afterB;
+    const receiverWonGame = receiver === TEAM.A
+      ? after.gamesA > state.gamesA
+      : after.gamesB > state.gamesB;
+    if (receiverWonGame) return {type: 'breakPoint', team: receiver};
+  }
+
+  return null;
+}

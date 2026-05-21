@@ -96,6 +96,19 @@ export function setOverlayVisible(visible) {
   StreamingModule.setOverlayVisible(visible);
 }
 
+/**
+ * Tell native compositing where on the frame to draw the overlay PNG.
+ * Anchor is one of the 6-point values used by the JS overlayPosition helper:
+ *   top-left | top-center | top-right | bottom-left | bottom-center | bottom-right
+ *
+ * Safe to call before or during a stream. If the native module hasn't been
+ * updated yet (e.g. older binary loaded), the call is a no-op.
+ */
+export function setOverlayPosition(anchor) {
+  if (!StreamingModule || !StreamingModule.setOverlayPosition) return;
+  StreamingModule.setOverlayPosition(anchor);
+}
+
 // Camera controls
 export function switchCamera() {
   if (!StreamingModule) return Promise.reject(new Error('Native module missing'));
@@ -124,6 +137,7 @@ export default {
   stopStream,
   updateOverlay,
   setOverlayVisible,
+  setOverlayPosition,
   switchCamera,
   focusAt,
   setZoom,

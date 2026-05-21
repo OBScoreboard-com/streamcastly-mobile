@@ -1,7 +1,7 @@
 import {supabase} from '../auth/supabase';
 
 // Row shape (camelCase, what the app sees):
-//   { id, name, teamA, teamB, scoreboardId, goldenPoint, setsToWin,
+//   { id, name, teamA, teamB, scoreboardId, overlayPosition, goldenPoint, setsToWin,
 //     teamALogoUrl, teamBLogoUrl, teamAColor, teamBColor,
 //     streamPlatform, streamHandle, videoWidth, videoHeight, videoFps, videoBitrate,
 //     createdAt, updatedAt }
@@ -16,6 +16,7 @@ function rowToTemplate(r) {
     teamA: r.team_a ?? '',
     teamB: r.team_b ?? '',
     scoreboardId: r.scoreboard_id,
+    overlayPosition: r.overlay_position ?? 'bottom-left',
     goldenPoint: !!r.golden_point,
     setsToWin: r.sets_to_win ?? 2,
     teamALogoUrl: r.team_a_logo_url ?? null,
@@ -39,6 +40,7 @@ function templateToRow(t) {
     team_a: t.teamA ?? '',
     team_b: t.teamB ?? '',
     scoreboard_id: t.scoreboardId ?? 'classic-dark',
+    overlay_position: t.overlayPosition ?? 'bottom-left',
     golden_point: !!t.goldenPoint,
     sets_to_win: t.setsToWin ?? 2,
     team_a_logo_url: t.teamALogoUrl ?? null,
@@ -53,6 +55,26 @@ function templateToRow(t) {
     video_bitrate: t.videoBitrate ?? null,
   };
 }
+
+// Lightweight updater that only touches overlay-related columns. Used by the
+// Preview screen when the user picks an overlay + position right before going
+// live — we don't want to overwrite team-name/quality fields that may have
+// drifted in the live setup form.
+export async function updateTemplateOverlay(id, {scoreboardId, overlayPosition}) {
+  const patch = {};
+  if (scoreboardId !== undefined) patch.scoreboard_id = scoreboardId;
+  if (overlayPosition !== undefined) patch.overlay_position = overlayPosition;
+  if (Object.keys(patch).length === 0) return;
+  const {error} = await supabase.from('templates').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
+export const OVERLAY_POSITIONS = [
+  'top-left', 'top-center', 'top-right',
+  'bottom-left', 'bottom-center', 'bottom-right',
+];
+
+export const DEFAULT_OVERLAY_POSITION = 'bottom-left';
 
 export async function listTemplates() {
   const {data, error} = await supabase

@@ -8,10 +8,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {saveStreamKey, loadStreamKey} from '../../utils/secureStorage';
-import {measureUploadBps, classifyBandwidth} from './bandwidthCheck';
 import {PLATFORMS, getPlatform} from './platforms';
-import {TEMPLATES, DEFAULT_TEMPLATE_ID} from '../../components/scoreboards';
-import ScoreboardPreview from '../../components/ScoreboardPreview';
 import {getPreferences} from '../../utils/preferences';
 import {useTheme} from '../../theme/ThemeContext';
 import {
@@ -47,9 +44,7 @@ export default function StreamSetupScreen({route, navigation}) {
   const {palette: t} = useTheme();
   const {width, height} = useWindowDimensions();
   const isLandscape = width > height;
-  const initialTemplateId = route?.params?.templateId || DEFAULT_TEMPLATE_ID;
   const prefill = route?.params?.prefill;
-  const [templateId, setTemplateId] = useState(initialTemplateId);
   const [platformId, setPlatformId] = useState(prefill?.streamPlatform || 'youtube');
   const [inputValue, setInputValue] = useState('');
   // Pre-populate the channel handle from the template (if provided); the
@@ -71,7 +66,6 @@ export default function StreamSetupScreen({route, navigation}) {
   const [sport, setSport] = useState('padel');
   const [goldenPoint, setGoldenPoint] = useState(!!prefill?.goldenPoint);
   const [setsToWin] = useState(prefill?.setsToWin ?? 2);
-  const [checkingBandwidth, setCheckingBandwidth] = useState(false);
   // Simulcast — additional RTMP URLs to fan out to (up to 2). Each adds its
   // own encoder thread on iOS; on Android only the primary is used today.
   const [simulcastUrl1, setSimulcastUrl1] = useState('');
@@ -125,11 +119,17 @@ export default function StreamSetupScreen({route, navigation}) {
     return () => { cancelled = true; };
   }, [platformId, supportsWatchUrl]);
 
-  // Navigates to the Stream screen after persisting any input and building
-  // the final RTMP / watch URLs. Extracted so the bandwidth-check confirm
-  // dialog can call back into it after the user accepts the warning.
-  const proceedToStream = useCallback(async () => {
+  // Persists input + builds the stream params bundle, then forwards to the
+  // OverlaySelect step. The actual `Go Live` action (and its bandwidth probe)
+  // happens on the Preview screen, after the user has picked an overlay and
+  // anchor position.
+  const handleNext = useCallback(async () => {
     const value = inputValue.trim();
+    if (!value) {
+      Alert.alert('Missing input', platform.missingMessage);
+      return;
+    }
+
     if (platform.persistKey) {
       try { await saveStreamKey(platformId, value); } catch {}
     }
@@ -147,7 +147,7 @@ export default function StreamSetupScreen({route, navigation}) {
       u => u.startsWith('rtmp://') || u.startsWith('rtmps://'),
     );
 
-    navigation.navigate('Stream', {
+    navigation.navigate('OverlaySelect', {
       rtmpUrl,
       watchUrl,
       streamConfig: {
@@ -163,7 +163,6 @@ export default function StreamSetupScreen({route, navigation}) {
       teamB: teamB.trim() || 'TEAM B',
       sport,
       platform: platformId,
-      templateId,
       goldenPoint,
       setsToWin,
       sourceTemplateId: prefill?.sourceTemplateId ?? null,
@@ -171,59 +170,20 @@ export default function StreamSetupScreen({route, navigation}) {
       teamBLogoUrl: prefill?.teamBLogoUrl ?? null,
       teamAColor: prefill?.teamAColor ?? null,
       teamBColor: prefill?.teamBColor ?? null,
+      // Seed the next step with whatever the source template last used.
+      initialScoreboardId: prefill?.scoreboardId ?? null,
+      initialOverlayPosition: prefill?.overlayPosition ?? null,
     });
   }, [
     platform, platformId, inputValue, channelHandle, supportsWatchUrl,
-    bitrate, resolution, teamA, teamB, sport, templateId, goldenPoint, setsToWin,
+    bitrate, resolution, teamA, teamB, sport, goldenPoint, setsToWin,
     prefill, navigation, simulcastUrl1, simulcastUrl2,
   ]);
-
-  const handleGoLive = useCallback(async () => {
-    const value = inputValue.trim();
-    if (!value) {
-      Alert.alert('Missing input', platform.missingMessage);
-      return;
-    }
-
-    // Pre-flight bandwidth probe. Skipped if it can't complete (no network,
-    // captive portal, blocked DNS) — better to let the user attempt than
-    // false-block them on a flaky probe.
-    setCheckingBandwidth(true);
-    let measuredBps;
-    try {
-      measuredBps = await measureUploadBps();
-    } finally {
-      setCheckingBandwidth(false);
-    }
-    const verdict = classifyBandwidth(measuredBps, bitrate);
-
-    if (verdict === 'low' || verdict === 'borderline') {
-      const measuredMbps = (measuredBps / 1_000_000).toFixed(1);
-      const targetMbps = (bitrate / 1_000_000).toFixed(1);
-      const msg =
-        verdict === 'low'
-          ? `Your upload speed (${measuredMbps} Mbps) is below the stream target (${targetMbps} Mbps). The stream is likely to stutter or disconnect. Consider lowering the bitrate or moving closer to your router.`
-          : `Your upload speed (${measuredMbps} Mbps) is close to the stream target (${targetMbps} Mbps). The stream may stutter under load. We recommend at least 1.5× headroom.`;
-      Alert.alert('Bandwidth Warning', msg, [
-        {text: 'Cancel', style: 'cancel'},
-        {text: 'Go Live Anyway', style: 'destructive', onPress: () => proceedToStream()},
-      ]);
-      return;
-    }
-
-    proceedToStream();
-  }, [inputValue, platform, bitrate, proceedToStream]);
-
-  // Responsive preview width — in portrait the fixed 360 used to overflow on
-  // ~390px-wide phones once 16px scroll padding + 16px card padding were
-  // subtracted. Cap to that available width; landscape keeps the bigger size.
-  // Width math: window - 2*scrollPadding(16) - 2*cardPadding(16) = w - 64.
-  const previewWidth = isLandscape ? 360 : Math.max(240, Math.min(360, width - 64));
 
   return (
     <Screen>
       <ScreenHeader
-        title="Livestream Remote Control"
+        title="Padel Scoreboard"
         onBack={() => navigation.goBack()}
       />
       <View style={isLandscape ? styles.bodyRow : styles.bodyColumn}>
@@ -294,29 +254,6 @@ export default function StreamSetupScreen({route, navigation}) {
                 onChangeText={setTeamB}
               />
             </View>
-          </View>
-
-          <View>
-            <SectionLabel>SCOREBOARD SKIN</SectionLabel>
-            <View style={styles.skinPreviewWrap}>
-              <ScoreboardPreview
-                scoreboardId={templateId}
-                teamA={teamA}
-                teamB={teamB}
-                width={previewWidth}
-              />
-            </View>
-            <ChipRow style={styles.skinChips}>
-              {TEMPLATES.map(tpl => (
-                <Chip
-                  key={tpl.id}
-                  label={tpl.name}
-                  active={templateId === tpl.id}
-                  activeColor={tpl.accent}
-                  onPress={() => setTemplateId(tpl.id)}
-                />
-              ))}
-            </ChipRow>
           </View>
 
           <View>
@@ -410,7 +347,9 @@ export default function StreamSetupScreen({route, navigation}) {
         </Card>
       </ScrollView>
 
-      {/* Go Live action — sidebar in landscape, sticky footer in portrait */}
+      {/* Next action — sidebar in landscape, sticky footer in portrait.
+          The overlay + position picker live on the next step, and the actual
+          GO LIVE button (plus bandwidth check) is on the preview screen. */}
       <View
         style={[
           isLandscape ? styles.footerLandscape : styles.footerPortrait,
@@ -421,10 +360,9 @@ export default function StreamSetupScreen({route, navigation}) {
         <Button
           variant="primary"
           size="lg"
-          loading={checkingBandwidth}
-          onPress={handleGoLive}
+          onPress={handleNext}
           style={styles.goLiveBtn}>
-          {checkingBandwidth ? 'CHECKING NETWORK…' : 'GO LIVE'}
+          NEXT: PICK OVERLAY
         </Button>
       </View>
       </View>

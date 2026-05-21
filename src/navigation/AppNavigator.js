@@ -4,6 +4,8 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import TemplatesScreen from '../features/templates/TemplatesScreen';
 import TemplateEditorScreen from '../features/templates/TemplateEditorScreen';
 import StreamSetupScreen from '../features/streaming/StreamSetupScreen';
+import OverlaySelectScreen from '../features/streaming/OverlaySelectScreen';
+import StreamPreviewScreen from '../features/streaming/StreamPreviewScreen';
 import StreamScreen from '../features/streaming/StreamScreen';
 import LoginScreen from '../features/auth/LoginScreen';
 import RegisterScreen from '../features/auth/RegisterScreen';
@@ -32,6 +34,12 @@ export default function AppNavigator() {
           <Stack.Screen name="Templates" component={TemplatesScreen} />
           <Stack.Screen name="TemplateEditor" component={TemplateEditorScreen} />
           <Stack.Screen name="StreamSetup" component={StreamSetupScreen} />
+          <Stack.Screen name="OverlaySelect" component={OverlaySelectScreen} />
+          <Stack.Screen
+            name="StreamPreview"
+            component={StreamPreviewScreen}
+            options={{orientation: 'landscape'}}
+          />
           <Stack.Screen
             name="Stream"
             component={StreamScreen}

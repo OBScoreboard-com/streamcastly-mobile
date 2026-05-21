@@ -24,6 +24,13 @@ function fitName(name) {
   return {text: name, squeeze: name.length > NAME_SQUEEZE_AT};
 }
 
+// 160px cell with 28px font — "Deuce" barely fits. Compress > 3 chars.
+const POINT_CELL_TEXT_WIDTH = 140;
+const pointFit = pts =>
+  String(pts).length > 3
+    ? {textLength: POINT_CELL_TEXT_WIDTH, lengthAdjust: 'spacingAndGlyphs'}
+    : {};
+
 const BroadcastRed = forwardRef(function BroadcastRed(
   {
     teamA = 'TEAM A',
@@ -122,11 +129,11 @@ const BroadcastRed = forwardRef(function BroadcastRed(
 
         {/* Points column */}
         <Rect x="540" y="10" width="160" height="45" fill="#0d0d0d" />
-        <SvgText x="620" y="44" fill="#fff" fontFamily={FONT} fontWeight="900" fontSize="28" textAnchor="middle">
+        <SvgText x="620" y="44" fill="#fff" fontFamily={FONT} fontWeight="900" fontSize="28" textAnchor="middle" {...pointFit(pointsA)}>
           {String(pointsA)}
         </SvgText>
         <Rect x="540" y="55" width="160" height="45" fill="#1a1a1a" />
-        <SvgText x="620" y="89" fill="#fff" fontFamily={FONT} fontWeight="900" fontSize="28" textAnchor="middle">
+        <SvgText x="620" y="89" fill="#fff" fontFamily={FONT} fontWeight="900" fontSize="28" textAnchor="middle" {...pointFit(pointsB)}>
           {String(pointsB)}
         </SvgText>
       </Svg>

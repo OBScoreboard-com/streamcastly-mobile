@@ -29,6 +29,7 @@ RCT_EXTERN_METHOD(
 RCT_EXTERN_METHOD(stopStream:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(updateOverlay:(NSString *)base64Png)
 RCT_EXTERN_METHOD(setOverlayVisible:(BOOL)visible)
+RCT_EXTERN_METHOD(setOverlayPosition:(NSString *)anchor)
 
 RCT_EXTERN_METHOD(switchCamera:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(focusAt:(nonnull NSNumber *)x y:(nonnull NSNumber *)y)

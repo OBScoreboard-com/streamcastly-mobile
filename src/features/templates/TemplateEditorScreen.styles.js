@@ -13,7 +13,6 @@ export default StyleSheet.create({
   title: {fontSize: 17, fontWeight: '700'},
   row: {flexDirection: 'row', gap: 12},
   col: {flex: 1},
-  preview: {marginBottom: 10},
 
   // Logo control
   logoRow: {flexDirection: 'row', alignItems: 'center', gap: 10},

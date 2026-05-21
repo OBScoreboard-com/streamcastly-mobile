@@ -23,6 +23,14 @@ function fitName(name) {
   return {text: name, squeeze: name.length > NAME_SQUEEZE_AT};
 }
 
+// Point cell is 120px wide. "Deuce" fits at 28px (5×~18 = ~90), but compress
+// anything > 3 chars to keep visual rhythm with single/double-digit values.
+const POINT_CELL_TEXT_WIDTH = 100;
+const pointFit = pts =>
+  String(pts).length > 3
+    ? {textLength: POINT_CELL_TEXT_WIDTH, lengthAdjust: 'spacingAndGlyphs'}
+    : {};
+
 const ClassicDark = forwardRef(function ClassicDark(
   {
     teamA = 'TEAM A',
@@ -104,11 +112,11 @@ const ClassicDark = forwardRef(function ClassicDark(
 
         {/* Points column — yellow accent */}
         <Rect x="580" y="0" width="120" height="50" fill="#FFD700" />
-        <SvgText x="640" y="36" fill="#000" fontFamily={FONT} fontWeight="900" fontSize="28" textAnchor="middle">
+        <SvgText x="640" y="36" fill="#000" fontFamily={FONT} fontWeight="900" fontSize="28" textAnchor="middle" {...pointFit(pointsA)}>
           {String(pointsA)}
         </SvgText>
         <Rect x="580" y="50" width="120" height="50" fill="#FFC107" />
-        <SvgText x="640" y="86" fill="#000" fontFamily={FONT} fontWeight="900" fontSize="28" textAnchor="middle">
+        <SvgText x="640" y="86" fill="#000" fontFamily={FONT} fontWeight="900" fontSize="28" textAnchor="middle" {...pointFit(pointsB)}>
           {String(pointsB)}
         </SvgText>
 

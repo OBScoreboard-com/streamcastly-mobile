@@ -48,6 +48,11 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
 
     private var camera: GenericCamera2? = null
     private var overlayFilter: ImageObjectFilterRender? = null
+    // 6-point anchor controlling where the overlay PNG is drawn. Mirrors the
+    // JS overlayPosition helper and the iOS overlayPosition property so all
+    // three (on-screen preview, on-screen stream view, burned-in stream) stay
+    // visually identical. Values match the JS strings exactly.
+    private var currentOverlayPosition: String = "bottom-left"
     private var currentRtmpUrl: String = ""
     private var currentBitrate: Int = 2_500_000
     // Adaptive ladder: starts at currentBitrate, steps down on choke and back up
@@ -126,7 +131,11 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                         false,  // echoCanceler
                         false,  // noiseSuppressor
                     )
-                    val videoOk = prepareVideo(width, height, fps, bitrate, 0)
+                    // Low-latency: 1-second keyframe interval lets the platform
+                    // start serving sooner (default is 2s). Costs ~5–10% extra
+                    // bitrate. Rotation 0 — the OpenGlView is already in the
+                    // landscape orientation we capture in.
+                    val videoOk = prepareVideo(width, height, fps, bitrate, 1, 0)
 
                     if (!audioOk || !videoOk) {
                         promise.reject("PREPARE_FAIL", "Failed to prepare encoder")
@@ -136,7 +145,7 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                     overlayFilter = ImageObjectFilterRender().also { filter ->
                         filter.setAlpha(1f)
                         filter.setScale(35f, 12f)
-                        filter.setPosition(TranslateTo.BOTTOM_LEFT)
+                        filter.setPosition(translateToFromAnchor(currentOverlayPosition))
                         glInterface.addFilter(filter)
                     }
 
@@ -227,6 +236,26 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun setOverlayVisible(visible: Boolean) {
         overlayFilter?.setAlpha(if (visible) 1f else 0f)
+    }
+
+    // 6-point anchor. Safe to call before or during a stream — if the filter
+    // hasn't been built yet, the value is remembered and applied when the
+    // filter is created in startStream.
+    @ReactMethod
+    fun setOverlayPosition(anchor: String) {
+        currentOverlayPosition = anchor
+        overlayFilter?.setPosition(translateToFromAnchor(anchor))
+    }
+
+    // Maps the JS-side anchor string to RootEncoder's TranslateTo enum.
+    // Anything unknown falls back to BOTTOM_LEFT — the historical default.
+    private fun translateToFromAnchor(anchor: String): TranslateTo = when (anchor) {
+        "top-left"      -> TranslateTo.TOP_LEFT
+        "top-center"    -> TranslateTo.TOP
+        "top-right"     -> TranslateTo.TOP_RIGHT
+        "bottom-center" -> TranslateTo.BOTTOM
+        "bottom-right"  -> TranslateTo.BOTTOM_RIGHT
+        else            -> TranslateTo.BOTTOM_LEFT
     }
 
     @ReactMethod fun addListener(eventName: String) {}

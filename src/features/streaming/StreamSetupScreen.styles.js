@@ -27,11 +27,6 @@ export default StyleSheet.create({
   // URL under the first).
   field: {marginTop: 8},
 
-  // Scoreboard preview sits centred in the card. Chips below it get a small
-  // breathing line so the preview doesn't visually merge with the picker row.
-  skinPreviewWrap: {alignItems: 'center'},
-  skinChips: {marginTop: 12},
-
   // Landscape: vertical sidebar that hosts GO LIVE on the right.
   footerLandscape: {
     justifyContent: 'center',

@@ -10,7 +10,7 @@ import {
   Image,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import {getTemplate as getScoreboardTemplate, DEFAULT_TEMPLATE_ID} from '../../components/scoreboards';
+import {getTemplate as getScoreboardTemplate} from '../../components/scoreboards';
 import {listTemplates, deleteTemplate, subscribeTemplates} from './data';
 import {useTheme} from '../../theme/ThemeContext';
 import {Screen, ScreenHeader, Card, EmptyState, Button, IconButton} from '../../components/ui';
@@ -42,7 +42,6 @@ export default function TemplatesScreen({navigation}) {
   const handleUseTemplate = useCallback(
     tpl => {
       navigation.navigate('StreamSetup', {
-        templateId: tpl.scoreboardId,
         prefill: {
           name: tpl.name,
           teamA: tpl.teamA,
@@ -50,6 +49,8 @@ export default function TemplatesScreen({navigation}) {
           goldenPoint: tpl.goldenPoint,
           setsToWin: tpl.setsToWin,
           sourceTemplateId: tpl.id,
+          scoreboardId: tpl.scoreboardId,
+          overlayPosition: tpl.overlayPosition,
           teamALogoUrl: tpl.teamALogoUrl,
           teamBLogoUrl: tpl.teamBLogoUrl,
           teamAColor: tpl.teamAColor,
@@ -67,7 +68,7 @@ export default function TemplatesScreen({navigation}) {
   );
 
   const handleQuickStart = useCallback(
-    () => navigation.navigate('StreamSetup', {templateId: DEFAULT_TEMPLATE_ID}),
+    () => navigation.navigate('StreamSetup', {}),
     [navigation],
   );
 
@@ -129,7 +130,7 @@ export default function TemplatesScreen({navigation}) {
       ) : templates.length === 0 ? (
         <EmptyState
           title="No templates yet"
-          subtitle="Create a preset (team names, scoring config, scoreboard skin) so you can jump straight to a stream next time.">
+          subtitle="Create a preset (team names, scoring config, overlay) so you can jump straight to a stream next time.">
           <View style={styles.emptyActions}>
             <Button
               label="+ NEW TEMPLATE"
@@ -152,8 +153,8 @@ export default function TemplatesScreen({navigation}) {
             />
           }>
           {templates.map(tpl => {
-            const skin = getScoreboardTemplate(tpl.scoreboardId);
-            const accent = skin?.accent || '#888';
+            const overlay = getScoreboardTemplate(tpl.scoreboardId);
+            const accent = overlay?.accent || '#888';
             return (
               <Card
                 key={tpl.id}
@@ -188,7 +189,7 @@ export default function TemplatesScreen({navigation}) {
                     ) : null}
                   </View>
                   <Text style={[styles.cardSub, {color: t.textSubtle}]}>
-                    {skin?.name || 'Default skin'} ·{' '}
+                    {overlay?.name || 'Default overlay'} ·{' '}
                     {tpl.goldenPoint ? 'Golden Point' : 'Advantage'} · Best of{' '}
                     {tpl.setsToWin * 2 - 1}
                     {tpl.streamPlatform ? ` · ${tpl.streamPlatform}` : ''}

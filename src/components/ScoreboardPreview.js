@@ -1,5 +1,5 @@
 import React from 'react';
-import {View, StyleSheet} from 'react-native';
+import {View} from 'react-native';
 import {getTemplate} from './scoreboards';
 
 const SAMPLE = {
@@ -15,9 +15,9 @@ const SAMPLE = {
 };
 
 /**
- * Renders a non-interactive preview of the given scoreboard skin using
- * sample data. Shared by TemplateEditorScreen and StreamSetupScreen so
- * users can see what they're picking.
+ * Renders a non-interactive preview of the given overlay using sample data.
+ * No surrounding chrome — the scoreboard component owns its own background,
+ * so this stays transparent on cards, dark surfaces, and over live camera.
  */
 export default function ScoreboardPreview({
   scoreboardId,
@@ -30,7 +30,7 @@ export default function ScoreboardPreview({
   if (!tpl) return null;
   const Component = tpl.component;
   return (
-    <View style={[styles.wrap, style]}>
+    <View style={style}>
       <Component
         {...SAMPLE}
         teamA={teamA?.trim() || SAMPLE.teamA}
@@ -40,15 +40,3 @@ export default function ScoreboardPreview({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: {
-    backgroundColor: '#1f1f1f',
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-});
