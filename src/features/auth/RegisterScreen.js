@@ -1,15 +1,23 @@
-import React, {useState} from 'react';
+import React, { useState } from 'react';
 import {
+  View,
   Text,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useAuth} from './AuthContext';
-import {useTheme} from '../../theme/ThemeContext';
-import {Button, Card, TextField} from '../../components/ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from './AuthContext';
+import { useTheme } from '../../theme/ThemeContext';
+import { Button, TextField } from '../../components/ui';
+import {
+  MailIcon,
+  LockIcon,
+  EyeIcon,
+  EyeOffIcon,
+  PadelMark,
+} from './icons';
 import styles from './RegisterScreen.styles';
 
 function friendlyError(err) {
@@ -28,13 +36,14 @@ function friendlyError(err) {
   }
 }
 
-export default function RegisterScreen({navigation}) {
-  const {signUpEmail} = useAuth();
+export default function RegisterScreen({ navigation }) {
+  const { signUpEmail } = useAuth();
   const insets = useSafeAreaInsets();
-  const {palette: t} = useTheme();
+  const { palette: t } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -64,70 +73,111 @@ export default function RegisterScreen({navigation}) {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.root, {backgroundColor: t.bg}]}
+      style={[styles.root, { backgroundColor: t.bg }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          {paddingLeft: insets.left + 24, paddingRight: insets.right + 24},
+          {
+            paddingLeft: insets.left + 24,
+            paddingRight: insets.right + 24,
+            paddingTop: insets.top + 16,
+            paddingBottom: insets.bottom + 24,
+          },
         ]}
         keyboardShouldPersistTaps="handled">
-        <Card style={styles.card}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={() => navigation.goBack()}
-            disabled={busy}
-            hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}>
-            <Text style={[styles.backText, {color: t.textMuted}]}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={[styles.brand, {color: t.text}]}>
-            LIVESTREAM<Text style={{color: t.accent}}>RC</Text>
+        {/* <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+          disabled={busy}
+          hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
+          accessibilityRole="button"
+          accessibilityLabel="Go back">
+          <Text style={[styles.backText, {color: t.textMuted}]}>← Back</Text>
+        </TouchableOpacity> */}
+
+        <View style={styles.form}>
+          <View style={styles.brandWrap}>
+            <PadelMark size={64} tint={t.surfaceMuted} glyph={t.accent} />
+            <Text style={[styles.brandLabel, { color: t.textSubtle }]}>
+              PADEL SCOREBOARD
+            </Text>
+          </View>
+
+          <Text style={[styles.heading, { color: t.text }]}>Create account</Text>
+          <Text style={[styles.subhead, { color: t.textSubtle }]}>
+            Start streaming your matches in minutes.
           </Text>
-          <Text style={[styles.title, {color: t.text}]}>Create account</Text>
 
           <TextField
             style={styles.field}
-            placeholder="Email"
+            placeholder="Email address"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
             editable={!busy}
+            leftIcon={<MailIcon color={t.textSubtle} />}
           />
           <TextField
             style={styles.field}
             placeholder="Password (min 6 characters)"
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
+            secureTextEntry={!showPw}
             editable={!busy}
+            leftIcon={<LockIcon color={t.textSubtle} />}
+            rightSlot={
+              <TouchableOpacity
+                onPress={() => setShowPw(s => !s)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
+                {showPw ? (
+                  <EyeOffIcon color={t.textSubtle} />
+                ) : (
+                  <EyeIcon color={t.textSubtle} />
+                )}
+              </TouchableOpacity>
+            }
           />
           <TextField
             style={styles.field}
             placeholder="Confirm password"
             value={confirm}
             onChangeText={setConfirm}
-            secureTextEntry
+            secureTextEntry={!showPw}
             editable={!busy}
+            leftIcon={<LockIcon color={t.textSubtle} />}
           />
 
           {error ? (
-            <Text style={[styles.errorText, {color: t.danger}]}>{error}</Text>
+            <Text style={[styles.errorText, { color: t.danger }]}>{error}</Text>
           ) : null}
 
-          <Button label="CREATE ACCOUNT" onPress={handleRegister} loading={busy} />
+          <Button
+            size="lg"
+            label="Create account"
+            onPress={handleRegister}
+            loading={busy}
+            style={styles.cta}
+          />
+
+          <Text style={[styles.legal, { color: t.textSubtle }]}>
+            By creating an account you agree to our Terms and Privacy Policy.
+          </Text>
 
           <TouchableOpacity
             style={styles.linkBtn}
             onPress={() => navigation.goBack()}
             disabled={busy}>
-            <Text style={[styles.linkText, {color: t.textSubtle}]}>
+            <Text style={[styles.linkText, { color: t.textSubtle }]}>
               Already have an account?{' '}
-              <Text style={{color: t.accent, fontWeight: '700'}}>Sign in</Text>
+              <Text style={{ color: t.accent, fontWeight: '700' }}>Sign in</Text>
             </Text>
           </TouchableOpacity>
-        </Card>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );

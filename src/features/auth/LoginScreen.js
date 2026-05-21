@@ -10,7 +10,15 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAuth} from './AuthContext';
 import {useTheme} from '../../theme/ThemeContext';
-import {Button, Card, TextField} from '../../components/ui';
+import {Button, TextField} from '../../components/ui';
+import {
+  MailIcon,
+  LockIcon,
+  EyeIcon,
+  EyeOffIcon,
+  GoogleGIcon,
+  PadelMark,
+} from './icons';
 import styles from './LoginScreen.styles';
 
 function friendlyError(err) {
@@ -39,6 +47,7 @@ export default function LoginScreen({navigation}) {
   const {palette: t} = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -77,54 +86,96 @@ export default function LoginScreen({navigation}) {
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          {paddingLeft: insets.left + 24, paddingRight: insets.right + 24},
+          {
+            paddingLeft: insets.left + 24,
+            paddingRight: insets.right + 24,
+            paddingTop: insets.top + 24,
+            paddingBottom: insets.bottom + 24,
+          },
         ]}
         keyboardShouldPersistTaps="handled">
-        <Card style={styles.card}>
-          <Text style={[styles.brand, {color: t.text}]}>
-            LIVESTREAM<Text style={{color: t.accent}}>RC</Text>
+        <View style={styles.form}>
+          <View style={styles.brandWrap}>
+            <PadelMark size={64} tint={t.surfaceMuted} glyph={t.accent} />
+            <Text style={[styles.brandLabel, {color: t.textSubtle}]}>
+              PADEL SCOREBOARD
+            </Text>
+          </View>
+
+          <Text style={[styles.heading, {color: t.text}]}>Welcome back</Text>
+          <Text style={[styles.subhead, {color: t.textSubtle}]}>
+            Sign in to keep streaming your matches.
           </Text>
-          <Text style={[styles.title, {color: t.text}]}>Sign in</Text>
 
           <TextField
             style={styles.field}
-            placeholder="Email"
+            placeholder="Email address"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
             editable={!busy}
+            leftIcon={<MailIcon color={t.textSubtle} />}
           />
           <TextField
             style={styles.field}
             placeholder="Password"
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
+            secureTextEntry={!showPw}
             editable={!busy}
+            leftIcon={<LockIcon color={t.textSubtle} />}
+            rightSlot={
+              <TouchableOpacity
+                onPress={() => setShowPw(s => !s)}
+                hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+                accessibilityRole="button"
+                accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
+                {showPw ? (
+                  <EyeOffIcon color={t.textSubtle} />
+                ) : (
+                  <EyeIcon color={t.textSubtle} />
+                )}
+              </TouchableOpacity>
+            }
           />
 
           {error ? (
             <Text style={[styles.errorText, {color: t.danger}]}>{error}</Text>
           ) : null}
 
-          <Button label="SIGN IN" onPress={handleLogin} loading={busy} />
+          <Button
+            size="lg"
+            label="Sign in"
+            onPress={handleLogin}
+            loading={busy}
+            style={styles.cta}
+          />
 
           <View style={styles.divider}>
             <View style={[styles.dividerLine, {backgroundColor: t.border}]} />
-            <Text style={[styles.dividerText, {color: t.textSubtle}]}>or</Text>
+            <Text style={[styles.dividerText, {color: t.textSubtle}]}>
+              or continue with
+            </Text>
             <View style={[styles.dividerLine, {backgroundColor: t.border}]} />
           </View>
 
-          <Button
-            variant="solid"
-            color="#FFFFFF"
-            textColor="#202124"
-            label="Continue with Google"
+          <TouchableOpacity
             onPress={handleGoogle}
             disabled={busy}
-          />
+            accessibilityRole="button"
+            accessibilityLabel="Continue with Google"
+            style={[
+              styles.googleBtn,
+              {backgroundColor: t.surface, borderColor: t.border},
+              busy && styles.disabled,
+            ]}>
+            <GoogleGIcon size={20} />
+            <Text style={[styles.googleLabel, {color: t.text}]}>
+              Continue with Google
+            </Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.linkBtn}
@@ -132,10 +183,12 @@ export default function LoginScreen({navigation}) {
             disabled={busy}>
             <Text style={[styles.linkText, {color: t.textSubtle}]}>
               Don't have an account?{' '}
-              <Text style={{color: t.accent, fontWeight: '700'}}>Create one</Text>
+              <Text style={{color: t.accent, fontWeight: '700'}}>
+                Create one
+              </Text>
             </Text>
           </TouchableOpacity>
-        </Card>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
