@@ -1,17 +1,18 @@
-import React, {useState, useCallback, useEffect, useMemo} from 'react';
+import React, {useState, useCallback, useMemo} from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   Alert,
-  Platform,
   StyleSheet,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useFocusEffect} from '@react-navigation/native';
 import ScoreboardPreview from '../../components/ScoreboardPreview';
 import {measureUploadBps, classifyBandwidth} from './bandwidthCheck';
 import useStreaming from './useStreaming';
 import {anchorStyle, DEFAULT_OVERLAY_POSITION} from './overlayPosition';
+import {ensureStreamPermissions, showStreamPermissionAlert} from './permissions';
 import {updateTemplateOverlay} from '../templates/data';
 import styles from './StreamPreviewScreen.styles';
 // Shared native view re-export. See CameraPreviewView.js for why both
@@ -40,23 +41,30 @@ export default function StreamPreviewScreen({route, navigation}) {
   );
   const [checkingBandwidth, setCheckingBandwidth] = useState(false);
 
-  // iOS: start the camera preview so the user actually sees what the stream
-  // will look like. Android no-ops here — the live frame appears once they
-  // hit GO LIVE. Tearing down on unmount stops the camera if the user backs
-  // out of the flow without streaming.
-  useEffect(() => {
-    if (Platform.OS === 'ios') {
-      startPreview();
-    }
-    return () => {
-      if (Platform.OS === 'ios') {
-        // Stop only if we're still on this screen (no active stream).
-        // useStreaming.stopStream is idempotent — safe to call here.
+  // Own the camera only while this screen is focused. On push to Stream the
+  // cleanup runs and hands the camera off; on pop back here it starts again.
+  // This is required on Android because the native module holds a single
+  // camera bound to one OpenGlView — without focus-based handoff, the camera
+  // stays attached to the previous screen's view and the new screen renders
+  // blank (or crashes when prepareVideo is called on a stale surface).
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        const {granted, neverAskAgain} = await ensureStreamPermissions();
+        if (cancelled) return;
+        if (!granted) {
+          showStreamPermissionAlert(neverAskAgain);
+          return;
+        }
+        startPreview();
+      })();
+      return () => {
+        cancelled = true;
         stopStream();
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      };
+    }, [startPreview, stopStream]),
+  );
 
   // Persists the user's overlay + position choice back to the source template
   // so next time they fire up the template, the picker starts where they

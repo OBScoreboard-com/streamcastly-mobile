@@ -16,6 +16,8 @@ import {
   Modal,
 } from 'react-native';
 import StreamingBridge from './StreamingBridge';
+import {ensureStreamPermissions, showStreamPermissionAlert} from './permissions';
+import {useFocusEffect} from '@react-navigation/native';
 import CameraPreviewView from './CameraPreviewView';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
@@ -193,12 +195,29 @@ export default function StreamScreen({route, navigation}) {
   const matchStartRef = useRef(null);
   const matchSavePromptedRef = useRef(false);
 
-  // Start camera preview as soon as the screen mounts
-  useEffect(() => {
-    startPreview();
-    return () => stopStream();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Own the camera only while this screen is focused. React Navigation keeps
+  // the previous screen (StreamPreview) mounted on push, so unmount-driven
+  // teardown isn't enough — the native camera would stay bound to the wrong
+  // OpenGlView. useFocusEffect runs on every focus transition, so going
+  // Preview → Stream → Preview hands the camera off cleanly each time.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        const {granted, neverAskAgain} = await ensureStreamPermissions();
+        if (cancelled) return;
+        if (!granted) {
+          showStreamPermissionAlert(neverAskAgain);
+          return;
+        }
+        startPreview();
+      })();
+      return () => {
+        cancelled = true;
+        stopStream();
+      };
+    }, [startPreview, stopStream]),
+  );
 
   // Push the chosen anchor down to native compositing. Re-emitted if the
   // user ever changes it mid-screen (not exposed today, but the call is
@@ -341,6 +360,11 @@ export default function StreamScreen({route, navigation}) {
   const handleStart = useCallback(async () => {
     if (!rtmpUrl) {
       Alert.alert('Error', 'No RTMP URL configured.');
+      return;
+    }
+    const {granted, neverAskAgain} = await ensureStreamPermissions();
+    if (!granted) {
+      showStreamPermissionAlert(neverAskAgain);
       return;
     }
     setStreamEnded(false);

@@ -18,6 +18,13 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
 
     init {
         reactContext.addLifecycleEventListener(this)
+        // Surface lifecycle drives the camera: re-attach automatically when
+        // the OpenGlView's GL pipeline becomes available (initial mount or
+        // background → foreground), and release the preview when it goes
+        // away. Without this, the camera object's isOnPreview flag goes
+        // stale after the GL pipeline is torn down by OpenGlView and the
+        // preview never restarts → black frames.
+        CameraPreviewManager.lifecycleListener = ::onSurfaceLifecycleChanged
     }
 
     companion object {
@@ -60,6 +67,10 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     private var effectiveBitrate: Int = 2_500_000
     private var stableTicks = 0
     private var isStreaming = false
+    // JS asked for a live preview and hasn't asked us to stop. Used by the
+    // surface-lifecycle listener to know whether to (re)start preview when
+    // the GL surface comes up. Cleared by stopStream / teardown.
+    private var wantsPreview = false
     private var reconnectAttempts = 0
 
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
@@ -102,6 +113,59 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    // Live camera preview before streaming. Sets wantsPreview, creates the
+    // GenericCamera2 bound to the current OpenGlView, then asks for preview
+    // now if the GL surface is already up. If the surface isn't ready yet
+    // (typical on first mount — the JS effect fires before surfaceChanged),
+    // onSurfaceLifecycleChanged will start preview as soon as the surface
+    // comes up. startStream reuses this camera, so going live doesn't
+    // restart capture.
+    @ReactMethod
+    fun startPreview(promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            try {
+                val view = CameraPreviewManager.currentSurface
+                    ?: return@runOnUiThread promise.reject("NO_SURFACE", "Camera preview not mounted")
+
+                wantsPreview = true
+                val cam = camera ?: GenericCamera2(view, connectChecker).also { camera = it }
+
+                if (CameraPreviewManager.isSurfaceReady && !cam.isOnPreview) {
+                    cam.startPreview()
+                }
+                promise.resolve(null)
+            } catch (e: Exception) {
+                promise.reject("PREVIEW_FAIL", e.message ?: "Failed to start preview")
+            }
+        }
+    }
+
+    // Driven by CameraPreviewManager. Fired on surfaceChanged (available=true)
+    // and surfaceDestroyed (available=false). The camera object outlives the
+    // surface — we only restart preview when wanted and not streaming. Stream
+    // interruptions are handled separately by the reconnect path.
+    private fun onSurfaceLifecycleChanged(available: Boolean) {
+        UiThreadUtil.runOnUiThread {
+            val cam = camera ?: return@runOnUiThread
+            try {
+                if (available && wantsPreview && !cam.isStreaming) {
+                    // OpenGlView restarted its GL pipeline — the camera's
+                    // isOnPreview may be stale (preview was implicitly killed
+                    // when the GL stopped). Stop-then-start to resync.
+                    if (cam.isOnPreview) cam.stopPreview()
+                    cam.startPreview()
+                }
+                // On surface lost we deliberately don't call stopPreview:
+                // OpenGlView's surfaceDestroyed already called stop() on its
+                // GL pipeline, and during streaming the same surface backs
+                // the encoder — touching it here can crash the encoder.
+            } catch (_: Exception) {
+                // Surface lifecycle races aren't fatal. The next event
+                // will resync state.
+            }
+        }
+    }
+
     @ReactMethod
     fun startStream(
         rtmpUrl: String,
@@ -120,38 +184,39 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                 effectiveBitrate = bitrate
                 stableTicks = 0
 
-                val openGlView = CameraPreviewManager.currentSurface
+                val view = CameraPreviewManager.currentSurface
                     ?: return@runOnUiThread promise.reject("NO_SURFACE", "Camera preview not mounted")
 
-                camera = GenericCamera2(openGlView, connectChecker).apply {
-                    val audioOk = prepareAudio(
-                        audioBitrate,
-                        audioSampleRate,
-                        true,   // isStereo
-                        false,  // echoCanceler
-                        false,  // noiseSuppressor
-                    )
-                    // Low-latency: 1-second keyframe interval lets the platform
-                    // start serving sooner (default is 2s). Costs ~5–10% extra
-                    // bitrate. Rotation 0 — the OpenGlView is already in the
-                    // landscape orientation we capture in.
-                    val videoOk = prepareVideo(width, height, fps, bitrate, 1, 0)
+                // Reuse the camera built by startPreview when present so the
+                // preview keeps flowing into the stream instead of restarting.
+                val cam = camera ?: GenericCamera2(view, connectChecker).also { camera = it }
 
-                    if (!audioOk || !videoOk) {
-                        promise.reject("PREPARE_FAIL", "Failed to prepare encoder")
-                        return@apply
-                    }
+                val audioOk = cam.prepareAudio(
+                    audioBitrate,
+                    audioSampleRate,
+                    true,   // isStereo
+                    false,  // echoCanceler
+                    false,  // noiseSuppressor
+                )
+                // Low-latency: 1-second keyframe interval lets the platform
+                // start serving sooner (default is 2s). Costs ~5–10% extra
+                // bitrate. Rotation 0 — the OpenGlView is already in the
+                // landscape orientation we capture in.
+                val videoOk = cam.prepareVideo(width, height, fps, bitrate, 1, 0)
 
-                    overlayFilter = ImageObjectFilterRender().also { filter ->
-                        filter.setAlpha(1f)
-                        filter.setScale(35f, 12f)
-                        filter.setPosition(translateToFromAnchor(currentOverlayPosition))
-                        glInterface.addFilter(filter)
-                    }
-
-                    startStream(rtmpUrl)
+                if (!audioOk || !videoOk) {
+                    promise.reject("PREPARE_FAIL", "Failed to prepare encoder")
+                    return@runOnUiThread
                 }
 
+                overlayFilter = ImageObjectFilterRender().also { filter ->
+                    filter.setAlpha(1f)
+                    filter.setScale(35f, 12f)
+                    filter.setPosition(translateToFromAnchor(currentOverlayPosition))
+                    cam.glInterface.addFilter(filter)
+                }
+
+                cam.startStream(rtmpUrl)
                 promise.resolve(null)
             } catch (e: Exception) {
                 promise.reject("START_FAIL", e.message ?: "Unknown error")
@@ -168,6 +233,7 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
 
     private fun teardownInternal(completion: ((Boolean, String?) -> Unit)? = null) {
         isStreaming = false
+        wantsPreview = false
         cancelReconnect()
         stopBitrateMonitor()
         UiThreadUtil.runOnUiThread {
@@ -392,6 +458,8 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     override fun invalidate() {
         super.invalidate()
         isStreaming = false
+        wantsPreview = false
+        CameraPreviewManager.lifecycleListener = null
         cancelReconnect()
         stopBitrateMonitor()
         scheduler.shutdown()

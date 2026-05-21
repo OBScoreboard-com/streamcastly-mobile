@@ -66,9 +66,11 @@ Native implementations:
 
 `src/features/streaming/StreamScreen.js` mounts `requireNativeComponent('CameraPreview')`, backed by:
 - iOS: `CameraPreviewManager.swift` registers a `CameraPreviewView` (UIView wrapping `AVCaptureVideoPreviewLayer`). The streaming module posts a `StreamingSessionReady` `NSNotification` carrying the `AVCaptureSession`; the preview view observes it and attaches its layer. **The preview view does not own the session — the StreamingModule does.**
-- Android: `CameraPreviewManager.kt` exposes a `com.pedro.library.view.OpenGlView`. The view manager stores the active surface in a static `currentSurface` field; `StreamingModule.startStream` reads that field to know where to render. **There is no separate preview without a stream on Android** — the `OpenGlView` is the surface RootEncoder draws into.
+- Android: `CameraPreviewManager.kt` exposes a `com.pedro.library.view.OpenGlView`. The view manager stores the active surface in a static `currentSurface` field plus an `isSurfaceReady` flag flipped by a `SurfaceHolder.Callback`, and exposes a one-shot `onSurfaceReady` hook. `StreamingModule.startPreview` constructs `GenericCamera2(view, connectChecker)` once, then calls `startPreview()` either immediately (surface already up) or from the ready callback. `startStream` **reuses** that same camera — it only adds the encoder prep (prepareAudio/prepareVideo), GL overlay filter, and `startStream(url)` — so going live doesn't tear down the preview pipeline.
 
-This asymmetry (iOS has a real preview before streaming, Android requires a stream session for the preview pipeline) is why `useEffect` in `StreamScreen` calls `startPreview()` on mount but the Android module does nothing for `startPreview` (it's not even exposed there).
+Both platforms now have a true preview-before-stream flow. The Android-only subtlety to remember is the surface-ready race: don't call `startPreview()`/`startStream()` directly from `createViewInstance` — go through `CameraPreviewManager`'s ready hook so the surface is guaranteed live first.
+
+**Android runtime permissions** (CAMERA, RECORD_AUDIO) are dangerous and must be requested before any of the above. `src/features/streaming/permissions.js` exposes `ensureStreamPermissions()` (no-op on iOS); `StreamScreen` calls it on mount before `startPreview` and again in `handleStart` before `startStream`. Without the grant, `prepareVideo()` returns `false` and surfaces as "Failed to prepare encoder".
 
 ### Scoreboard overlay flow (non-obvious)
 
