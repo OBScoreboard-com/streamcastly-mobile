@@ -30,6 +30,18 @@ export default StyleSheet.create({
     marginBottom: 24,
     textAlign: 'center',
   },
+  confirmBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  confirmEmail: {
+    fontSize: 15,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: 4,
+  },
   field: {marginBottom: 12},
   errorText: {fontSize: 13, marginTop: 4, marginBottom: 4, textAlign: 'center'},
   cta: {marginTop: 12, width: '100%'},

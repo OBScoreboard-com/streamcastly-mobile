@@ -24,13 +24,21 @@ function friendlyError(err) {
   const code = err?.code || '';
   switch (code) {
     case 'auth/email-already-in-use':
+    case 'user_already_exists':
       return 'An account with this email already exists.';
     case 'auth/invalid-email':
+    case 'email_address_invalid':
       return 'That email address looks invalid.';
     case 'auth/weak-password':
+    case 'weak_password':
       return 'Password must be at least 6 characters.';
     case 'auth/network-request-failed':
       return 'Network error. Check your connection.';
+    // Supabase's built-in email service is rate-limited (a few sends/hour).
+    // Hit when several confirmation emails go out in quick succession.
+    case 'over_email_send_rate_limit':
+    case 'over_request_rate_limit':
+      return 'Too many sign-ups in a short time. Please wait a bit and try again, or use a different email.';
     default:
       return err?.message || 'Registration failed.';
   }
@@ -46,6 +54,9 @@ export default function RegisterScreen({ navigation }) {
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Set to the signup email once the account is created but still needs email
+  // confirmation. Switches the screen to the "check your email" state.
+  const [sentTo, setSentTo] = useState('');
 
   const handleRegister = async () => {
     if (!email || !password) {
@@ -63,7 +74,13 @@ export default function RegisterScreen({ navigation }) {
     setError('');
     setBusy(true);
     try {
-      await signUpEmail(email, password);
+      const res = await signUpEmail(email, password);
+      // No session yet → Supabase needs the user to confirm via email. Show the
+      // confirmation state. If a session was created, the auth listener routes
+      // the user straight into the app, so there's nothing to do here.
+      if (res?.needsConfirmation) {
+        setSentTo(res.email || email.trim());
+      }
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -105,6 +122,29 @@ export default function RegisterScreen({ navigation }) {
             />
           </View>
 
+          {sentTo ? (
+            <>
+              <Text style={[styles.heading, { color: t.text }]}>
+                Check your email
+              </Text>
+              <Text style={[styles.confirmBody, { color: t.textSubtle }]}>
+                We sent a confirmation link to
+              </Text>
+              <Text style={[styles.confirmEmail, { color: t.text }]}>
+                {sentTo}
+              </Text>
+              <Text style={[styles.confirmBody, { color: t.textSubtle }]}>
+                Tap the link to activate your account, then come back and sign in.
+              </Text>
+              <Button
+                size="lg"
+                label="Back to sign in"
+                onPress={() => navigation.goBack()}
+                style={styles.cta}
+              />
+            </>
+          ) : (
+          <>
           <Text style={[styles.heading, { color: t.text }]}>Create account</Text>
           <Text style={[styles.subhead, { color: t.textSubtle }]}>
             Start streaming your matches in minutes.
@@ -178,6 +218,8 @@ export default function RegisterScreen({ navigation }) {
               <Text style={{ color: t.accent, fontWeight: '700' }}>Sign in</Text>
             </Text>
           </TouchableOpacity>
+          </>
+          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -44,9 +44,10 @@ export function AuthProvider({children}) {
   }, []);
 
   const signUpEmail = useCallback(async (email, password) => {
-    console.log('[auth] signUp →', {email: email.trim()});
+    const trimmed = email.trim();
+    console.log('[auth] signUp →', {email: trimmed});
     const {data, error} = await supabase.auth.signUp({
-      email: email.trim(),
+      email: trimmed,
       password,
     });
     console.log('[auth] signUp ←', {
@@ -58,12 +59,23 @@ export function AuthProvider({children}) {
       error: error ? {message: error.message, status: error.status, code: error.code} : null,
     });
     if (error) throw error;
-    if (!data?.session) {
-      console.warn(
-        '[auth] signUp returned no session — email confirmation is still ON in Supabase. ' +
-          'User must click the link in their email before they can log in.',
-      );
+
+    // Supabase returns a user with an EMPTY identities array (and no error) when
+    // the email is already registered — a deliberate anti-enumeration behaviour.
+    // Surface it as a normal "already in use" error so the UI can react.
+    const identityCount = data?.user?.identities?.length ?? 0;
+    if (!data?.session && identityCount === 0) {
+      const err = new Error('An account with this email already exists.');
+      err.code = 'auth/email-already-in-use';
+      throw err;
     }
+
+    // No session means email confirmation is ON in Supabase: the account is
+    // created but the user must click the link in their email before they can
+    // sign in. Return that so the caller can show a "check your email" state
+    // instead of silently doing nothing. If a session IS returned, the
+    // onAuthStateChange listener will navigate the user in automatically.
+    return {needsConfirmation: !data?.session, email: trimmed};
   }, []);
 
   const signInGoogle = useCallback(async () => {

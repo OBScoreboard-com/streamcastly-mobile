@@ -14,6 +14,7 @@ import {
   PanResponder,
   Animated,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import StreamingBridge from './StreamingBridge';
 import {ensureStreamPermissions, showStreamPermissionAlert} from './permissions';
@@ -175,6 +176,10 @@ export default function StreamScreen({route, navigation}) {
 
   const [overlayVisible, setOverlayVisible] = useState(true);
   const [streamEnded, setStreamEnded] = useState(false);
+  // True from screen focus until the native preview reports back that the
+  // capture session is running. Drives the "Starting camera…" placeholder so
+  // the brief camera warmup never reads as a broken black screen.
+  const [cameraStarting, setCameraStarting] = useState(true);
   const [finalDuration, setFinalDuration] = useState(0);
   // Bottom sheet of less-frequent actions (Reset, overlay toggle, share).
   // Decluttering the sidebar keeps the primary scoring controls high-contrast
@@ -203,14 +208,19 @@ export default function StreamScreen({route, navigation}) {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      setCameraStarting(true);
       (async () => {
         const {granted, neverAskAgain} = await ensureStreamPermissions();
         if (cancelled) return;
         if (!granted) {
+          setCameraStarting(false);
           showStreamPermissionAlert(neverAskAgain);
           return;
         }
-        startPreview();
+        // startPreview resolves once the native session is running, which is
+        // when frames begin flowing — hide the placeholder then.
+        await startPreview();
+        if (!cancelled) setCameraStarting(false);
       })();
       return () => {
         cancelled = true;
@@ -397,14 +407,21 @@ export default function StreamScreen({route, navigation}) {
             (score.setHistory && score.setHistory.length > 0);
           if (anyPoints && !matchSavePromptedRef.current) {
             matchSavePromptedRef.current = true;
-            Alert.alert(
-              'Save Match?',
-              'Save the current score to your match history?',
-              [
-                {text: 'Skip', style: 'cancel'},
-                {text: 'Save', onPress: () => handleSaveMatch(score)},
-              ],
-            );
+            // Defer until the "End Stream" alert has fully dismissed. iOS drops
+            // a second alert presented while the first is still animating out,
+            // so presenting synchronously here makes the save prompt never
+            // appear. The dismiss animation isn't a tracked interaction, so a
+            // short timeout that outlasts it (~0.3s) is the reliable gate.
+            setTimeout(() => {
+              Alert.alert(
+                'Save Match?',
+                'Save the current score to your match history?',
+                [
+                  {text: 'Skip', style: 'cancel'},
+                  {text: 'Save', onPress: () => handleSaveMatch(score)},
+                ],
+              );
+            }, 450);
           }
         },
       },
@@ -645,6 +662,16 @@ export default function StreamScreen({route, navigation}) {
       {error && (
         <View style={styles.errorBanner}>
           <Text style={styles.errorText}>{error}</Text>
+        </View>
+      )}
+
+      {/* Camera warmup placeholder — top-level overlay so it's centered above
+          every other layer (top bar, sidebar) and re-centers cleanly across the
+          portrait→landscape rotation when entering this screen. */}
+      {cameraStarting && !streamEnded && (
+        <View style={styles.cameraLoading} pointerEvents="none">
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.cameraLoadingText}>Starting camera…</Text>
         </View>
       )}
 
@@ -999,6 +1026,22 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     borderWidth: 2,
     borderColor: '#FFEB3B',
+  },
+  // Covers the black camera view during the brief native warmup so the screen
+  // reads as "loading" rather than broken. Sits behind the top bar / sidebar.
+  cameraLoading: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#000',
+    gap: 12,
+    zIndex: 50,
+  },
+  cameraLoadingText: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.5,
   },
   hiddenCapture: {
     position: 'absolute',

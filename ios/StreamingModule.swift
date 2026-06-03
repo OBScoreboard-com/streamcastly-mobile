@@ -169,7 +169,11 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
       }
       do {
         try self.setupCaptureSession(width: 1280, height: 720, fps: 30)
-        self.captureSession?.startRunning()
+        // Attach the preview layer BEFORE startRunning: post the session-ready
+        // notification now so the CameraPreviewView connects its layer to the
+        // session while the camera warms up on this queue, rather than waiting
+        // for warmup to finish and only then attaching. The first frame then
+        // shows the instant it's produced.
         if let session = self.captureSession {
           DispatchQueue.main.async {
             NotificationCenter.default.post(
@@ -178,6 +182,9 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
             )
           }
         }
+        // No activateAudioSession() here — preview is video-only. Deferring it
+        // to startStream removes the slowest serial step from camera cold start.
+        self.captureSession?.startRunning()
         resolve(nil)
       } catch {
         reject("PREVIEW_FAIL", error.localizedDescription, error)
@@ -199,6 +206,10 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     sessionQueue.async { [weak self] in
       guard let self else { return }
       do {
+        // Audio is only needed once we go live. Activating the audio session
+        // here (not during preview) keeps camera cold-start fast, and covers
+        // both the fresh-session and preview-reuse paths below.
+        self.activateAudioSession()
         self.currentRtmpUrl = rtmpUrl
         self.currentBitrate = bitrate.intValue
         self.effectiveBitrate = bitrate.intValue
@@ -594,15 +605,20 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
 
   // MARK: - Capture Session Setup
 
-  private func setupCaptureSession(width: Int, height: Int, fps: Int) throws {
-    // Activate an audio session that allows simultaneous record+playback.
-    // Without this, AVCaptureSession can attach the mic input but never
-    // actually deliver audio sample buffers.
-    //
-    // .mixWithOthers conflicts with .videoRecording mode (causes FigAudioSession
-    // err=-19224 / FigCaptureSourceRemote err=-17281). .allowBluetooth uses HFP
-    // (low-quality mic+output); .allowBluetoothA2DP routes high-quality output
-    // to BT headphones while still letting the wired/built-in mic capture.
+  // Activate an audio session that allows simultaneous record+playback.
+  // Without this, AVCaptureSession can attach the mic input but never
+  // actually deliver audio sample buffers — so this MUST run before going
+  // live. It is intentionally NOT called during preview: setActive(true)
+  // with Bluetooth routing is a slow, blocking call, and preview needs no
+  // audio, so keeping it out of the preview path is what makes the camera
+  // appear quickly. startStream() calls this for both the fresh-session and
+  // preview-reuse paths.
+  //
+  // .mixWithOthers conflicts with .videoRecording mode (causes FigAudioSession
+  // err=-19224 / FigCaptureSourceRemote err=-17281). .allowBluetooth uses HFP
+  // (low-quality mic+output); .allowBluetoothA2DP routes high-quality output
+  // to BT headphones while still letting the wired/built-in mic capture.
+  private func activateAudioSession() {
     do {
       let audioSession = AVAudioSession.sharedInstance()
       try audioSession.setCategory(.playAndRecord,
@@ -613,7 +629,9 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     } catch {
       Self.log("AVAudioSession setup failed: \(error) — continuing without audio")
     }
+  }
 
+  private func setupCaptureSession(width: Int, height: Int, fps: Int) throws {
     let session = AVCaptureSession()
     session.beginConfiguration()
     guard
