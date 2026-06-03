@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
+  Image,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
@@ -16,7 +17,6 @@ import {
   LockIcon,
   EyeIcon,
   EyeOffIcon,
-  PadelMark,
 } from './icons';
 import styles from './RegisterScreen.styles';
 
@@ -98,10 +98,11 @@ export default function RegisterScreen({ navigation }) {
 
         <View style={styles.form}>
           <View style={styles.brandWrap}>
-            <PadelMark size={64} tint={t.surfaceMuted} glyph={t.accent} />
-            <Text style={[styles.brandLabel, { color: t.textSubtle }]}>
-              PADEL SCOREBOARD
-            </Text>
+            <Image
+              source={require('../../assets/courtcast-logo.png')}
+              style={styles.brandLogo}
+              resizeMode="contain"
+            />
           </View>
 
           <Text style={[styles.heading, { color: t.text }]}>Create account</Text>

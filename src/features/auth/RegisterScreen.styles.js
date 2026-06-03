@@ -13,11 +13,10 @@ export default StyleSheet.create({
   backText: {fontSize: 14, fontWeight: '600'},
   form: {width: '100%', maxWidth: 440, marginTop: 8},
   brandWrap: {alignItems: 'center', marginBottom: 20},
-  brandLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 3,
-    marginTop: 10,
+  brandLogo: {
+    width: 96,
+    height: 96,
+    borderRadius: 22,
   },
   heading: {
     fontSize: 28,

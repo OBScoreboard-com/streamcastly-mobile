@@ -12,11 +12,10 @@ export default StyleSheet.create({
   },
   form: {width: '100%', maxWidth: 440},
   brandWrap: {alignItems: 'center', marginBottom: 24},
-  brandLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 3,
-    marginTop: 10,
+  brandLogo: {
+    width: 104,
+    height: 104,
+    borderRadius: 24,
   },
   heading: {
     fontSize: 28,
