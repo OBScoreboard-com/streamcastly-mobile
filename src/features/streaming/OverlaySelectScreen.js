@@ -57,7 +57,7 @@ export default function OverlaySelectScreen({route, navigation}) {
               onPress={() => setScoreboardId(tpl.id)}
               style={[
                 styles.tile,
-                {borderColor: active ? tpl.accent : t.border},
+                {borderColor: active ? t.accent : t.border},
                 active && {borderWidth: 2},
               ]}>
               <View style={[styles.tileHeader, {borderBottomColor: t.border}]}>
@@ -66,7 +66,9 @@ export default function OverlaySelectScreen({route, navigation}) {
                   {tpl.name}
                 </Text>
                 {active ? (
-                  <Text style={[styles.activeBadge, {color: tpl.accent}]}>SELECTED</Text>
+                  <View style={[styles.check, {backgroundColor: t.accent}]}>
+                    <Text style={[styles.checkMark, {color: t.accentOn}]}>✓</Text>
+                  </View>
                 ) : null}
               </View>
               <ImageBackground

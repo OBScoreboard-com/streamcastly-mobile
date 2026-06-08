@@ -21,7 +21,9 @@ export default StyleSheet.create({
   },
   dot: {width: 10, height: 10, borderRadius: 5},
   tileName: {flex: 1, fontSize: 14, fontWeight: '700'},
-  activeBadge: {fontSize: 10, fontWeight: '800', letterSpacing: 1.2},
+  // Selected indicator: a filled primary circle with a tick.
+  check: {width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center'},
+  checkMark: {fontSize: 13, fontWeight: '800', lineHeight: 16},
 
   tileBg: {
     minHeight: 160,

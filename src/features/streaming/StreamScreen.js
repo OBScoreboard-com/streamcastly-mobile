@@ -31,6 +31,11 @@ import {saveMatch} from '../history/data';
 import {anchorStyle} from './overlayPosition';
 import ScoringToast from './ScoringToast';
 
+// Base content width of the right control column. The live safe-area inset on
+// the notch side is ADDED to this at render time so the usable column never
+// shrinks behind the notch (which was truncating team names in landscape).
+const SIDEBAR_WIDTH = 196;
+
 export default function StreamScreen({route, navigation}) {
   const insets = useSafeAreaInsets();
   const {
@@ -570,7 +575,11 @@ export default function StreamScreen({route, navigation}) {
            Operator scoring controls + primary stream toggle. Secondary
            actions (overlay toggle, share, reset) live in the More sheet
            to keep this column high-contrast and uncluttered. */}
-      <View style={[styles.sidebar, {paddingRight: insets.right + 10}]}>
+      <View
+        style={[
+          styles.sidebar,
+          {width: SIDEBAR_WIDTH + insets.right, paddingRight: insets.right + 10},
+        ]}>
         {/* Critical-point badge slots above the team cards. Reserves space
             even when empty so the cards don't reflow as state changes. */}
         <View style={styles.criticalSlot}>
@@ -660,7 +669,7 @@ export default function StreamScreen({route, navigation}) {
 
       {/* Error Banner */}
       {error && (
-        <View style={styles.errorBanner}>
+        <View style={[styles.errorBanner, {right: SIDEBAR_WIDTH + insets.right + 12}]}>
           <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
@@ -709,43 +718,51 @@ function formatDuration(seconds) {
   return `${m}m ${String(s).padStart(2, '0')}s`;
 }
 
-// Operator-facing team card. Whole card is the +1 hit target. Card colour
-// tints the accent edge and the +1 chip so blue/green-coded teams are
-// obvious at a glance during a fast rally.
+// Operator-facing team card. The explicit "+" button to the left of the team
+// name is the score-increase control — making the gesture obvious during a
+// fast rally rather than relying on a whole-card tap. Card colour tints the
+// edge, the + button, and the serve dot so blue/green teams read at a glance.
 function TeamScoreCard({label, point, games, sets, tint, serving, disabled, onPress}) {
   return (
-    <TouchableOpacity
-      activeOpacity={0.85}
+    <View
       style={[
         teamCardStyles.card,
         {borderColor: tint},
         disabled && teamCardStyles.cardDisabled,
-      ]}
-      onPress={onPress}
-      disabled={disabled}>
+      ]}>
       <View style={teamCardStyles.headerRow}>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          style={[
+            teamCardStyles.plusBtn,
+            {backgroundColor: tint},
+            disabled && teamCardStyles.plusBtnDisabled,
+          ]}
+          onPress={onPress}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel={`Add point to ${label}`}>
+          <Text style={teamCardStyles.plusBtnText}>+</Text>
+        </TouchableOpacity>
         <Text style={teamCardStyles.name} numberOfLines={1}>{label}</Text>
         {serving ? <View style={[teamCardStyles.serveDot, {backgroundColor: tint}]} /> : null}
       </View>
-      <Text style={teamCardStyles.point} numberOfLines={1} adjustsFontSizeToFit>
-        {String(point)}
-      </Text>
-      <View style={teamCardStyles.footerRow}>
-        <View style={teamCardStyles.metaGroup}>
-          <Text style={teamCardStyles.metaKey}>GAMES</Text>
-          <Text style={teamCardStyles.metaVal}>{games}</Text>
-        </View>
-        <View style={teamCardStyles.metaGroup}>
-          <Text style={teamCardStyles.metaKey}>SETS</Text>
-          <Text style={teamCardStyles.metaVal}>{sets}</Text>
-        </View>
-        <View style={teamCardStyles.plusGroup}>
-          <View style={[teamCardStyles.plusPill, {backgroundColor: tint}]}>
-            <Text style={teamCardStyles.plusPillText}>+1</Text>
+      <View style={teamCardStyles.mainRow}>
+        <Text style={teamCardStyles.point} numberOfLines={1}>
+          {String(point)}
+        </Text>
+        <View style={teamCardStyles.metaCol}>
+          <View style={teamCardStyles.metaGroup}>
+            <Text style={teamCardStyles.metaKey}>GAMES</Text>
+            <Text style={teamCardStyles.metaVal}>{games}</Text>
+          </View>
+          <View style={teamCardStyles.metaGroup}>
+            <Text style={teamCardStyles.metaKey}>SETS</Text>
+            <Text style={teamCardStyles.metaVal}>{sets}</Text>
           </View>
         </View>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -838,39 +855,43 @@ const teamCardStyles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.04)',
     borderWidth: 1.5,
     borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 8,
-    gap: 2,
+    padding: 10,
+    gap: 6,
   },
   cardDisabled: {opacity: 0.45},
-  headerRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  headerRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  // Explicit, tinted "+" button — the obvious score-increase control, sat to
+  // the left of the team name.
+  plusBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  plusBtnDisabled: {opacity: 0.4},
+  plusBtnText: {color: '#fff', fontSize: 26, fontWeight: '800', lineHeight: 28, marginTop: -2},
   name: {
     flex: 1,
     color: '#fff',
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 1.2,
+    letterSpacing: 0.8,
   },
   serveDot: {width: 8, height: 8, borderRadius: 4},
+  mainRow: {flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between'},
   point: {
+    minWidth: 44,
     color: '#fff',
-    fontSize: 32,
+    fontSize: 38,
     fontWeight: '900',
     letterSpacing: 0.5,
-    lineHeight: 36,
+    lineHeight: 42,
   },
-  footerRow: {flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4},
-  metaGroup: {alignItems: 'flex-start'},
+  metaCol: {flexDirection: 'row', gap: 14, paddingBottom: 4},
+  metaGroup: {alignItems: 'center'},
   metaKey: {color: '#777', fontSize: 8, fontWeight: '800', letterSpacing: 1},
-  metaVal: {color: '#ddd', fontSize: 13, fontWeight: '800', marginTop: 1},
-  plusGroup: {flex: 1, alignItems: 'flex-end'},
-  plusPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  plusPillText: {color: '#fff', fontSize: 12, fontWeight: '800', letterSpacing: 0.5},
+  metaVal: {color: '#eee', fontSize: 15, fontWeight: '800', marginTop: 1},
 });
 
 const squareBtnStyles = StyleSheet.create({
@@ -1062,18 +1083,18 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
-    width: 176,
-    paddingTop: 56,
-    paddingBottom: 12,
-    paddingLeft: 10,
+    // width is set inline (SIDEBAR_WIDTH + safe-area inset).
+    paddingTop: 54,
+    paddingBottom: 14,
+    paddingLeft: 12,
     backgroundColor: 'rgba(10,11,14,0.84)',
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: 'rgba(255,255,255,0.10)',
     justifyContent: 'space-between',
   },
-  criticalSlot: {minHeight: 24, justifyContent: 'center'},
-  sidebarBody: {flex: 1, justifyContent: 'center', gap: 10},
-  actionRow: {flexDirection: 'row', gap: 6, marginTop: 4},
+  criticalSlot: {minHeight: 22, justifyContent: 'center', marginBottom: 4},
+  sidebarBody: {flex: 1, justifyContent: 'center', gap: 12},
+  actionRow: {flexDirection: 'row', gap: 6, marginTop: 6},
 
   // Critical-point badge. Background colour comes inline from criticalStyle().
   criticalBadge: {
@@ -1119,7 +1140,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 60,
     left: 20,
-    right: 188, // sidebar width 176 + 12 gap
+    // right is set inline to clear the sidebar (SIDEBAR_WIDTH + inset + gap).
     backgroundColor: 'rgba(183,28,28,0.92)',
     borderRadius: 8,
     padding: 10,

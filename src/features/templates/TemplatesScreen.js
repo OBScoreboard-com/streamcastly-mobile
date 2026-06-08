@@ -118,8 +118,9 @@ export default function TemplatesScreen({navigation}) {
   return (
     <Screen>
       <ScreenHeader
+        align="left"
         title="Match Templates"
-        subtitle="Saved presets — tap to start, edit, or delete."
+        subtitle="Tap a preset to start streaming."
         right={headerRight}
       />
 

@@ -2,80 +2,69 @@ import {StyleSheet} from 'react-native';
 
 // Preview screen mirrors StreamScreen's dark, untheme'd look — a glowing
 // phone makes for poor live video, so this screen is intentionally not
-// theme-aware.
+// theme-aware. Landscape-locked: a framed broadcast preview on the left, a
+// control column on the right.
 export default StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#000'},
+  root: {flex: 1, flexDirection: 'row', backgroundColor: '#000'},
 
-  topBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 6,
-    zIndex: 10,
-  },
-  title: {color: '#fff', fontSize: 12, fontWeight: '800', letterSpacing: 2},
-  iconBtn: {
-    minWidth: 80,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    borderRadius: 6,
-  },
-  iconBtnText: {color: '#fff', fontSize: 13, fontWeight: '600'},
-
-  overlayAnchor: {
-    position: 'absolute',
-    zIndex: 5,
-  },
-
-  controlPanel: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    paddingTop: 12,
-    gap: 10,
-  },
-  controlLabel: {
-    color: '#888',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    textAlign: 'center',
-  },
-  positionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    justifyContent: 'center',
-  },
-  positionCell: {
-    width: 84,
-    paddingVertical: 8,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+  // ── Left: framed broadcast preview ──────────────────────────────────────
+  previewArea: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  frame: {
+    borderRadius: 12,
+    overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    alignItems: 'center',
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: '#000',
   },
-  positionCellActive: {
+
+  // 6 anchor targets drawn inside the frame.
+  anchorDot: {
+    position: 'absolute',
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+    zIndex: 4,
+  },
+  anchorDotActive: {
     backgroundColor: '#1565C0',
     borderColor: '#1565C0',
   },
-  positionCellText: {color: '#bbb', fontSize: 12, fontWeight: '600'},
-  positionCellTextActive: {color: '#fff'},
+
+  // The draggable overlay sits above the anchor dots; translate is driven by
+  // the PanResponder via Animated.
+  overlayDrag: {position: 'absolute', top: 0, left: 0, zIndex: 6},
+  // Dashed chrome signals "this is grabbable" without obscuring the score.
+  overlayHandle: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255,255,255,0.55)',
+    borderRadius: 8,
+    padding: 2,
+  },
+
+  // ── Right: control column ───────────────────────────────────────────────
+  controls: {justifyContent: 'space-between', paddingLeft: 12},
+  controlsTop: {gap: 10},
+  backBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 6,
+  },
+  backBtnText: {color: '#fff', fontSize: 13, fontWeight: '600'},
+  title: {color: '#fff', fontSize: 12, fontWeight: '800', letterSpacing: 2},
+  helper: {color: '#888', fontSize: 11, lineHeight: 16},
+  posLabel: {color: '#bbb', fontSize: 12, fontWeight: '700', letterSpacing: 0.5},
 
   goLiveBtn: {
     backgroundColor: '#D32F2F',
     borderRadius: 8,
     paddingVertical: 14,
     alignItems: 'center',
-    marginTop: 4,
   },
   goLiveBtnBusy: {opacity: 0.7},
   goLiveBtnText: {

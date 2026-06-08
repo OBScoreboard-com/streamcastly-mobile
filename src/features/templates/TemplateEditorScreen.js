@@ -204,31 +204,33 @@ export default function TemplateEditorScreen({route, navigation}) {
   }
 
   return (
-    <Screen padded>
+    <Screen>
+      <View style={[styles.header, {borderBottomColor: t.border}]}>
+        <View style={styles.headerSide}>
+          <Button
+            variant="ghost"
+            size="sm"
+            label="Cancel"
+            onPress={() => navigation.goBack()}
+          />
+        </View>
+        <Text style={[styles.title, {color: t.text}]} numberOfLines={1}>
+          {isEdit ? 'Edit Template' : 'New Template'}
+        </Text>
+        <View style={[styles.headerSide, styles.headerSideRight]}>
+          <Button
+            variant="primary"
+            size="sm"
+            label="Save"
+            loading={busy}
+            onPress={handleSave}
+          />
+        </View>
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}>
-            <Text style={[styles.headerBtn, {color: t.textSubtle}]}>Cancel</Text>
-          </TouchableOpacity>
-          <Text style={[styles.title, {color: t.text}]}>
-            {isEdit ? 'Edit Template' : 'New Template'}
-          </Text>
-          <TouchableOpacity
-            onPress={handleSave}
-            disabled={busy}
-            hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}>
-            {busy ? (
-              <ActivityIndicator color={t.accent} />
-            ) : (
-              <Text style={[styles.headerSave, {color: t.accent}]}>Save</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-
         <View>
           <SectionLabel>TEMPLATE NAME</SectionLabel>
           <TextField

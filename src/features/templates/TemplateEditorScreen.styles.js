@@ -2,15 +2,22 @@ import {StyleSheet} from 'react-native';
 
 export default StyleSheet.create({
   content: {padding: 20, paddingBottom: 40, gap: 14},
+  // Sticky header: lives outside the ScrollView so it stays pinned. Carries
+  // its own horizontal padding (Screen is no longer `padded`) so it lines up
+  // with the form content's 20px inset, plus a hairline separator.
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
   },
-  headerBtn: {fontSize: 14},
-  headerSave: {fontSize: 14, fontWeight: '800', letterSpacing: 1},
-  title: {fontSize: 17, fontWeight: '700'},
+  // Equal-width side slots keep the title optically centred regardless of the
+  // Cancel/Save button widths.
+  headerSide: {minWidth: 84, justifyContent: 'center'},
+  headerSideRight: {alignItems: 'flex-end'},
+  title: {flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700'},
   row: {flexDirection: 'row', gap: 12},
   col: {flex: 1},
 
