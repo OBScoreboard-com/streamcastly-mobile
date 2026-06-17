@@ -1,6 +1,8 @@
 import React, {useState, useEffect, useCallback, useMemo} from 'react';
 import {
   View,
+  Text,
+  TouchableOpacity,
   ScrollView,
   Alert,
   Platform,
@@ -9,6 +11,11 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {saveStreamKey, loadStreamKey} from '../../utils/secureStorage';
 import {PLATFORMS, getPlatform} from './platforms';
+import PlatformPicker from './PlatformPicker';
+import StreamConfigSheet from './StreamConfigSheet';
+import TeamPicker from '../teams/TeamPicker';
+import {PlatformGlyph} from './platformIcons';
+import {connectYouTube, createYouTubeBroadcast} from './youtubeLive';
 import {getPreferences} from '../../utils/preferences';
 import {useTheme} from '../../theme/ThemeContext';
 import {
@@ -21,10 +28,35 @@ import {
   ChipRow,
   Button,
   Card,
+  Reveal,
 } from '../../components/ui';
 import styles from './StreamSetupScreen.styles';
 
 const handleStorageKey = platformId => `channel-handle:${platformId}`;
+
+// Show only the last 4 chars of a secret in the summary row.
+function maskValue(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  return s.length <= 4 ? '••••' : `••••${s.slice(-4)}`;
+}
+
+// Assemble a Custom RTMP URL from its parts: optional inline auth
+// (rtmp://user:pass@host…) and an optional key appended as a path segment.
+function assembleCustomUrl(url, key, user, pass) {
+  let out = String(url || '').trim();
+  if (!out) return '';
+  if (user && pass) {
+    out = out.replace(
+      /^(rtmps?:\/\/)/i,
+      (_m, scheme) => `${scheme}${encodeURIComponent(user)}:${encodeURIComponent(pass)}@`,
+    );
+  }
+  if (String(key || '').trim()) {
+    out = `${out.replace(/\/+$/, '')}/${String(key).trim()}`;
+  }
+  return out;
+}
 
 const BITRATE_OPTIONS = [
   {label: '1 Mbps', value: 1000000},
@@ -63,13 +95,36 @@ export default function StreamSetupScreen({route, navigation}) {
   });
   const [teamA, setTeamA] = useState(prefill?.teamA ?? '');
   const [teamB, setTeamB] = useState(prefill?.teamB ?? '');
+  const [teamALogoUrl, setTeamALogoUrl] = useState(prefill?.teamALogoUrl ?? null);
+  const [teamBLogoUrl, setTeamBLogoUrl] = useState(prefill?.teamBLogoUrl ?? null);
+  // Which team's picker is open ('A' | 'B' | null).
+  const [teamPicker, setTeamPicker] = useState(null);
   const [sport, setSport] = useState('padel');
   const [goldenPoint, setGoldenPoint] = useState(!!prefill?.goldenPoint);
   const [setsToWin] = useState(prefill?.setsToWin ?? 2);
   // Simulcast — additional RTMP URLs to fan out to (up to 2). Each adds its
   // own encoder thread on iOS; on Android only the primary is used today.
+  // Names are UI labels only (native receives URLs).
+  const [simulcastName1, setSimulcastName1] = useState('');
   const [simulcastUrl1, setSimulcastUrl1] = useState('');
+  const [simulcastName2, setSimulcastName2] = useState('');
   const [simulcastUrl2, setSimulcastUrl2] = useState('');
+
+  // Custom RTMP destination parts (only used when platformId === 'custom').
+  // Kept separate from inputValue so switching platforms doesn't clobber them.
+  const [customUrl, setCustomUrl] = useState('');
+  const [customKey, setCustomKey] = useState('');
+  const [customName, setCustomName] = useState('');
+  const [customUser, setCustomUser] = useState('');
+  const [customPass, setCustomPass] = useState('');
+
+  // The per-destination config bottom sheet.
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  // YouTube OAuth connection ({title}) + in-flight flags.
+  const [ytConnection, setYtConnection] = useState(null);
+  const [ytConnecting, setYtConnecting] = useState(false);
+  const [creatingBroadcast, setCreatingBroadcast] = useState(false);
 
   // Apply saved user defaults from Settings on first mount. Only fields that
   // weren't explicitly prefilled by a template are overridden — a template
@@ -124,23 +179,51 @@ export default function StreamSetupScreen({route, navigation}) {
   // happens on the Preview screen, after the user has picked an overlay and
   // anchor position.
   const handleNext = useCallback(async () => {
-    const value = inputValue.trim();
-    if (!value) {
-      Alert.alert('Missing input', platform.missingMessage);
-      return;
-    }
+    let rtmpUrl;
+    let watchUrl = null;
 
-    if (platform.persistKey) {
-      try { await saveStreamKey(platformId, value); } catch {}
-    }
+    if (platform.oauth === 'youtube' && ytConnection) {
+      // Connected via OAuth — create the broadcast + stream through the API and
+      // use the returned ingest. No manual key needed.
+      setCreatingBroadcast(true);
+      try {
+        const title = `${teamA.trim() || 'Team A'} vs ${teamB.trim() || 'Team B'}`;
+        const res = await createYouTubeBroadcast({
+          title,
+          privacy: 'public',
+          height: resolution.height,
+          fps: 30,
+        });
+        rtmpUrl = res.rtmpUrl;
+        watchUrl = res.watchUrl;
+      } catch (e) {
+        setCreatingBroadcast(false);
+        Alert.alert('YouTube error', e?.message || 'Could not create the broadcast.');
+        return;
+      }
+      setCreatingBroadcast(false);
+    } else {
+      const value =
+        platform.inputMode === 'urlPlusKey'
+          ? assembleCustomUrl(customUrl, customKey, customUser, customPass)
+          : inputValue.trim();
+      if (!value) {
+        Alert.alert('Missing input', platform.missingMessage);
+        return;
+      }
 
-    const trimmedHandle = channelHandle.trim();
-    if (supportsWatchUrl && trimmedHandle) {
-      try { await AsyncStorage.setItem(handleStorageKey(platformId), trimmedHandle); } catch {}
-    }
+      if (platform.persistKey) {
+        try { await saveStreamKey(platformId, value); } catch {}
+      }
 
-    const rtmpUrl = platform.buildUrl(value);
-    const watchUrl = supportsWatchUrl ? platform.buildWatchUrl(trimmedHandle) : null;
+      const trimmedHandle = channelHandle.trim();
+      if (supportsWatchUrl && trimmedHandle) {
+        try { await AsyncStorage.setItem(handleStorageKey(platformId), trimmedHandle); } catch {}
+      }
+
+      rtmpUrl = platform.buildUrl(value);
+      watchUrl = supportsWatchUrl ? platform.buildWatchUrl(trimmedHandle) : null;
+    }
 
     // Collect any non-empty simulcast URLs; rejected silently if empty.
     const secondaryUrls = [simulcastUrl1.trim(), simulcastUrl2.trim()].filter(
@@ -166,8 +249,8 @@ export default function StreamSetupScreen({route, navigation}) {
       goldenPoint,
       setsToWin,
       sourceTemplateId: prefill?.sourceTemplateId ?? null,
-      teamALogoUrl: prefill?.teamALogoUrl ?? null,
-      teamBLogoUrl: prefill?.teamBLogoUrl ?? null,
+      teamALogoUrl: teamALogoUrl ?? null,
+      teamBLogoUrl: teamBLogoUrl ?? null,
       teamAColor: prefill?.teamAColor ?? null,
       teamBColor: prefill?.teamBColor ?? null,
       // Seed the next step with whatever the source template last used.
@@ -176,66 +259,141 @@ export default function StreamSetupScreen({route, navigation}) {
     });
   }, [
     platform, platformId, inputValue, channelHandle, supportsWatchUrl,
-    bitrate, resolution, teamA, teamB, sport, goldenPoint, setsToWin,
+    customUrl, customKey, customUser, customPass, ytConnection,
+    bitrate, resolution, teamA, teamB, teamALogoUrl, teamBLogoUrl,
+    sport, goldenPoint, setsToWin,
     prefill, navigation, simulcastUrl1, simulcastUrl2,
   ]);
 
+  const handleConnectYouTube = useCallback(async () => {
+    setYtConnecting(true);
+    try {
+      const {channel} = await connectYouTube();
+      setYtConnection({title: channel.title});
+    } catch (e) {
+      Alert.alert(
+        'YouTube connect failed',
+        e?.message || 'Could not connect your YouTube account.',
+      );
+    } finally {
+      setYtConnecting(false);
+    }
+  }, []);
+
+  // ── Destination config (bottom sheet) ────────────────────────────────────
+  const isUrlPlusKey = platform.inputMode === 'urlPlusKey';
+  const ytConnected = platform.oauth === 'youtube' && !!ytConnection;
+  const configured =
+    ytConnected || (isUrlPlusKey ? !!customUrl.trim() : !!inputValue.trim());
+
+  const summaryText = ytConnected
+    ? `Connected · ${ytConnection.title}`
+    : !configured
+    ? 'Not set up — tap to add your key or URL'
+    : isUrlPlusKey
+    ? [
+        customName || `${platform.label} URL`,
+        customKey ? 'URL + key set' : 'URL set',
+        customUser && customPass ? 'auth on' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : platform.inputMode === 'streamKey'
+    ? `Stream key ${maskValue(inputValue)}${
+        channelHandle.trim() ? ` · @${channelHandle.trim().replace(/^@/, '')}` : ''
+      }`
+    : 'RTMP URL set';
+
+  const sheetInitial = isUrlPlusKey
+    ? {value: customUrl, key: customKey, name: customName, user: customUser, pass: customPass}
+    : {value: inputValue, handle: channelHandle};
+
+  const handleSheetSave = useCallback(
+    draft => {
+      if (platform.inputMode === 'urlPlusKey') {
+        setCustomUrl(String(draft.value || '').trim());
+        setCustomKey(draft.key || '');
+        setCustomName(draft.name || '');
+        setCustomUser(draft.user || '');
+        setCustomPass(draft.pass || '');
+      } else {
+        const v = String(draft.value || '').trim();
+        setInputValue(v);
+        if (platform.persistKey && v) saveStreamKey(platformId, v).catch(() => {});
+        if (supportsWatchUrl) {
+          const h = String(draft.handle || '').trim();
+          setChannelHandle(h);
+          if (h) AsyncStorage.setItem(handleStorageKey(platformId), h).catch(() => {});
+        }
+      }
+      setSheetOpen(false);
+    },
+    [platformId, platform, supportsWatchUrl],
+  );
+
   return (
-    <Screen>
+    <Screen backdrop>
       <ScreenHeader
-        title="Padel Scoreboard"
+        title="Set Up Stream"
+        subtitle="Destination, match, and quality."
         onBack={() => navigation.goBack()}
       />
       <View style={isLandscape ? styles.bodyRow : styles.bodyColumn}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
 
         {/* Destination — where the stream goes. */}
+        <Reveal delay={0}>
         <Card style={styles.cardGroup}>
           <View>
             <SectionLabel>STREAMING PLATFORM</SectionLabel>
-            <ChipRow>
-              {PLATFORMS.map(p => (
-                <Chip
-                  key={p.id}
-                  label={p.label}
-                  active={platformId === p.id}
-                  activeColor={p.color}
-                  onPress={() => setPlatformId(p.id)}
-                />
-              ))}
-            </ChipRow>
-          </View>
-
-          <View>
-            <SectionLabel>{platform.inputLabel}</SectionLabel>
-            <TextField
-              placeholder={platform.inputPlaceholder}
-              secureTextEntry={platform.inputMode === 'streamKey'}
-              value={inputValue}
-              onChangeText={setInputValue}
-              autoCapitalize="none"
-              autoCorrect={false}
+            <PlatformPicker
+              platforms={PLATFORMS}
+              selectedId={platformId}
+              onSelect={setPlatformId}
             />
           </View>
 
-          {supportsWatchUrl && (
-            <View>
-              <SectionLabel>{platform.handleLabel} (OPTIONAL)</SectionLabel>
-              <TextField
-                placeholder={platform.handlePlaceholder}
-                value={channelHandle}
-                onChangeText={setChannelHandle}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
-          )}
+          <View>
+            <SectionLabel>CONNECTION</SectionLabel>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setSheetOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Configure ${platform.label}`}
+              style={[
+                styles.destRow,
+                {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
+              ]}>
+              <View style={styles.destGlyph}>
+                <PlatformGlyph id={platformId} size={24} accent={t.accent} />
+              </View>
+              <View style={styles.destInfo}>
+                <Text style={[styles.destTitle, {color: t.text}]}>{platform.label}</Text>
+                <Text
+                  style={[
+                    styles.destStatus,
+                    {color: configured ? t.textMuted : t.textSubtle},
+                  ]}
+                  numberOfLines={1}>
+                  {summaryText}
+                </Text>
+              </View>
+              <View style={[styles.destAction, {borderColor: t.hairline}]}>
+                <Text style={[styles.destActionText, {color: t.accent}]}>
+                  {configured ? 'Edit' : 'Set up'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          </View>
         </Card>
+        </Reveal>
 
         {/* Match — who's playing and how it looks on the overlay. */}
+        <Reveal delay={70}>
         <Card style={styles.cardGroup}>
           <View style={styles.teamsRow}>
             <View style={styles.halfCol}>
@@ -245,6 +403,13 @@ export default function StreamSetupScreen({route, navigation}) {
                 value={teamA}
                 onChangeText={setTeamA}
               />
+              <Button
+                variant="secondary"
+                size="sm"
+                label="Choose team"
+                onPress={() => setTeamPicker('A')}
+                style={styles.chooseTeamBtn}
+              />
             </View>
             <View style={styles.halfCol}>
               <SectionLabel>TEAM B</SectionLabel>
@@ -252,6 +417,13 @@ export default function StreamSetupScreen({route, navigation}) {
                 placeholder="Team B name"
                 value={teamB}
                 onChangeText={setTeamB}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                label="Choose team"
+                onPress={() => setTeamPicker('B')}
+                style={styles.chooseTeamBtn}
               />
             </View>
           </View>
@@ -288,8 +460,10 @@ export default function StreamSetupScreen({route, navigation}) {
             </View>
           )}
         </Card>
+        </Reveal>
 
         {/* Quality — resolution, bitrate, simulcast fan-out. */}
+        <Reveal delay={140}>
         <Card style={styles.cardGroup}>
           <View>
             <SectionLabel>RESOLUTION</SectionLabel>
@@ -328,23 +502,37 @@ export default function StreamSetupScreen({route, navigation}) {
               Add up to 2 extra RTMP URLs. Each one increases CPU and upload load.
               {Platform.OS === 'android' ? ' (iOS only for now)' : ''}
             </HelperText>
-            <TextField
-              placeholder="rtmp://… (extra destination 1)"
-              value={simulcastUrl1}
-              onChangeText={setSimulcastUrl1}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <TextField
-              style={styles.field}
-              placeholder="rtmp://… (extra destination 2)"
-              value={simulcastUrl2}
-              onChangeText={setSimulcastUrl2}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
+            <View style={styles.simBlock}>
+              <TextField
+                placeholder="Label (e.g. Facebook)"
+                value={simulcastName1}
+                onChangeText={setSimulcastName1}
+              />
+              <TextField
+                placeholder="rtmp://… destination 1"
+                value={simulcastUrl1}
+                onChangeText={setSimulcastUrl1}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+            <View style={[styles.simBlock, styles.simBlockGap]}>
+              <TextField
+                placeholder="Label (e.g. Kick)"
+                value={simulcastName2}
+                onChangeText={setSimulcastName2}
+              />
+              <TextField
+                placeholder="rtmp://… destination 2"
+                value={simulcastUrl2}
+                onChangeText={setSimulcastUrl2}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
           </View>
         </Card>
+        </Reveal>
       </ScrollView>
 
       {/* Next action — sidebar in landscape, sticky footer in portrait.
@@ -354,18 +542,47 @@ export default function StreamSetupScreen({route, navigation}) {
         style={[
           isLandscape ? styles.footerLandscape : styles.footerPortrait,
           isLandscape
-            ? {borderLeftColor: t.border}
-            : {borderTopColor: t.border, backgroundColor: t.bg},
+            ? {borderLeftColor: t.hairline}
+            : {borderTopColor: t.hairline, backgroundColor: t.bg},
         ]}>
         <Button
           variant="primary"
           size="lg"
+          label="NEXT: PICK OVERLAY"
           onPress={handleNext}
-          style={styles.goLiveBtn}>
-          NEXT: PICK OVERLAY
-        </Button>
+          loading={creatingBroadcast}
+          style={styles.goLiveBtn}
+        />
       </View>
       </View>
+
+      <StreamConfigSheet
+        visible={sheetOpen}
+        platform={platform}
+        initial={sheetInitial}
+        onCancel={() => setSheetOpen(false)}
+        onSave={handleSheetSave}
+        connection={platform.oauth === 'youtube' ? ytConnection : null}
+        connecting={ytConnecting}
+        onConnect={handleConnectYouTube}
+        onDisconnect={() => setYtConnection(null)}
+      />
+
+      <TeamPicker
+        visible={!!teamPicker}
+        title={`Select Team ${teamPicker || ''}`}
+        onClose={() => setTeamPicker(null)}
+        onSelect={team => {
+          if (teamPicker === 'A') {
+            setTeamA(team.name);
+            setTeamALogoUrl(team.crestUrl ?? null);
+          } else if (teamPicker === 'B') {
+            setTeamB(team.name);
+            setTeamBLogoUrl(team.crestUrl ?? null);
+          }
+          setTeamPicker(null);
+        }}
+      />
     </Screen>
   );
 }

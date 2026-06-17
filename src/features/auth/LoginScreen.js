@@ -11,14 +11,17 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAuth} from './AuthContext';
 import {useTheme} from '../../theme/ThemeContext';
-import {Button, TextField} from '../../components/ui';
 import {
+  Button,
+  TextField,
+  Reveal,
   MailIcon,
   LockIcon,
   EyeIcon,
   EyeOffIcon,
-  GoogleGIcon,
-} from './icons';
+} from '../../components/ui';
+import {GoogleGIcon} from './icons';
+import AuthBackdrop from './AuthBackdrop';
 import styles from './LoginScreen.styles';
 
 function friendlyError(err) {
@@ -80,117 +83,139 @@ export default function LoginScreen({navigation}) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, {backgroundColor: t.bg}]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          {
-            paddingLeft: insets.left + 24,
-            paddingRight: insets.right + 24,
-            paddingTop: insets.top + 24,
-            paddingBottom: insets.bottom + 24,
-          },
-        ]}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.form}>
-          <View style={styles.brandWrap}>
-            <Image
-              source={require('../../assets/courtcast-logo.png')}
-              style={styles.brandLogo}
-              resizeMode="contain"
-            />
-          </View>
+    <View style={[styles.root, {backgroundColor: t.bg}]}>
+      <AuthBackdrop />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scroll,
+            {
+              paddingLeft: insets.left + 24,
+              paddingRight: insets.right + 24,
+              paddingTop: insets.top + 24,
+              paddingBottom: insets.bottom + 24,
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.form}>
+            <Reveal delay={0} style={styles.brandWrap}>
+              <Image
+                source={require('../../assets/courtcast-logo.png')}
+                style={[styles.brandLogo, {shadowColor: t.accent}]}
+                resizeMode="cover"
+              />
+            </Reveal>
 
-          <Text style={[styles.heading, {color: t.text}]}>Welcome back</Text>
-          <Text style={[styles.subhead, {color: t.textSubtle}]}>
-            Sign in to keep streaming your matches.
-          </Text>
-
-          <TextField
-            style={styles.field}
-            placeholder="Email address"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            editable={!busy}
-            leftIcon={<MailIcon color={t.textSubtle} />}
-          />
-          <TextField
-            style={styles.field}
-            placeholder="Password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPw}
-            editable={!busy}
-            leftIcon={<LockIcon color={t.textSubtle} />}
-            rightSlot={
-              <TouchableOpacity
-                onPress={() => setShowPw(s => !s)}
-                hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
-                accessibilityRole="button"
-                accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
-                {showPw ? (
-                  <EyeOffIcon color={t.textSubtle} />
-                ) : (
-                  <EyeIcon color={t.textSubtle} />
-                )}
-              </TouchableOpacity>
-            }
-          />
-
-          {error ? (
-            <Text style={[styles.errorText, {color: t.danger}]}>{error}</Text>
-          ) : null}
-
-          <Button
-            size="lg"
-            label="Sign in"
-            onPress={handleLogin}
-            loading={busy}
-            style={styles.cta}
-          />
-
-          <View style={styles.divider}>
-            <View style={[styles.dividerLine, {backgroundColor: t.border}]} />
-            <Text style={[styles.dividerText, {color: t.textSubtle}]}>
-              or continue with
-            </Text>
-            <View style={[styles.dividerLine, {backgroundColor: t.border}]} />
-          </View>
-
-          <TouchableOpacity
-            onPress={handleGoogle}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Continue with Google"
-            style={[
-              styles.googleBtn,
-              {backgroundColor: t.surface, borderColor: t.border},
-              busy && styles.disabled,
-            ]}>
-            <GoogleGIcon size={20} />
-            <Text style={[styles.googleLabel, {color: t.text}]}>
-              Continue with Google
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.linkBtn}
-            onPress={() => navigation.navigate('Register')}
-            disabled={busy}>
-            <Text style={[styles.linkText, {color: t.textSubtle}]}>
-              Don't have an account?{' '}
-              <Text style={{color: t.accent, fontWeight: '700'}}>
-                Create one
+            <Reveal delay={80}>
+              <Text style={[styles.heading, {color: t.text}]}>Welcome back</Text>
+              <Text style={[styles.subhead, {color: t.textMuted}]}>
+                Sign in to keep streaming your matches.
               </Text>
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+            </Reveal>
+
+            <Reveal delay={150}>
+              <TextField
+                style={styles.field}
+                placeholder="Email address"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                editable={!busy}
+                leftIcon={<MailIcon color={t.textMuted} />}
+              />
+              <TextField
+                style={styles.field}
+                placeholder="Password"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPw}
+                editable={!busy}
+                leftIcon={<LockIcon color={t.textMuted} />}
+                rightSlot={
+                  <TouchableOpacity
+                    onPress={() => setShowPw(s => !s)}
+                    hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      showPw ? 'Hide password' : 'Show password'
+                    }>
+                    {showPw ? (
+                      <EyeOffIcon color={t.textMuted} />
+                    ) : (
+                      <EyeIcon color={t.textMuted} />
+                    )}
+                  </TouchableOpacity>
+                }
+              />
+
+              {error ? (
+                <Text style={[styles.errorText, {color: t.danger}]}>
+                  {error}
+                </Text>
+              ) : null}
+
+              <Button
+                variant="primary"
+                size="lg"
+                label="Sign in"
+                onPress={handleLogin}
+                loading={busy}
+                style={styles.cta}
+              />
+            </Reveal>
+
+            <Reveal delay={220}>
+              <View style={styles.divider}>
+                <View
+                  style={[styles.dividerLine, {backgroundColor: t.border}]}
+                />
+                <Text style={[styles.dividerText, {color: t.textMuted}]}>
+                  or continue with
+                </Text>
+                <View
+                  style={[styles.dividerLine, {backgroundColor: t.border}]}
+                />
+              </View>
+
+              <TouchableOpacity
+                onPress={handleGoogle}
+                disabled={busy}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with Google"
+                style={[
+                  styles.googleBtn,
+                  {backgroundColor: t.elevated, borderColor: t.border},
+                  busy && styles.disabled,
+                ]}>
+                <GoogleGIcon size={20} />
+                <Text style={[styles.googleLabel, {color: t.text}]}>
+                  Continue with Google
+                </Text>
+              </TouchableOpacity>
+            </Reveal>
+
+            <Reveal delay={290}>
+              <TouchableOpacity
+                style={styles.linkBtn}
+                onPress={() => navigation.navigate('Register')}
+                disabled={busy}>
+                <Text style={[styles.linkText, {color: t.textMuted}]}>
+                  Don't have an account?{' '}
+                  <Text style={{color: t.accent, fontWeight: '700'}}>
+                    Create one
+                  </Text>
+                </Text>
+              </TouchableOpacity>
+            </Reveal>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }

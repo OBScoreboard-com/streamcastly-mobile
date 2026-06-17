@@ -13,7 +13,20 @@ import {useFocusEffect} from '@react-navigation/native';
 import {getTemplate as getScoreboardTemplate} from '../../components/scoreboards';
 import {listTemplates, deleteTemplate, subscribeTemplates} from './data';
 import {useTheme} from '../../theme/ThemeContext';
-import {Screen, ScreenHeader, Card, EmptyState, Button, IconButton} from '../../components/ui';
+import {
+  Screen,
+  ScreenHeader,
+  Card,
+  EmptyState,
+  Button,
+  IconButton,
+  Reveal,
+  PlusIcon,
+  PlayIcon,
+  LayersIcon,
+  EditIcon,
+  TrashIcon,
+} from '../../components/ui';
 import styles from './TemplatesScreen.styles';
 
 export default function TemplatesScreen({navigation}) {
@@ -96,27 +109,15 @@ export default function TemplatesScreen({navigation}) {
   }, []);
 
   const headerRight = (
-    <>
-      <IconButton
-        icon="⏱"
-        accessibilityLabel="Match history"
-        onPress={() => navigation.navigate('MatchHistory')}
-      />
-      <IconButton
-        icon="+"
-        accessibilityLabel="New template"
-        onPress={() => navigation.navigate('TemplateEditor')}
-      />
-      <IconButton
-        icon="⚙"
-        accessibilityLabel="Settings"
-        onPress={() => navigation.navigate('Settings')}
-      />
-    </>
+    <IconButton
+      icon={<PlusIcon color={t.text} />}
+      accessibilityLabel="New template"
+      onPress={() => navigation.navigate('TemplateEditor')}
+    />
   );
 
   return (
-    <Screen>
+    <Screen backdrop tabBar>
       <ScreenHeader
         align="left"
         title="Match Templates"
@@ -125,24 +126,30 @@ export default function TemplatesScreen({navigation}) {
       />
 
       {loading ? (
-        <View style={{flex: 1, justifyContent: 'center'}}>
+        <View style={styles.loadingWrap}>
           <ActivityIndicator color={t.accent} />
         </View>
       ) : templates.length === 0 ? (
         <EmptyState
+          icon={<LayersIcon size={40} color={t.accent} strokeWidth={1.75} />}
           title="No templates yet"
           subtitle="Create a preset (team names, scoring config, overlay) so you can jump straight to a stream next time.">
-          <View style={styles.emptyActions}>
-            <Button
-              label="+ NEW TEMPLATE"
-              onPress={() => navigation.navigate('TemplateEditor')}
-            />
-            <Button variant="ghost" label="Or quick start without a template" onPress={handleQuickStart} />
-          </View>
+          <Button
+            size="lg"
+            label="Create your first template"
+            onPress={() => navigation.navigate('TemplateEditor')}
+          />
+          <Button
+            variant="secondary"
+            size="lg"
+            label="Quick start without a template"
+            onPress={handleQuickStart}
+          />
         </EmptyState>
       ) : (
         <ScrollView
           contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -153,67 +160,139 @@ export default function TemplatesScreen({navigation}) {
               tintColor={t.accent}
             />
           }>
-          {templates.map(tpl => {
+          {templates.map((tpl, i) => {
             const overlay = getScoreboardTemplate(tpl.scoreboardId);
-            const accent = overlay?.accent || '#888';
+            const accent = overlay?.accent || t.accent;
+            const pills = [
+              overlay?.name || 'Default overlay',
+              tpl.goldenPoint ? 'Golden Point' : 'Advantage',
+              `Best of ${tpl.setsToWin * 2 - 1}`,
+              ...(tpl.streamPlatform ? [tpl.streamPlatform] : []),
+            ];
             return (
-              <Card
-                key={tpl.id}
-                padded={false}
-                style={[styles.card, {borderColor: accent}]}>
-                <TouchableOpacity
-                  style={styles.cardBody}
-                  onPress={() => handleUseTemplate(tpl)}>
-                  <View style={styles.cardHeader}>
-                    <View style={[styles.dot, {backgroundColor: accent}]} />
-                    <Text style={[styles.cardName, {color: t.text}]} numberOfLines={1}>
-                      {tpl.name}
-                    </Text>
-                  </View>
-                  <View style={styles.teamsRow}>
-                    {tpl.teamALogoUrl ? (
-                      <Image source={{uri: tpl.teamALogoUrl}} style={styles.logoThumb} />
-                    ) : tpl.teamAColor ? (
-                      <View
-                        style={[styles.logoThumb, {backgroundColor: tpl.teamAColor}]}
-                      />
-                    ) : null}
-                    <Text style={[styles.cardMeta, {color: t.textMuted}]} numberOfLines={1}>
-                      {(tpl.teamA || 'Team A')} vs {(tpl.teamB || 'Team B')}
-                    </Text>
-                    {tpl.teamBLogoUrl ? (
-                      <Image source={{uri: tpl.teamBLogoUrl}} style={styles.logoThumb} />
-                    ) : tpl.teamBColor ? (
-                      <View
-                        style={[styles.logoThumb, {backgroundColor: tpl.teamBColor}]}
-                      />
-                    ) : null}
-                  </View>
-                  <Text style={[styles.cardSub, {color: t.textSubtle}]}>
-                    {overlay?.name || 'Default overlay'} ·{' '}
-                    {tpl.goldenPoint ? 'Golden Point' : 'Advantage'} · Best of{' '}
-                    {tpl.setsToWin * 2 - 1}
-                    {tpl.streamPlatform ? ` · ${tpl.streamPlatform}` : ''}
-                  </Text>
-                </TouchableOpacity>
-                <View style={[styles.cardActions, {borderTopColor: t.border}]}>
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => handleEdit(tpl)}>
-                    <Text style={[styles.actionText, {color: t.textMuted}]}>Edit</Text>
-                  </TouchableOpacity>
+              <Reveal key={tpl.id} delay={Math.min(i, 6) * 55}>
+                <Card
+                  padded={false}
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: t.elevated,
+                      borderColor: t.hairline,
+                      shadowColor: t.shadow,
+                    },
+                  ]}>
+                  <View style={[styles.rail, {backgroundColor: accent}]} />
                   <TouchableOpacity
-                    style={[styles.actionBtn, styles.deleteBtn, {borderLeftColor: t.border}]}
-                    onPress={() => handleDelete(tpl)}>
-                    <Text style={[styles.actionText, {color: t.danger}]}>Delete</Text>
+                    activeOpacity={0.8}
+                    style={styles.cardBody}
+                    onPress={() => handleUseTemplate(tpl)}>
+                    <View style={styles.cardHeader}>
+                      <Text
+                        style={[styles.cardName, {color: t.text}]}
+                        numberOfLines={1}>
+                        {tpl.name}
+                      </Text>
+                      <View
+                        style={[styles.playPill, {backgroundColor: accent}]}>
+                        <PlayIcon size={16} color="#fff" strokeWidth={2.5} />
+                      </View>
+                    </View>
+
+                    <View style={styles.teamsRow}>
+                      {tpl.teamALogoUrl ? (
+                        <Image
+                          source={{uri: tpl.teamALogoUrl}}
+                          style={styles.logoThumb}
+                        />
+                      ) : tpl.teamAColor ? (
+                        <View
+                          style={[
+                            styles.logoThumb,
+                            {backgroundColor: tpl.teamAColor},
+                          ]}
+                        />
+                      ) : null}
+                      <Text
+                        style={[styles.cardMeta, {color: t.textMuted}]}
+                        numberOfLines={1}>
+                        {tpl.teamA || 'Team A'}
+                      </Text>
+                      <Text style={[styles.vs, {color: t.textFaint}]}>VS</Text>
+                      <Text
+                        style={[styles.cardMeta, {color: t.textMuted}]}
+                        numberOfLines={1}>
+                        {tpl.teamB || 'Team B'}
+                      </Text>
+                      {tpl.teamBLogoUrl ? (
+                        <Image
+                          source={{uri: tpl.teamBLogoUrl}}
+                          style={styles.logoThumb}
+                        />
+                      ) : tpl.teamBColor ? (
+                        <View
+                          style={[
+                            styles.logoThumb,
+                            {backgroundColor: tpl.teamBColor},
+                          ]}
+                        />
+                      ) : null}
+                    </View>
+
+                    <View style={styles.metaRow}>
+                      {pills.map((p, pi) => (
+                        <View
+                          key={pi}
+                          style={[
+                            styles.pill,
+                            {
+                              backgroundColor: t.surfaceMuted,
+                              borderColor: t.hairline,
+                            },
+                          ]}>
+                          <Text
+                            style={[styles.pillText, {color: t.textSubtle}]}>
+                            {p}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
                   </TouchableOpacity>
-                </View>
-              </Card>
+
+                  <View
+                    style={[styles.cardActions, {borderTopColor: t.hairline}]}>
+                    <TouchableOpacity
+                      style={styles.actionBtn}
+                      activeOpacity={0.7}
+                      onPress={() => handleEdit(tpl)}>
+                      <EditIcon size={15} color={t.textMuted} />
+                      <Text style={[styles.actionText, {color: t.textMuted}]}>
+                        Edit
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.actionBtn,
+                        styles.deleteBtn,
+                        {borderLeftColor: t.hairline},
+                      ]}
+                      activeOpacity={0.7}
+                      onPress={() => handleDelete(tpl)}>
+                      <TrashIcon size={15} color={t.danger} />
+                      <Text style={[styles.actionText, {color: t.danger}]}>
+                        Delete
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </Card>
+              </Reveal>
             );
           })}
-          <TouchableOpacity style={styles.quickBtn} onPress={handleQuickStart}>
-            <Text style={[styles.quickBtnText, {color: t.textSubtle}]}>
-              Quick start (no template)
-            </Text>
-          </TouchableOpacity>
+          <Button
+            variant="secondary"
+            label="Quick start (no template)"
+            onPress={handleQuickStart}
+            style={styles.quickBtn}
+          />
         </ScrollView>
       )}
     </Screen>

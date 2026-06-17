@@ -8,6 +8,7 @@ import {
   View,
   Text,
   TouchableOpacity,
+  ScrollView,
   StyleSheet,
   Alert,
   Share,
@@ -17,26 +18,42 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import StreamingBridge from './StreamingBridge';
-import {ensureStreamPermissions, showStreamPermissionAlert} from './permissions';
-import {useFocusEffect} from '@react-navigation/native';
+import { ensureStreamPermissions, showStreamPermissionAlert } from './permissions';
+import { useFocusEffect } from '@react-navigation/native';
 import CameraPreviewView from './CameraPreviewView';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
 import StreamStatusIndicator from './StreamStatusIndicator';
 import AudioLevelMeter from './AudioLevelMeter';
-import {getTemplate} from '../../components/scoreboards';
-import useStreaming, {STREAM_STATUS} from './useStreaming';
+import { getTemplate } from '../../components/scoreboards';
+import useStreaming, { STREAM_STATUS } from './useStreaming';
 import usePadelScore from './scoring/usePadelScore';
-import {saveMatch} from '../history/data';
-import {anchorStyle} from './overlayPosition';
+import { saveMatch } from '../history/data';
+import { anchorStyle } from './overlayPosition';
 import ScoringToast from './ScoringToast';
+import ReconnectNotice from './ReconnectNotice';
+import { scorePointHaptic } from './haptics';
+import {
+  BackIcon,
+  SwitchCameraIcon,
+  EyeIcon,
+  EyeOffIcon,
+  ShareIcon,
+  ResetIcon,
+  PlusIcon,
+  UndoIcon,
+  RedoIcon,
+  MoreIcon,
+  StopIcon,
+  LiveIcon,
+} from '../../components/ui';
 
 // Base content width of the right control column. The live safe-area inset on
 // the notch side is ADDED to this at render time so the usable column never
 // shrinks behind the notch (which was truncating team names in landscape).
 const SIDEBAR_WIDTH = 196;
 
-export default function StreamScreen({route, navigation}) {
+export default function StreamScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const {
     rtmpUrl,
@@ -55,8 +72,11 @@ export default function StreamScreen({route, navigation}) {
   const template = getTemplate(templateId);
   const Scoreboard = template.component;
 
-  const {status, bitrate, duration, error, thermalThrottle, health, audioLevel, startPreview, startStream, stopStream, updateOverlay} =
-    useStreaming();
+  const {
+    status, bitrate, duration, error, thermalThrottle, health, audioLevel,
+    reconnectAttempt, reconnectMax, connectionResult, reconnectNow,
+    startPreview, startStream, stopStream, updateOverlay,
+  } = useStreaming();
 
   const {
     state: score,
@@ -69,13 +89,14 @@ export default function StreamScreen({route, navigation}) {
     canRedo,
     lastEvent,
     criticalPoint,
-  } = usePadelScore({goldenPoint: !!goldenPoint, setsToWin: setsToWin ?? 2});
+  } = usePadelScore({ goldenPoint: !!goldenPoint, setsToWin: setsToWin ?? 2 });
 
   const awardPoint = useCallback(
     team => {
       if (!matchStartRef.current) {
         matchStartRef.current = Date.now();
       }
+      scorePointHaptic();
       awardPointRaw(team);
     },
     [awardPointRaw],
@@ -96,8 +117,8 @@ export default function StreamScreen({route, navigation}) {
       'Reset Score?',
       'Zeroes points, games, and sets. Team names and overlay stay as they are.',
       [
-        {text: 'Cancel', style: 'cancel'},
-        {text: 'Reset', style: 'destructive', onPress: resetScore},
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Reset', style: 'destructive', onPress: resetScore },
       ],
     );
   }, [resetScore]);
@@ -121,15 +142,15 @@ export default function StreamScreen({route, navigation}) {
         finalState.pointsB > 0;
       const currentSet = hasPartialSet
         ? {
-            gamesA: finalState.gamesA,
-            gamesB: finalState.gamesB,
-            pointsA: finalState.pointsA,
-            pointsB: finalState.pointsB,
-            inTiebreak: !!finalState.inTiebreak,
-            tiebreakA: finalState.tiebreakA ?? 0,
-            tiebreakB: finalState.tiebreakB ?? 0,
-            incomplete: true,
-          }
+          gamesA: finalState.gamesA,
+          gamesB: finalState.gamesB,
+          pointsA: finalState.pointsA,
+          pointsB: finalState.pointsB,
+          inTiebreak: !!finalState.inTiebreak,
+          tiebreakA: finalState.tiebreakA ?? 0,
+          tiebreakB: finalState.tiebreakB ?? 0,
+          incomplete: true,
+        }
         : null;
 
       // Mirror the completed sets and append the partial set (if any) so a
@@ -173,8 +194,8 @@ export default function StreamScreen({route, navigation}) {
       'Match Complete',
       `${winnerName} wins. Save this match to history?`,
       [
-        {text: 'Skip', style: 'cancel'},
-        {text: 'Save', onPress: () => handleSaveMatch(score)},
+        { text: 'Skip', style: 'cancel' },
+        { text: 'Save', onPress: () => handleSaveMatch(score) },
       ],
     );
   }, [score, teamA, teamB, handleSaveMatch]);
@@ -215,7 +236,7 @@ export default function StreamScreen({route, navigation}) {
       let cancelled = false;
       setCameraStarting(true);
       (async () => {
-        const {granted, neverAskAgain} = await ensureStreamPermissions();
+        const { granted, neverAskAgain } = await ensureStreamPermissions();
         if (cancelled) return;
         if (!granted) {
           setCameraStarting(false);
@@ -244,7 +265,7 @@ export default function StreamScreen({route, navigation}) {
   }, [overlayPosition]);
 
   // ── Camera controls: switch, tap-to-focus, pinch-to-zoom ──
-  const [previewLayout, setPreviewLayout] = useState({width: 0, height: 0});
+  const [previewLayout, setPreviewLayout] = useState({ width: 0, height: 0 });
   const [focusReticle, setFocusReticle] = useState(null);
   const focusReticleOpacity = useRef(new Animated.Value(0)).current;
   const zoomFactorRef = useRef(1.0);
@@ -261,6 +282,18 @@ export default function StreamScreen({route, navigation}) {
       Alert.alert('Switch failed', e?.message || 'Could not switch camera');
     }
   }, []);
+
+  // Slow pulse halo behind the GO LIVE dot — signals "ready to broadcast".
+  const livePulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(livePulse, { toValue: 1, duration: 1500, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [livePulse]);
+  const goHaloScale = livePulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] });
+  const goHaloOpacity = livePulse.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.5, 0, 0] });
 
   const cameraGestureResponder = useRef(
     PanResponder.create({
@@ -304,7 +337,7 @@ export default function StreamScreen({route, navigation}) {
           const ny = Math.max(0, Math.min(1, t.locationY / previewLayout.height));
           StreamingBridge.focusAt(nx, ny);
           // Show the focus reticle at the touch point briefly.
-          setFocusReticle({x: t.locationX, y: t.locationY});
+          setFocusReticle({ x: t.locationX, y: t.locationY });
           focusReticleOpacity.setValue(1);
           Animated.timing(focusReticleOpacity, {
             toValue: 0,
@@ -377,7 +410,7 @@ export default function StreamScreen({route, navigation}) {
       Alert.alert('Error', 'No RTMP URL configured.');
       return;
     }
-    const {granted, neverAskAgain} = await ensureStreamPermissions();
+    const { granted, neverAskAgain } = await ensureStreamPermissions();
     if (!granted) {
       showStreamPermissionAlert(neverAskAgain);
       return;
@@ -391,7 +424,7 @@ export default function StreamScreen({route, navigation}) {
 
   const handleStop = useCallback(async () => {
     Alert.alert('End Stream', 'Stop the live stream?', [
-      {text: 'Cancel', style: 'cancel'},
+      { text: 'Cancel', style: 'cancel' },
       {
         text: 'Stop',
         style: 'destructive',
@@ -422,8 +455,8 @@ export default function StreamScreen({route, navigation}) {
                 'Save Match?',
                 'Save the current score to your match history?',
                 [
-                  {text: 'Skip', style: 'cancel'},
-                  {text: 'Save', onPress: () => handleSaveMatch(score)},
+                  { text: 'Skip', style: 'cancel' },
+                  { text: 'Save', onPress: () => handleSaveMatch(score) },
                 ],
               );
             }, 450);
@@ -455,7 +488,7 @@ export default function StreamScreen({route, navigation}) {
   const handleBack = useCallback(() => {
     if (status === STREAM_STATUS.LIVE || status === STREAM_STATUS.CONNECTING) {
       Alert.alert('Stream is Active', 'Stop the stream before leaving.', [
-        {text: 'OK'},
+        { text: 'OK' },
       ]);
       return;
     }
@@ -496,9 +529,13 @@ export default function StreamScreen({route, navigation}) {
       </View>
 
       {/* ── TOP BAR ── */}
-      <View style={[styles.topBar, {paddingLeft: insets.left + 12, paddingRight: insets.right + 12}]}>
-        <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
-          <Text style={styles.backText}>{'← Setup'}</Text>
+      <View style={[styles.topBar, { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
+        <TouchableOpacity
+          onPress={handleBack}
+          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Back to setup">
+          <BackIcon size={19} color="#F4F2EE" />
         </TouchableOpacity>
 
         <View style={styles.statusGroup}>
@@ -509,19 +546,25 @@ export default function StreamScreen({route, navigation}) {
             thermalThrottle={thermalThrottle}
             videoHeight={streamConfig?.height}
             health={health}
+            reconnectAttempt={reconnectAttempt}
+            reconnectMax={reconnectMax}
           />
           {status === STREAM_STATUS.LIVE && <AudioLevelMeter level={audioLevel} />}
         </View>
 
-        <View style={styles.topBarRight}>
-          <TouchableOpacity
-            onPress={handleSwitchCamera}
-            style={styles.topIconBtn}
-            accessibilityLabel="Switch camera">
-            <Text style={styles.topIconBtnText}>⟲</Text>
-          </TouchableOpacity>
-        </View>
+        {/* Spacer keeps the status indicator optically centred now that the
+            camera-flip button has moved to the bottom-left corner. */}
+        <View style={styles.topBarSpacer} />
       </View>
+
+      {/* Camera flip — bottom-left over the feed, freeing the top-right. */}
+      <TouchableOpacity
+        onPress={handleSwitchCamera}
+        style={[styles.flipBtn, { left: insets.left + 14, bottom: insets.bottom + 14 }]}
+        accessibilityRole="button"
+        accessibilityLabel="Switch camera">
+        <SwitchCameraIcon size={20} color="#F4F2EE" />
+      </TouchableOpacity>
 
       {/* ── SCOREBOARD OVERLAY — positioned at the user-chosen anchor.
             Native compositing uses the same anchor (see setOverlayPosition
@@ -551,7 +594,7 @@ export default function StreamScreen({route, navigation}) {
       <View style={styles.hiddenCapture} pointerEvents="none">
         <ViewShot
           ref={viewShotRef}
-          options={{format: 'png', quality: 1.0, result: 'base64'}}>
+          options={{ format: 'png', quality: 1.0, result: 'base64' }}>
           <Scoreboard
             teamA={teamA}
             teamB={teamB}
@@ -578,7 +621,7 @@ export default function StreamScreen({route, navigation}) {
       <View
         style={[
           styles.sidebar,
-          {width: SIDEBAR_WIDTH + insets.right, paddingRight: insets.right + 10},
+          { width: SIDEBAR_WIDTH + insets.right, paddingRight: insets.right + 10 },
         ]}>
         {/* Critical-point badge slots above the team cards. Reserves space
             even when empty so the cards don't reflow as state changes. */}
@@ -590,7 +633,7 @@ export default function StreamScreen({route, navigation}) {
               </Text>
             </View>
           ) : score.matchOver ? (
-            <View style={[styles.criticalBadge, {backgroundColor: '#FFA000'}]}>
+            <View style={[styles.criticalBadge, { backgroundColor: '#F59E0B' }]}>
               <Text style={styles.criticalBadgeText} numberOfLines={1}>
                 MATCH · {(score.winner === 'A' ? teamA : teamB) || score.winner}
               </Text>
@@ -598,13 +641,16 @@ export default function StreamScreen({route, navigation}) {
           ) : null}
         </View>
 
-        <View style={styles.sidebarBody}>
+        <ScrollView
+          style={styles.sidebarScroll}
+          contentContainerStyle={styles.sidebarScrollContent}
+          showsVerticalScrollIndicator={false}>
           <TeamScoreCard
             label={(teamA || 'Team A').toUpperCase()}
             point={display.pointsA}
             games={score.gamesA}
             sets={score.setsA}
-            tint="#2196F3"
+            tint="#4DABF7"
             serving={score.servingTeam === 'A'}
             disabled={score.matchOver}
             onPress={() => awardPoint('A')}
@@ -614,23 +660,28 @@ export default function StreamScreen({route, navigation}) {
             point={display.pointsB}
             games={score.gamesB}
             sets={score.setsB}
-            tint="#4CAF50"
+            tint="#22C55E"
             serving={score.servingTeam === 'B'}
             disabled={score.matchOver}
             onPress={() => awardPoint('B')}
           />
 
           <View style={styles.actionRow}>
-            <SquareIconBtn label="↶" caption="Undo" onPress={undo} disabled={!canUndo} />
-            <SquareIconBtn label="↷" caption="Redo" onPress={redo} disabled={!canRedo} />
-            <SquareIconBtn label="⋯" caption="More" onPress={() => setMoreOpen(true)} />
+            <SquareIconBtn Icon={UndoIcon} caption="Undo" onPress={undo} disabled={!canUndo} />
+            <SquareIconBtn Icon={RedoIcon} caption="Redo" onPress={redo} disabled={!canRedo} />
+            <SquareIconBtn Icon={MoreIcon} caption="More" onPress={() => setMoreOpen(true)} />
           </View>
-        </View>
+        </ScrollView>
 
         {/* Primary CTA — GO LIVE / STOP. Always the most prominent control. */}
         {canStart ? (
           <TouchableOpacity style={styles.goLiveBtn} onPress={handleStart}>
-            <View style={styles.goLiveDot} />
+            <View style={styles.goLiveDotWrap}>
+              <Animated.View
+                style={[styles.goLiveHalo, { opacity: goHaloOpacity, transform: [{ scale: goHaloScale }] }]}
+              />
+              <View style={styles.goLiveDot} />
+            </View>
             <Text style={styles.goLiveBtnText}>GO LIVE</Text>
           </TouchableOpacity>
         ) : (
@@ -638,6 +689,9 @@ export default function StreamScreen({route, navigation}) {
             style={[styles.goLiveBtn, styles.stopBtn]}
             onPress={handleStop}
             disabled={status === STREAM_STATUS.CONNECTING}>
+            {status !== STREAM_STATUS.CONNECTING ? (
+              <StopIcon size={13} color="#F4F2EE" strokeWidth={2.5} />
+            ) : null}
             <Text style={styles.goLiveBtnText}>
               {status === STREAM_STATUS.CONNECTING ? 'CONNECTING…' : 'STOP STREAM'}
             </Text>
@@ -669,7 +723,7 @@ export default function StreamScreen({route, navigation}) {
 
       {/* Error Banner */}
       {error && (
-        <View style={[styles.errorBanner, {right: SIDEBAR_WIDTH + insets.right + 12}]}>
+        <View style={[styles.errorBanner, { right: SIDEBAR_WIDTH + insets.right + 12 }]}>
           <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
@@ -684,10 +738,22 @@ export default function StreamScreen({route, navigation}) {
         </View>
       )}
 
+      {/* Reconnect lifecycle: reconnecting → connected / failed-to-connect. */}
+      <ReconnectNotice
+        status={status}
+        reconnectAttempt={reconnectAttempt}
+        reconnectMax={reconnectMax}
+        connectionResult={connectionResult}
+        onRetry={reconnectNow}
+        onStop={handleStop}
+      />
+
       {/* Stream Ended overlay — covers the frozen camera frame after stop. */}
       {streamEnded && (
         <View style={styles.endedOverlay}>
-          <Text style={styles.endedIcon}>■</Text>
+          <View style={styles.endedIconWrap}>
+            <StopIcon size={30} color="#F23B47" strokeWidth={2} />
+          </View>
           <Text style={styles.endedTitle}>STREAM ENDED</Text>
           {finalDuration > 0 && (
             <Text style={styles.endedSubtitle}>
@@ -698,11 +764,13 @@ export default function StreamScreen({route, navigation}) {
             <TouchableOpacity
               style={styles.endedBtn}
               onPress={handleStreamAgain}>
+              <LiveIcon size={16} color="#fff" />
               <Text style={styles.endedBtnText}>STREAM AGAIN</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.endedBtn, styles.endedBtnSecondary]}
               onPress={() => navigation.goBack()}>
+              <BackIcon size={16} color="#F4F2EE" />
               <Text style={styles.endedBtnText}>BACK TO SETUP</Text>
             </TouchableOpacity>
           </View>
@@ -722,35 +790,66 @@ function formatDuration(seconds) {
 // name is the score-increase control — making the gesture obvious during a
 // fast rally rather than relying on a whole-card tap. Card colour tints the
 // edge, the + button, and the serve dot so blue/green teams read at a glance.
-function TeamScoreCard({label, point, games, sets, tint, serving, disabled, onPress}) {
+function TeamScoreCard({ label, point, games, sets, tint, serving, disabled, onPress }) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const press = to =>
+    Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
+
+  // Pop the point digit whenever it changes, so a scored point is visible.
+  const pop = useRef(new Animated.Value(0)).current;
+  const prevPoint = useRef(point);
+  useEffect(() => {
+    if (prevPoint.current === point) return;
+    prevPoint.current = point;
+    pop.setValue(0);
+    Animated.sequence([
+      Animated.timing(pop, { toValue: 1, duration: 110, useNativeDriver: true }),
+      Animated.spring(pop, { toValue: 0, useNativeDriver: true, speed: 12, bounciness: 14 }),
+    ]).start();
+  }, [point, pop]);
+  const pointScale = pop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.32] });
+
   return (
     <View
       style={[
         teamCardStyles.card,
-        {borderColor: tint},
+        { borderColor: tint },
         disabled && teamCardStyles.cardDisabled,
       ]}>
       <View style={teamCardStyles.headerRow}>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          style={[
-            teamCardStyles.plusBtn,
-            {backgroundColor: tint},
-            disabled && teamCardStyles.plusBtnDisabled,
-          ]}
-          onPress={onPress}
-          disabled={disabled}
-          accessibilityRole="button"
-          accessibilityLabel={`Add point to ${label}`}>
-          <Text style={teamCardStyles.plusBtnText}>+</Text>
-        </TouchableOpacity>
+        <Animated.View style={{ transform: [{ scale }] }}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[
+              teamCardStyles.plusBtn,
+              { backgroundColor: tint },
+              disabled && teamCardStyles.plusBtnDisabled,
+            ]}
+            onPress={onPress}
+            onPressIn={() => press(0.9)}
+            onPressOut={() => press(1)}
+            disabled={disabled}
+            accessibilityRole="button"
+            accessibilityLabel={`Add point to ${label}`}>
+            <PlusIcon size={22} color="#fff" strokeWidth={2.75} />
+          </TouchableOpacity>
+        </Animated.View>
         <Text style={teamCardStyles.name} numberOfLines={1}>{label}</Text>
-        {serving ? <View style={[teamCardStyles.serveDot, {backgroundColor: tint}]} /> : null}
+        {serving ? (
+          <View style={[teamCardStyles.servePill, { borderColor: tint }]}>
+            <View style={[teamCardStyles.serveDot, { backgroundColor: tint }]} />
+            <Text style={[teamCardStyles.serveText, { color: tint }]}>SERVE</Text>
+          </View>
+        ) : null}
       </View>
       <View style={teamCardStyles.mainRow}>
-        <Text style={teamCardStyles.point} numberOfLines={1}>
+        <Animated.Text
+          style={[teamCardStyles.point, { transform: [{ scale: pointScale }] }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}>
           {String(point)}
-        </Text>
+        </Animated.Text>
         <View style={teamCardStyles.metaCol}>
           <View style={teamCardStyles.metaGroup}>
             <Text style={teamCardStyles.metaKey}>GAMES</Text>
@@ -769,19 +868,18 @@ function TeamScoreCard({label, point, games, sets, tint, serving, disabled, onPr
 // Square icon button — used for Undo / Redo / More. Fills the action row at
 // equal flex, has a clearly visible filled background, and dims when
 // disabled so it's still distinguishable from the active state.
-function SquareIconBtn({label, caption, onPress, disabled}) {
+function SquareIconBtn({ Icon, caption, onPress, disabled }) {
+  const color = disabled ? '#566070' : '#F4F2EE';
   return (
     <TouchableOpacity
       activeOpacity={0.7}
       style={[squareBtnStyles.btn, disabled && squareBtnStyles.btnDisabled]}
       onPress={onPress}
-      disabled={disabled}>
-      <Text style={[squareBtnStyles.icon, disabled && squareBtnStyles.iconDim]}>
-        {label}
-      </Text>
-      <Text style={[squareBtnStyles.caption, disabled && squareBtnStyles.iconDim]}>
-        {caption}
-      </Text>
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={caption}>
+      <Icon size={19} color={color} />
+      <Text style={[squareBtnStyles.caption, { color }]}>{caption}</Text>
     </TouchableOpacity>
   );
 }
@@ -790,7 +888,7 @@ function SquareIconBtn({label, caption, onPress, disabled}) {
 // share). Backdrop dismisses. `supportedOrientations` lists every
 // orientation the host screen allows — StreamScreen is landscape-locked,
 // so only landscape values are needed.
-function MoreActionsSheet({visible, onClose, overlayVisible, onToggleOverlay, onResetScore, canShare, onShare}) {
+function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, onResetScore, canShare, onShare }) {
   return (
     <Modal
       visible={visible}
@@ -799,12 +897,12 @@ function MoreActionsSheet({visible, onClose, overlayVisible, onToggleOverlay, on
       onRequestClose={onClose}
       supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}>
       <TouchableOpacity activeOpacity={1} style={sheetStyles.backdrop} onPress={onClose}>
-        <TouchableOpacity activeOpacity={1} style={sheetStyles.sheet} onPress={() => {}}>
+        <TouchableOpacity activeOpacity={1} style={sheetStyles.sheet} onPress={() => { }}>
           <View style={sheetStyles.grip} />
           <Text style={sheetStyles.title}>More actions</Text>
 
           <SheetRow
-            icon={overlayVisible ? '◉' : '○'}
+            icon={overlayVisible ? <EyeIcon size={18} color="#fff" /> : <EyeOffIcon size={18} color="#fff" />}
             label={overlayVisible ? 'Hide overlay from stream' : 'Show overlay on stream'}
             sub={overlayVisible ? 'Viewers will see the bare camera feed' : 'Restore the burned-in scoreboard'}
             onPress={onToggleOverlay}
@@ -812,7 +910,7 @@ function MoreActionsSheet({visible, onClose, overlayVisible, onToggleOverlay, on
 
           {canShare ? (
             <SheetRow
-              icon="↗"
+              icon={<ShareIcon size={18} color="#fff" />}
               label="Share watch link"
               sub="Send the public viewing URL"
               onPress={onShare}
@@ -820,7 +918,7 @@ function MoreActionsSheet({visible, onClose, overlayVisible, onToggleOverlay, on
           ) : null}
 
           <SheetRow
-            icon="⟲"
+            icon={<ResetIcon size={18} color="#EF5350" />}
             label="Reset score"
             sub="Zeros points / games / sets, keeps team names"
             danger
@@ -836,11 +934,11 @@ function MoreActionsSheet({visible, onClose, overlayVisible, onToggleOverlay, on
   );
 }
 
-function SheetRow({icon, label, sub, danger, onPress}) {
+function SheetRow({ icon, label, sub, danger, onPress }) {
   return (
     <TouchableOpacity activeOpacity={0.75} style={sheetStyles.row} onPress={onPress}>
       <View style={[sheetStyles.rowIcon, danger && sheetStyles.rowIconDanger]}>
-        <Text style={[sheetStyles.rowIconText, danger && sheetStyles.rowIconTextDanger]}>{icon}</Text>
+        {icon}
       </View>
       <View style={sheetStyles.rowText}>
         <Text style={[sheetStyles.rowLabel, danger && sheetStyles.rowLabelDanger]}>{label}</Text>
@@ -858,40 +956,53 @@ const teamCardStyles = StyleSheet.create({
     padding: 10,
     gap: 6,
   },
-  cardDisabled: {opacity: 0.45},
-  headerRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  cardDisabled: { opacity: 0.45 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   // Explicit, tinted "+" button — the obvious score-increase control, sat to
   // the left of the team name.
   plusBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  plusBtnDisabled: {opacity: 0.4},
-  plusBtnText: {color: '#fff', fontSize: 26, fontWeight: '800', lineHeight: 28, marginTop: -2},
+  plusBtnDisabled: { opacity: 0.4 },
   name: {
     flex: 1,
-    color: '#fff',
+    color: '#F4F2EE',
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
-  serveDot: {width: 8, height: 8, borderRadius: 4},
-  mainRow: {flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between'},
+  // Clear "SERVE" indicator — a tinted pill reads at a glance during a rally.
+  servePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  serveDot: { width: 5, height: 5, borderRadius: 2.5 },
+  serveText: { fontSize: 8, fontWeight: '800', letterSpacing: 0.6 },
+  mainRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 },
+  // flex:1 + adjustsFontSizeToFit so word-points like "Deuce"/"Adv" shrink to
+  // fit instead of overflowing and pushing the GAMES/SETS column off-card.
   point: {
-    minWidth: 44,
-    color: '#fff',
+    flex: 1,
+    color: '#F4F2EE',
     fontSize: 38,
     fontWeight: '900',
     letterSpacing: 0.5,
-    lineHeight: 42,
   },
-  metaCol: {flexDirection: 'row', gap: 14, paddingBottom: 4},
-  metaGroup: {alignItems: 'center'},
-  metaKey: {color: '#777', fontSize: 8, fontWeight: '800', letterSpacing: 1},
-  metaVal: {color: '#eee', fontSize: 15, fontWeight: '800', marginTop: 1},
+  metaCol: { flexDirection: 'row', gap: 14, paddingBottom: 4, flexShrink: 0 },
+  metaGroup: { alignItems: 'center' },
+  metaKey: { color: '#8A929C', fontSize: 8, fontWeight: '800', letterSpacing: 1 },
+  metaVal: { color: '#E4E7EA', fontSize: 15, fontWeight: '800', marginTop: 1 },
 });
 
 const squareBtnStyles = StyleSheet.create({
@@ -908,9 +1019,7 @@ const squareBtnStyles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.04)',
     borderColor: 'rgba(255,255,255,0.04)',
   },
-  icon: {color: '#fff', fontSize: 18, lineHeight: 22, fontWeight: '800'},
-  iconDim: {color: '#555'},
-  caption: {color: '#bbb', fontSize: 9, fontWeight: '700', letterSpacing: 1, marginTop: 2},
+  caption: { fontSize: 9, fontWeight: '700', letterSpacing: 1, marginTop: 3 },
 });
 
 const sheetStyles = StyleSheet.create({
@@ -921,9 +1030,11 @@ const sheetStyles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: '#181A1F',
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    backgroundColor: '#151C24',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderTopWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 18,
@@ -934,11 +1045,11 @@ const sheetStyles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#3a3d44',
+    backgroundColor: '#3A4654',
     marginBottom: 6,
   },
   title: {
-    color: '#fff',
+    color: '#F4F2EE',
     fontSize: 12,
     fontWeight: '800',
     letterSpacing: 2,
@@ -959,13 +1070,11 @@ const sheetStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowIconDanger: {backgroundColor: 'rgba(239,83,80,0.18)'},
-  rowIconText: {color: '#fff', fontSize: 16, fontWeight: '700'},
-  rowIconTextDanger: {color: '#EF5350'},
-  rowText: {flex: 1, gap: 1},
-  rowLabel: {color: '#fff', fontSize: 14, fontWeight: '600'},
-  rowLabelDanger: {color: '#EF5350'},
-  rowSub: {color: '#888', fontSize: 11},
+  rowIconDanger: { backgroundColor: 'rgba(239,68,68,0.18)' },
+  rowText: { flex: 1, gap: 1 },
+  rowLabel: { color: '#F4F2EE', fontSize: 14, fontWeight: '600' },
+  rowLabelDanger: { color: '#EF4444' },
+  rowSub: { color: '#8A97A5', fontSize: 11 },
   cancel: {
     marginTop: 6,
     paddingVertical: 12,
@@ -973,7 +1082,7 @@ const sheetStyles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.06)',
     alignItems: 'center',
   },
-  cancelText: {color: '#fff', fontSize: 13, fontWeight: '700', letterSpacing: 1},
+  cancelText: { color: '#F4F2EE', fontSize: 13, fontWeight: '700', letterSpacing: 1 },
 });
 
 // Critical-point badge formatters. Match point is colour-coded red (highest
@@ -982,21 +1091,21 @@ function criticalLabel(cp, teamA, teamB) {
   const name = (cp.team === 'A' ? teamA : teamB) || `Team ${cp.team}`;
   const label =
     cp.type === 'matchPoint' ? 'MATCH POINT' :
-    cp.type === 'setPoint'   ? 'SET POINT'   :
-                                'BREAK POINT';
+      cp.type === 'setPoint' ? 'SET POINT' :
+        'BREAK POINT';
   return `${label} · ${name}`;
 }
 
 function criticalStyle(type) {
-  if (type === 'matchPoint') return {backgroundColor: '#D32F2F'};
-  if (type === 'setPoint')   return {backgroundColor: '#EF6C00'};
-  return {backgroundColor: '#37474F'};
+  if (type === 'matchPoint') return { backgroundColor: '#EF4444' }; // danger — highest stakes
+  if (type === 'setPoint') return { backgroundColor: '#F59E0B' }; // amber
+  return { backgroundColor: '#1565B0' };                            // deep azure — break point
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: '#0B0E13',
   },
   topBar: {
     position: 'absolute',
@@ -1008,38 +1117,38 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     zIndex: 10,
   },
-  // Refined back button — translucent dark capsule + chevron.
+  // Circular back button — matches the camera-switch button and the app's
+  // standardised circular back affordance.
   backBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: 'rgba(15,15,18,0.78)',
-    borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.12)',
   },
-  backText: {color: '#fff', fontSize: 13, fontWeight: '700', letterSpacing: 0.5},
   statusGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  topBarRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  // Single rounded icon button at top-right (camera switch).
-  topIconBtn: {
-    width: 38,
-    height: 38,
+  topBarSpacer: { width: 40 },
+  // Camera-flip button — floats bottom-left over the feed (left/bottom set
+  // inline from the safe-area insets).
+  flipBtn: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(15,15,18,0.78)',
-    borderRadius: 19,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.12)',
+    zIndex: 15,
   },
-  topIconBtnText: {color: '#fff', fontSize: 18, fontWeight: '700'},
   focusReticle: {
     position: 'absolute',
     width: 60,
@@ -1054,7 +1163,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#000',
+    backgroundColor: '#0B0E13',
     gap: 12,
     zIndex: 50,
   },
@@ -1090,11 +1199,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10,11,14,0.84)',
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: 'rgba(255,255,255,0.10)',
-    justifyContent: 'space-between',
   },
-  criticalSlot: {minHeight: 22, justifyContent: 'center', marginBottom: 4},
-  sidebarBody: {flex: 1, justifyContent: 'center', gap: 12},
-  actionRow: {flexDirection: 'row', gap: 6, marginTop: 6},
+  // Reserves space above the cards so they don't reflow when the badge
+  // appears. Plain flow (no `top` offset) so it never overlaps the ScrollView
+  // below it — a positional offset here intercepted the first card's touches.
+  criticalSlot: {minHeight: 22, justifyContent: 'center', marginBottom: 8},
+  // Cards + action row scroll if a device is too short, so they can never
+  // overlap the GO LIVE button pinned below. Centred when there's room.
+  sidebarScroll: { flex: 1 },
+  sidebarScrollContent: { flexGrow: 1, justifyContent: 'center', gap: 12, paddingVertical: 4, },
+  actionRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
 
   // Critical-point badge. Background colour comes inline from criticalStyle().
   criticalBadge: {
@@ -1113,22 +1227,29 @@ const styles = StyleSheet.create({
   // Primary CTA — solid red, prominent. Stop variant is muted grey so it
   // reads as a destructive-but-active state, not "off".
   goLiveBtn: {
-    backgroundColor: '#E53935',
-    borderRadius: 10,
+    marginTop: 12,
+    backgroundColor: '#F23B47',
+    borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 8,
-    shadowColor: '#E53935',
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    shadowOffset: {width: 0, height: 2},
+    gap: 9,
+    shadowColor: '#F23B47',
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
   },
-  goLiveDot: {width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff'},
+  goLiveDotWrap: { width: 10, height: 10, alignItems: 'center', justifyContent: 'center' },
+  goLiveHalo: { position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
+  goLiveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
   stopBtn: {
-    backgroundColor: '#3a3d44',
+    backgroundColor: '#1B232E',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
     shadowOpacity: 0,
+    elevation: 0,
   },
   goLiveBtnText: {
     color: '#fff',
@@ -1145,33 +1266,39 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 10,
   },
-  errorText: {color: '#fff', fontSize: 12},
+  errorText: { color: '#fff', fontSize: 12 },
   endedOverlay: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.94)',
+    backgroundColor: 'rgba(8,10,14,0.95)',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 100,
-    paddingHorizontal: 32,
+    paddingHorizontal: 32
   },
-  endedIcon: {
-    color: '#444',
-    fontSize: 64,
-    marginBottom: 12,
+  endedIconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(242,59,71,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(242,59,71,0.40)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
   },
   endedTitle: {
-    color: '#fff',
+    color: '#F4F2EE',
     fontSize: 26,
     fontWeight: '800',
     letterSpacing: 4,
     marginBottom: 6,
   },
   endedSubtitle: {
-    color: '#888',
+    color: '#99A1AB',
     fontSize: 13,
     marginBottom: 28,
   },
@@ -1180,13 +1307,18 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   endedBtn: {
-    backgroundColor: '#D32F2F',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F23B47',
     paddingHorizontal: 22,
-    paddingVertical: 12,
-    borderRadius: 8,
+    paddingVertical: 13,
+    borderRadius: 12,
   },
   endedBtnSecondary: {
-    backgroundColor: '#333',
+    backgroundColor: '#1B232E',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
   },
   endedBtnText: {
     color: '#fff',

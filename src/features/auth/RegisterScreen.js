@@ -11,13 +11,17 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from './AuthContext';
 import { useTheme } from '../../theme/ThemeContext';
-import { Button, TextField } from '../../components/ui';
 import {
+  Button,
+  TextField,
+  Reveal,
   MailIcon,
   LockIcon,
   EyeIcon,
   EyeOffIcon,
-} from './icons';
+  CheckIcon,
+} from '../../components/ui';
+import AuthBackdrop from './AuthBackdrop';
 import styles from './RegisterScreen.styles';
 
 function friendlyError(err) {
@@ -89,139 +93,164 @@ export default function RegisterScreen({ navigation }) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { backgroundColor: t.bg }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          {
-            paddingLeft: insets.left + 24,
-            paddingRight: insets.right + 24,
-            paddingTop: insets.top + 16,
-            paddingBottom: insets.bottom + 24,
-          },
-        ]}
-        keyboardShouldPersistTaps="handled">
-        {/* <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => navigation.goBack()}
-          disabled={busy}
-          hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
-          accessibilityRole="button"
-          accessibilityLabel="Go back">
-          <Text style={[styles.backText, {color: t.textMuted}]}>← Back</Text>
-        </TouchableOpacity> */}
-
-        <View style={styles.form}>
-          <View style={styles.brandWrap}>
-            <Image
-              source={require('../../assets/courtcast-logo.png')}
-              style={styles.brandLogo}
-              resizeMode="contain"
-            />
-          </View>
-
-          {sentTo ? (
-            <>
-              <Text style={[styles.heading, { color: t.text }]}>
-                Check your email
-              </Text>
-              <Text style={[styles.confirmBody, { color: t.textSubtle }]}>
-                We sent a confirmation link to
-              </Text>
-              <Text style={[styles.confirmEmail, { color: t.text }]}>
-                {sentTo}
-              </Text>
-              <Text style={[styles.confirmBody, { color: t.textSubtle }]}>
-                Tap the link to activate your account, then come back and sign in.
-              </Text>
-              <Button
-                size="lg"
-                label="Back to sign in"
-                onPress={() => navigation.goBack()}
-                style={styles.cta}
+    <View style={[styles.root, { backgroundColor: t.bg }]}>
+      <AuthBackdrop />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scroll,
+            {
+              paddingLeft: insets.left + 24,
+              paddingRight: insets.right + 24,
+              paddingTop: insets.top + 16,
+              paddingBottom: insets.bottom + 24,
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.form}>
+            <Reveal delay={0} style={styles.brandWrap}>
+              <Image
+                source={require('../../assets/courtcast-logo.png')}
+                style={[styles.brandLogo, { shadowColor: t.accent }]}
+                resizeMode="cover"
               />
-            </>
-          ) : (
-          <>
-          <Text style={[styles.heading, { color: t.text }]}>Create account</Text>
-          <Text style={[styles.subhead, { color: t.textSubtle }]}>
-            Start streaming your matches in minutes.
-          </Text>
+            </Reveal>
 
-          <TextField
-            style={styles.field}
-            placeholder="Email address"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            editable={!busy}
-            leftIcon={<MailIcon color={t.textSubtle} />}
-          />
-          <TextField
-            style={styles.field}
-            placeholder="Password (min 6 characters)"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPw}
-            editable={!busy}
-            leftIcon={<LockIcon color={t.textSubtle} />}
-            rightSlot={
-              <TouchableOpacity
-                onPress={() => setShowPw(s => !s)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                accessibilityRole="button"
-                accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
-                {showPw ? (
-                  <EyeOffIcon color={t.textSubtle} />
-                ) : (
-                  <EyeIcon color={t.textSubtle} />
-                )}
-              </TouchableOpacity>
-            }
-          />
-          <TextField
-            style={styles.field}
-            placeholder="Confirm password"
-            value={confirm}
-            onChangeText={setConfirm}
-            secureTextEntry={!showPw}
-            editable={!busy}
-            leftIcon={<LockIcon color={t.textSubtle} />}
-          />
+            {sentTo ? (
+              <Reveal delay={60}>
+                <View
+                  style={[
+                    styles.confirmCard,
+                    { backgroundColor: t.elevated, borderColor: t.hairline },
+                  ]}>
+                  <View
+                    style={[
+                      styles.confirmIconWrap,
+                      { backgroundColor: t.glowSoft },
+                    ]}>
+                    <CheckIcon size={30} color={t.accent} strokeWidth={2.25} />
+                  </View>
+                  <Text style={[styles.heading, { color: t.text }]}>
+                    Check your email
+                  </Text>
+                  <Text style={[styles.confirmBody, { color: t.textMuted }]}>
+                    We sent a confirmation link to
+                  </Text>
+                  <Text style={[styles.confirmEmail, { color: t.text }]}>
+                    {sentTo}
+                  </Text>
+                  <Text style={[styles.confirmBody, { color: t.textMuted }]}>
+                    Tap the link to activate your account, then come back and
+                    sign in.
+                  </Text>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    label="Back to sign in"
+                    onPress={() => navigation.goBack()}
+                    style={styles.cta}
+                  />
+                </View>
+              </Reveal>
+            ) : (
+              <>
+                <Reveal delay={80}>
+                  <Text style={[styles.heading, { color: t.text }]}>
+                    Create account
+                  </Text>
+                  <Text style={[styles.subhead, { color: t.textMuted }]}>
+                    Start streaming your matches in minutes.
+                  </Text>
+                </Reveal>
 
-          {error ? (
-            <Text style={[styles.errorText, { color: t.danger }]}>{error}</Text>
-          ) : null}
+                <Reveal delay={150}>
+                  <TextField
+                    style={styles.field}
+                    placeholder="Email address"
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    editable={!busy}
+                    leftIcon={<MailIcon color={t.textMuted} />}
+                  />
+                  <TextField
+                    style={styles.field}
+                    placeholder="Password (min 6 characters)"
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPw}
+                    editable={!busy}
+                    leftIcon={<LockIcon color={t.textMuted} />}
+                    rightSlot={
+                      <TouchableOpacity
+                        onPress={() => setShowPw(s => !s)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          showPw ? 'Hide password' : 'Show password'
+                        }>
+                        {showPw ? (
+                          <EyeOffIcon color={t.textMuted} />
+                        ) : (
+                          <EyeIcon color={t.textMuted} />
+                        )}
+                      </TouchableOpacity>
+                    }
+                  />
+                  <TextField
+                    style={styles.field}
+                    placeholder="Confirm password"
+                    value={confirm}
+                    onChangeText={setConfirm}
+                    secureTextEntry={!showPw}
+                    editable={!busy}
+                    leftIcon={<LockIcon color={t.textMuted} />}
+                  />
 
-          <Button
-            size="lg"
-            label="Create account"
-            onPress={handleRegister}
-            loading={busy}
-            style={styles.cta}
-          />
+                  {error ? (
+                    <Text style={[styles.errorText, { color: t.danger }]}>
+                      {error}
+                    </Text>
+                  ) : null}
 
-          <Text style={[styles.legal, { color: t.textSubtle }]}>
-            By creating an account you agree to our Terms and Privacy Policy.
-          </Text>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    label="Create account"
+                    onPress={handleRegister}
+                    loading={busy}
+                    style={styles.cta}
+                  />
+                </Reveal>
 
-          <TouchableOpacity
-            style={styles.linkBtn}
-            onPress={() => navigation.goBack()}
-            disabled={busy}>
-            <Text style={[styles.linkText, { color: t.textSubtle }]}>
-              Already have an account?{' '}
-              <Text style={{ color: t.accent, fontWeight: '700' }}>Sign in</Text>
-            </Text>
-          </TouchableOpacity>
-          </>
-          )}
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+                <Reveal delay={220}>
+                  <Text style={[styles.legal, { color: t.textMuted }]}>
+                    By creating an account you agree to our Terms and Privacy
+                    Policy.
+                  </Text>
+
+                  <TouchableOpacity
+                    style={styles.linkBtn}
+                    onPress={() => navigation.goBack()}
+                    disabled={busy}>
+                    <Text style={[styles.linkText, { color: t.textMuted }]}>
+                      Already have an account?{' '}
+                      <Text style={{ color: t.accent, fontWeight: '700' }}>
+                        Sign in
+                      </Text>
+                    </Text>
+                  </TouchableOpacity>
+                </Reveal>
+              </>
+            )}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }

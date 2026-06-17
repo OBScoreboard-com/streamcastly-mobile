@@ -22,6 +22,33 @@ export default StyleSheet.create({
   // Two-column row used for Team A / Team B inputs.
   teamsRow: {flexDirection: 'row', gap: 12},
   halfCol: {flex: 1},
+  chooseTeamBtn: {marginTop: 8, alignSelf: 'flex-start'},
+
+  // Destination summary row — opens the per-platform config sheet.
+  destRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+  },
+  destGlyph: {width: 28, alignItems: 'center', justifyContent: 'center'},
+  destInfo: {flex: 1, gap: 3},
+  destTitle: {fontSize: 15, fontWeight: '700'},
+  destStatus: {fontSize: 12.5},
+  destAction: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+  },
+  destActionText: {fontSize: 13, fontWeight: '700'},
+
+  // Simulcast destination blocks (label + URL).
+  simBlock: {gap: 8},
+  simBlockGap: {marginTop: 12},
 
   // Inline-stacked sibling that follows another input (e.g. second simulcast
   // URL under the first).

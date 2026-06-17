@@ -1,11 +1,13 @@
 import {StyleSheet} from 'react-native';
 
 export default StyleSheet.create({
-  scroll: {paddingBottom: 40, paddingHorizontal: 16, gap: 12},
+  scroll: {paddingBottom: 44, paddingTop: 4, paddingHorizontal: 16, gap: 14},
   email: {fontSize: 15, fontWeight: '600'},
   subtle: {fontSize: 12, marginTop: 4},
   signOut: {marginTop: 16},
 
+  prefsSpinner: {marginVertical: 12},
+  keyInfo: {flex: 1},
   keyRow: {flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8},
   keyPlatform: {fontSize: 14, fontWeight: '700'},
   keyValue: {fontSize: 12, marginTop: 2},
@@ -28,9 +30,13 @@ export default StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 480,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: 1,
-    padding: 18,
+    padding: 20,
+    shadowOpacity: 0.4,
+    shadowRadius: 24,
+    shadowOffset: {width: 0, height: 12},
+    elevation: 16,
   },
   modalTitle: {fontSize: 15, fontWeight: '700', marginBottom: 12},
   modalInput: {marginBottom: 14},

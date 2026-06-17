@@ -18,3 +18,7 @@ export {default as TextField} from './TextField';
 export {Chip, ChipRow} from './Chip';
 export {default as EmptyState} from './EmptyState';
 export {default as Screen} from './Screen';
+export {default as Backdrop} from './Backdrop';
+export {default as Reveal} from './Reveal';
+// Line-icon set (lucide-react-native). Brand marks stay in features/auth/icons.
+export * from './icons';

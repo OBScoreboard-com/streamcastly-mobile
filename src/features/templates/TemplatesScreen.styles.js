@@ -1,21 +1,60 @@
 import {StyleSheet} from 'react-native';
 
+// Layout-only styles for TemplatesScreen — colours come from the theme at
+// render time (see LoginScreen.styles.js for the convention).
 export default StyleSheet.create({
-  list: {paddingHorizontal: 20, paddingBottom: 40, gap: 12},
-  card: {padding: 0, overflow: 'hidden'},
-  cardBody: {padding: 16},
-  cardHeader: {flexDirection: 'row', alignItems: 'center', marginBottom: 6},
-  dot: {width: 10, height: 10, borderRadius: 5, marginRight: 8},
-  cardName: {fontSize: 15, fontWeight: '700', flex: 1},
-  teamsRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 4, gap: 8},
-  logoThumb: {width: 20, height: 20, borderRadius: 4},
-  cardMeta: {fontSize: 13},
-  cardSub: {fontSize: 12},
+  loadingWrap: {flex: 1, justifyContent: 'center'},
+  list: {paddingHorizontal: 20, paddingTop: 4, paddingBottom: 48, gap: 14},
+
+  card: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
+    shadowOffset: {width: 0, height: 8},
+    elevation: 5,
+  },
+  rail: {position: 'absolute', left: 0, top: 0, bottom: 0, width: 4},
+  cardBody: {paddingVertical: 16, paddingLeft: 20, paddingRight: 14},
+
+  cardHeader: {flexDirection: 'row', alignItems: 'center', marginBottom: 12},
+  cardName: {fontSize: 16.5, fontWeight: '800', letterSpacing: -0.3, flex: 1},
+  playPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 10,
+  },
+
+  teamsRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 8},
+  logoThumb: {width: 22, height: 22, borderRadius: 6},
+  cardMeta: {fontSize: 13.5, fontWeight: '600', flexShrink: 1},
+  vs: {fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginHorizontal: 2},
+
+  metaRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
+  pill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 7,
+    borderWidth: 1,
+  },
+  pillText: {fontSize: 11, fontWeight: '600', letterSpacing: 0.2},
+
   cardActions: {flexDirection: 'row', borderTopWidth: 1},
-  actionBtn: {flex: 1, paddingVertical: 10, alignItems: 'center'},
+  actionBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
   deleteBtn: {borderLeftWidth: 1},
-  actionText: {fontSize: 13, fontWeight: '600'},
-  quickBtn: {paddingVertical: 14, alignItems: 'center', marginTop: 8},
-  quickBtnText: {fontSize: 12, fontWeight: '600', letterSpacing: 1},
-  emptyActions: {marginTop: 8, gap: 10, alignItems: 'center'},
+  actionText: {fontSize: 13, fontWeight: '700'},
+
+  quickBtn: {marginTop: 4, width: '100%'},
+
+  emptyActions: {marginTop: 8, gap: 12, alignItems: 'stretch', alignSelf: 'stretch', paddingHorizontal: 8},
 });

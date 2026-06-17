@@ -26,12 +26,13 @@ function fitName(name) {
 }
 
 // Point cell is ~36px after padding. "Deuce" / "Advantage" overflow it at the
-// 25.95 px font size, so we squeeze long strings via SVG textLength. Digits
-// and short Ad-tokens render at natural width.
+// 25.95 px font size. textLength compression is unreliable under the New Arch
+// SVG renderer, so for long word-points we ALSO drop the font size — which
+// reliably keeps them inside the cell. Digits / "Ad" render at natural size.
 const POINT_CELL_TEXT_WIDTH = 36;
 const pointFit = pts =>
   String(pts).length > 3
-    ? {textLength: POINT_CELL_TEXT_WIDTH, lengthAdjust: 'spacingAndGlyphs'}
+    ? {fontSize: 13, textLength: POINT_CELL_TEXT_WIDTH, lengthAdjust: 'spacingAndGlyphs'}
     : {};
 
 const CourtBlue = forwardRef(function CourtBlue(

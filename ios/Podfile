@@ -8,12 +8,23 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
+# react-native-permissions: enable only the handlers we actually request
+# (onboarding camera/mic priming + notifications opt-in). Without this the app
+# throws "No permission handler detected" at runtime.
+require_relative '../node_modules/react-native-permissions/scripts/setup'
+
 # Static frameworks were required by @react-native-firebase/*; Firebase has been
 # replaced with Supabase. Keep `use_frameworks!` only if a future pod requires it.
 # (Removed: $RNFirebaseAsStaticFramework, use_frameworks!:linkage=static.)
 
 target 'PadelScoreboard' do
   use_modular_headers!
+
+  setup_permissions([
+    'Camera',
+    'Microphone',
+    'Notifications',
+  ])
 
   config = use_native_modules!
 

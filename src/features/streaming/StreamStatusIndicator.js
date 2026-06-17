@@ -1,13 +1,14 @@
 import React, {useEffect, useRef} from 'react';
 import {View, Text, StyleSheet, Animated} from 'react-native';
 import {STREAM_STATUS} from './useStreaming';
+import {ChevronDownIcon} from '../../components/ui';
 
 const STATUS_CONFIG = {
-  [STREAM_STATUS.IDLE]: {color: '#666', label: 'OFFLINE'},
-  [STREAM_STATUS.CONNECTING]: {color: '#FFA000', label: 'CONNECTING'},
-  [STREAM_STATUS.LIVE]: {color: '#DC2626', label: 'LIVE'},
-  [STREAM_STATUS.RECONNECTING]: {color: '#FFA000', label: 'RECONNECTING'},
-  [STREAM_STATUS.ERROR]: {color: '#B71C1C', label: 'ERROR'},
+  [STREAM_STATUS.IDLE]: {color: '#8A929C', label: 'OFFLINE'},
+  [STREAM_STATUS.CONNECTING]: {color: '#F59E0B', label: 'CONNECTING'},
+  [STREAM_STATUS.LIVE]: {color: '#F23B47', label: 'LIVE'},
+  [STREAM_STATUS.RECONNECTING]: {color: '#F59E0B', label: 'RECONNECTING'},
+  [STREAM_STATUS.ERROR]: {color: '#EF4444', label: 'ERROR'},
 };
 
 function formatDuration(seconds) {
@@ -33,13 +34,20 @@ export default function StreamStatusIndicator({
   thermalThrottle,
   videoHeight,
   health,
+  reconnectAttempt = 0,
+  reconnectMax = 0,
 }) {
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const config = STATUS_CONFIG[status] || STATUS_CONFIG[STREAM_STATUS.IDLE];
   const isLive = status === STREAM_STATUS.LIVE;
+  const isReconnecting = status === STREAM_STATUS.RECONNECTING;
+  const label =
+    isReconnecting && reconnectAttempt > 0
+      ? `RECONNECTING ${reconnectAttempt}/${reconnectMax}`
+      : config.label;
 
   useEffect(() => {
-    if (isLive) {
+    if (isLive || isReconnecting) {
       const pulse = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -59,7 +67,7 @@ export default function StreamStatusIndicator({
     } else {
       pulseAnim.setValue(1);
     }
-  }, [isLive, pulseAnim]);
+  }, [isLive, isReconnecting, pulseAnim]);
 
   return (
     <View style={styles.container}>
@@ -69,7 +77,7 @@ export default function StreamStatusIndicator({
           {backgroundColor: config.color, opacity: pulseAnim},
         ]}
       />
-      <Text style={[styles.label, {color: config.color}]}>{config.label}</Text>
+      <Text style={[styles.label, {color: config.color}]}>{label}</Text>
 
       {isLive && (
         <>
@@ -85,10 +93,11 @@ export default function StreamStatusIndicator({
       )}
 
       {isLive && videoHeight ? (
-        <View style={styles.resBadge}>
-          <Text style={styles.resText}>
-            {`${videoHeight}p${thermalThrottle ? ' ↓' : ''}`}
-          </Text>
+        <View style={[styles.resBadge, styles.resBadgeRow]}>
+          <Text style={styles.resText}>{`${videoHeight}p`}</Text>
+          {thermalThrottle ? (
+            <ChevronDownIcon size={11} color="#fff" strokeWidth={2.5} />
+          ) : null}
         </View>
       ) : null}
 
@@ -149,6 +158,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     marginLeft: 4,
   },
+  resBadgeRow: {flexDirection: 'row', alignItems: 'center', gap: 1},
   resText: {
     color: '#fff',
     fontSize: 10,

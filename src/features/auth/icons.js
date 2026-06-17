@@ -1,61 +1,9 @@
 import React from 'react';
-import Svg, {Path, Circle, Rect, Line} from 'react-native-svg';
+import Svg, {Path, Circle} from 'react-native-svg';
 
-// Tiny inline SVG icon set used by the auth screens. Keeps the bundle lean
-// (no vector-icons font dependency) and lets each glyph be theme-coloured.
-// All icons render at the requested `size` and inherit `color`.
-
-export function MailIcon({size = 18, color = '#737373'}) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={3} y={5} width={18} height={14} rx={2} stroke={color} strokeWidth={1.6} />
-      <Path d="M3.5 6.5 L12 13 L20.5 6.5" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-export function LockIcon({size = 18, color = '#737373'}) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={4.5} y={10.5} width={15} height={10} rx={2} stroke={color} strokeWidth={1.6} />
-      <Path d="M7.5 10.5 V7.5 a4.5 4.5 0 0 1 9 0 V10.5" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-export function EyeIcon({size = 18, color = '#737373'}) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M2.5 12 C5 7 8.5 5 12 5 s7 2 9.5 7 C19 17 15.5 19 12 19 s-7-2-9.5-7Z"
-        stroke={color}
-        strokeWidth={1.6}
-        strokeLinejoin="round"
-      />
-      <Circle cx={12} cy={12} r={3} stroke={color} strokeWidth={1.6} />
-    </Svg>
-  );
-}
-
-export function EyeOffIcon({size = 18, color = '#737373'}) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M3 12 C5 8 8.5 6 12 6 s7 2 9 6"
-        stroke={color}
-        strokeWidth={1.6}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M21 12 C19 16 15.5 18 12 18 s-7-2-9-6"
-        stroke={color}
-        strokeWidth={1.6}
-        strokeLinecap="round"
-      />
-      <Line x1={4} y1={4} x2={20} y2={20} stroke={color} strokeWidth={1.6} strokeLinecap="round" />
-    </Svg>
-  );
-}
+// Brand marks for the auth screens. Generic line icons (mail, lock, eye…)
+// now come from lucide via `components/ui/icons`; only logos lucide doesn't
+// carry live here. All render at the requested `size`.
 
 export function GoogleGIcon({size = 18}) {
   return (

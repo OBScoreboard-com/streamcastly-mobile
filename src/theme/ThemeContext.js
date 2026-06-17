@@ -13,51 +13,74 @@ export const THEME_MODES = {SYSTEM: 'system', LIGHT: 'light', DARK: 'dark'};
 // Adding a new screen-level colour? Add the token here and update both
 // palettes so light/dark stay in sync.
 //
-// Source of truth: design-tokens.json (web app). Hex values below come from
-// the obscoreboard.com /stream design tokens — keep them aligned so the
-// mobile UI reads as the same product as the web.
+// Premium house palette (intentionally chosen for the mobile app — a confident
+// azure accent on blue-tinted cinematic darks). This diverges from the web's
+// muted #156289 brand by design; the goal is a more premium, broadcast feel.
+// Keep light & dark in lockstep when adding tokens.
 const DARK = {
   mode: 'dark',
-  bg: '#171717',         // palette.dark-gray
-  surface: '#1C1C1C',    // background.bg4
-  surfaceAlt: '#1C1C1C',
-  surfaceMuted: '#0A0A0A',
-  border: '#262626',
-  borderStrong: '#333333',
-  text: '#F4F4F4',       // palette.white
-  textMuted: '#CBCBCB',  // palette.light-gray
-  textSubtle: '#737373', // palette.mixed / text5
-  textFaint: '#525252',
-  accent: '#156289',     // palette.blue — primary CTA / active state
+  bg: '#0C1116',         // deep blue-black
+  surface: '#151C24',    // panel
+  surfaceAlt: '#151C24',
+  surfaceMuted: '#10161C', // inset / muted fill
+  border: '#232D38',
+  borderStrong: '#36424F',
+  text: '#F5F8FB',
+  textMuted: '#C5CFD9',
+  textSubtle: '#8A97A5',
+  textFaint: '#5C6672',
+  accent: '#1C7ED6',     // primary CTA / active state (azure)
   accentOn: '#FFFFFF',
-  info: '#475569',       // background.bg5 — slate, secondary highlights
-  success: '#22C55E',    // palette.green
-  danger: '#DC2626',     // palette.red — Go Live / destructive
-  inputBg: '#1C1C1C',
-  placeholder: '#737373',
-  overlay: 'rgba(0,0,0,0.7)',
+  accentDeep: '#1565B0', // darker accent (gradients/depth)
+  accentBright: '#4DABF7', // bright highlight — glows, focus rings, accents
+  info: '#64748B',       // slate, secondary highlights
+  success: '#22C55E',
+  danger: '#EF4444',     // Go Live / destructive (vivid)
+  inputBg: '#141B23',
+  placeholder: '#8A97A5',
+  overlay: 'rgba(5,9,13,0.72)',
+
+  // Depth tokens — backdrop gradients, accent glows, elevated surfaces,
+  // hairline highlights, shadow colour.
+  gradientFrom: '#0A0E13',
+  gradientTo: '#11161C',
+  glow: 'rgba(77,171,247,0.38)',
+  glowSoft: 'rgba(77,171,247,0.15)',
+  elevated: '#1B232E',
+  hairline: 'rgba(255,255,255,0.07)',
+  shadow: '#000000',
 };
 
 const LIGHT = {
   mode: 'light',
-  bg: '#FFFFFF',          // background.primary
+  bg: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceAlt: '#FFFFFF',
-  surfaceMuted: '#F4F4F4', // palette.white (light surface)
-  border: '#CBCBCB',       // palette.light-gray
-  borderStrong: '#737373', // palette.mixed
-  text: '#0A0A0A',         // text.primary
-  textMuted: '#1C1C1C',    // text4
-  textSubtle: '#737373',   // text5 / palette.mixed
-  textFaint: '#9CA3AF',
-  accent: '#156289',       // palette.blue
+  surfaceMuted: '#F1F5F9',
+  border: '#E2E8F0',
+  borderStrong: '#94A3B8',
+  text: '#0F172A',
+  textMuted: '#334155',
+  textSubtle: '#64748B',
+  textFaint: '#94A3B8',
+  accent: '#1C7ED6',
   accentOn: '#FFFFFF',
-  info: '#475569',         // background.bg5
-  success: '#22C55E',
+  accentDeep: '#1565B0',
+  accentBright: '#4DABF7',
+  info: '#64748B',
+  success: '#16A34A',
   danger: '#DC2626',
   inputBg: '#FFFFFF',
-  placeholder: '#737373',
-  overlay: 'rgba(0,0,0,0.45)',
+  placeholder: '#94A3B8',
+  overlay: 'rgba(15,23,42,0.40)',
+
+  gradientFrom: '#FFFFFF',
+  gradientTo: '#EEF2F7',
+  glow: 'rgba(28,126,214,0.14)',
+  glowSoft: 'rgba(28,126,214,0.06)',
+  elevated: '#FFFFFF',
+  hairline: 'rgba(15,23,42,0.06)',
+  shadow: '#0F172A',
 };
 
 function resolvePalette(mode, systemScheme) {
@@ -67,13 +90,16 @@ function resolvePalette(mode, systemScheme) {
 }
 
 const ThemeContext = createContext({
-  mode: THEME_MODES.LIGHT,
-  palette: LIGHT,
+  mode: THEME_MODES.DARK,
+  palette: DARK,
   setMode: () => {},
 });
 
 export function ThemeProvider({children}) {
-  const [mode, setModeState] = useState(THEME_MODES.LIGHT);
+  // Default to System — the app follows the device's light/dark setting until
+  // the user explicitly picks Light or Dark in Settings (persisted, overrides
+  // this on hydration).
+  const [mode, setModeState] = useState(THEME_MODES.SYSTEM);
   const [systemScheme, setSystemScheme] = useState(
     Appearance.getColorScheme() || 'light',
   );

@@ -9,6 +9,7 @@ import {
   PanResponder,
   useWindowDimensions,
 } from 'react-native';
+import Svg, {Defs, RadialGradient, Stop, Rect} from 'react-native-svg';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useFocusEffect} from '@react-navigation/native';
 import ScoreboardPreview from '../../components/ScoreboardPreview';
@@ -17,6 +18,7 @@ import useStreaming from './useStreaming';
 import {DEFAULT_OVERLAY_POSITION} from './overlayPosition';
 import {ensureStreamPermissions, showStreamPermissionAlert} from './permissions';
 import {updateTemplateOverlay} from '../templates/data';
+import {BackIcon} from '../../components/ui';
 import styles from './StreamPreviewScreen.styles';
 // Shared native view re-export. See CameraPreviewView.js for why both
 // streaming screens import from there instead of calling
@@ -25,11 +27,13 @@ import CameraPreviewView from './CameraPreviewView';
 
 // Width reserved for the right-hand control column (this screen is
 // landscape-locked, so controls sit beside the preview, not under it).
-const CONTROL_COL_W = 172;
+const CONTROL_COL_W = 208;
+// Height taken by the top-left back-button row (the stage sits below it).
+const BACK_ROW_H = 52;
 
 const POSITION_LABEL = {
-  'top-left': 'Top L', 'top-center': 'Top C', 'top-right': 'Top R',
-  'bottom-left': 'Bot L', 'bottom-center': 'Bot C', 'bottom-right': 'Bot R',
+  'top-left': 'Top Left', 'top-center': 'Top Center', 'top-right': 'Top Right',
+  'bottom-left': 'Bottom Left', 'bottom-center': 'Bottom Center', 'bottom-right': 'Bottom Right',
 };
 const ALL_ANCHORS = Object.keys(POSITION_LABEL);
 
@@ -77,10 +81,6 @@ export default function StreamPreviewScreen({route, navigation}) {
 
   // Own the camera only while this screen is focused. On push to Stream the
   // cleanup runs and hands the camera off; on pop back here it starts again.
-  // This is required on Android because the native module holds a single
-  // camera bound to one OpenGlView — without focus-based handoff, the camera
-  // stays attached to the previous screen's view and the new screen renders
-  // blank (or crashes when prepareVideo is called on a stale surface).
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
@@ -101,23 +101,18 @@ export default function StreamPreviewScreen({route, navigation}) {
   );
 
   // ── Frame geometry ───────────────────────────────────────────────────────
-  // A 16:9 broadcast frame on the left, sized to leave room for the control
-  // column on the right. Keeping the preview boxed (rather than full-screen)
-  // is what stops the draggable overlay from ever sitting on the controls.
-  const padL = insets.left + 12;
-  const padR = insets.right + 12;
-  const padT = insets.top + 12;
-  const padB = insets.bottom + 12;
-  const availW = width - padL - padR - CONTROL_COL_W - 12;
-  const availH = height - padT - padB;
+  const padL = insets.left + 16;
+  const padR = insets.right + 16;
+  const padT = insets.top + 14;
+  const padB = insets.bottom + 14;
+  const availW = width - padL - padR - CONTROL_COL_W - 16;
+  const availH = height - padT - padB - BACK_ROW_H;
   const frameW = Math.max(160, Math.min(availW, (availH * 16) / 9));
   const frameH = frameW * 9 / 16;
   const frame = {w: frameW, h: frameH};
-  const scoreboardWidth = Math.max(130, Math.round(frameW * 0.42));
+  const scoreboardWidth = Math.max(150, Math.round(frameW * 0.46));
 
   // ── Drag state ───────────────────────────────────────────────────────────
-  // Refs hold the latest geometry so the (stable) PanResponder closures read
-  // current values without being re-created on every layout change.
   const frameRef = useRef(frame);
   frameRef.current = frame;
   const ovRef = useRef(ovSize);
@@ -134,8 +129,7 @@ export default function StreamPreviewScreen({route, navigation}) {
   }, [pan]);
 
   // Place the overlay at its starting anchor once both frame and overlay have
-  // been measured. Guarded so it runs only once (the frame is stable — this
-  // screen is orientation-locked).
+  // been measured. Guarded so it runs only once.
   useEffect(() => {
     if (initialised.current) return;
     if (!ovSize.w || !ovSize.h || !frameW) return;
@@ -144,6 +138,18 @@ export default function StreamPreviewScreen({route, navigation}) {
     setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ovSize, frameW, frameH]);
+
+  // ── GO LIVE pulse ──────────────────────────────────────────────────────────
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(pulse, {toValue: 1, duration: 1500, useNativeDriver: true}),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  const haloScale = pulse.interpolate({inputRange: [0, 1], outputRange: [1, 2.6]});
+  const haloOpacity = pulse.interpolate({inputRange: [0, 0.7, 1], outputRange: [0.55, 0, 0]});
 
   const snapTo = useCallback(
     anchor => {
@@ -186,9 +192,6 @@ export default function StreamPreviewScreen({route, navigation}) {
     }),
   ).current;
 
-  // Persists the user's overlay + position choice back to the source template
-  // so next time they fire up the template, the picker starts where they
-  // left off. Fire-and-forget — saving the template should never block GO LIVE.
   const persistChoiceToTemplate = useCallback(() => {
     if (!params.sourceTemplateId) return;
     updateTemplateOverlay(params.sourceTemplateId, {
@@ -220,8 +223,6 @@ export default function StreamPreviewScreen({route, navigation}) {
   }, [navigation, params, position, persistChoiceToTemplate]);
 
   const handleGoLive = useCallback(async () => {
-    // Pre-flight bandwidth probe — same logic that used to live on
-    // StreamSetup. Moved here so it runs at the actual point of commitment.
     setCheckingBandwidth(true);
     let measuredBps;
     try {
@@ -254,16 +255,39 @@ export default function StreamPreviewScreen({route, navigation}) {
         styles.root,
         {paddingLeft: padL, paddingRight: padR, paddingTop: padT, paddingBottom: padB},
       ]}>
-      {/* Left: the framed broadcast preview. Everything that gets burned into
+      {/* Top-left back button on its own row; the stage sits below it. */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Back to overlay select">
+          <BackIcon size={20} color="#F4F2EE" />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.body}>
+      {/* Left: the framed broadcast stage. Everything that gets burned into
           the stream lives inside this box, so it doubles as the drag bounds. */}
       <View style={styles.previewArea}>
         <View style={[styles.frame, {width: frameW, height: frameH}]}>
           <CameraPreviewView style={StyleSheet.absoluteFill} />
 
-          {/* Faint anchor targets — show the 6 broadcast spots the overlay
-              snaps to, and double as tap-to-place shortcuts. */}
+          {/* Cinematic vignette over the feed for depth. */}
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Defs>
+              <RadialGradient id="vignette" cx="50%" cy="46%" rx="75%" ry="75%">
+                <Stop offset="0" stopColor="rgba(0,0,0,0)" />
+                <Stop offset="0.7" stopColor="rgba(0,0,0,0)" />
+                <Stop offset="1" stopColor="rgba(0,0,0,0.5)" />
+              </RadialGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#vignette)" />
+          </Svg>
+
+          {/* The 6 broadcast spots — glow rings; the active one fills blue. */}
           {ALL_ANCHORS.map(a => {
-            const dot = anchorToXY(a, frame, {w: 18, h: 18});
+            const dot = anchorToXY(a, frame, {w: 22, h: 22});
             const active = a === position;
             return (
               <TouchableOpacity
@@ -275,8 +299,9 @@ export default function StreamPreviewScreen({route, navigation}) {
                   styles.anchorDot,
                   {left: dot.x, top: dot.y},
                   active && styles.anchorDotActive,
-                ]}
-              />
+                ]}>
+                {active ? <View style={styles.anchorDotCore} /> : null}
+              </TouchableOpacity>
             );
           })}
 
@@ -305,28 +330,41 @@ export default function StreamPreviewScreen({route, navigation}) {
         </View>
       </View>
 
-      {/* Right: controls, in their own column so they never overlap the feed. */}
-      <View style={[styles.controls, {width: CONTROL_COL_W}]}>
-        <View style={styles.controlsTop}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-            <Text style={styles.backBtnText}>← Overlay</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>PREVIEW</Text>
-          <Text style={styles.helper}>
-            Drag the scoreboard onto the feed. It snaps to the nearest of six
-            broadcast spots.
+      {/* Right: a single cohesive control panel, matched to the frame height. */}
+      <View style={[styles.panel, {width: CONTROL_COL_W, height: frameH}]}>
+        <View>
+          <Text style={styles.title}>Place your scoreboard</Text>
+          <Text style={styles.subtitle}>
+            Drag it onto the feed — it snaps to one of six broadcast positions.
           </Text>
-          <Text style={styles.posLabel}>Position · {POSITION_LABEL[position]}</Text>
+
+          <View style={styles.divider} />
+
+          <Text style={styles.panelLabel}>POSITION</Text>
+          <View style={styles.posChip}>
+            <View style={styles.posChipDot} />
+            <Text style={styles.posChipText}>{POSITION_LABEL[position]}</Text>
+          </View>
         </View>
 
         <TouchableOpacity
           style={[styles.goLiveBtn, checkingBandwidth && styles.goLiveBtnBusy]}
           onPress={handleGoLive}
+          activeOpacity={0.85}
           disabled={checkingBandwidth}>
+          {!checkingBandwidth ? (
+            <View style={styles.liveDotWrap}>
+              <Animated.View
+                style={[styles.liveHalo, {opacity: haloOpacity, transform: [{scale: haloScale}]}]}
+              />
+              <View style={styles.liveDot} />
+            </View>
+          ) : null}
           <Text style={styles.goLiveBtnText}>
             {checkingBandwidth ? 'CHECKING…' : 'GO LIVE'}
           </Text>
         </TouchableOpacity>
+      </View>
       </View>
     </View>
   );

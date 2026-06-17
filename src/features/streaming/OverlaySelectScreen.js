@@ -2,7 +2,7 @@ import React, {useState, useCallback, useMemo} from 'react';
 import {View, ScrollView, ImageBackground, Text, TouchableOpacity, useWindowDimensions} from 'react-native';
 import {TEMPLATES, DEFAULT_TEMPLATE_ID} from '../../components/scoreboards';
 import {useTheme} from '../../theme/ThemeContext';
-import {Screen, ScreenHeader, HelperText, Button} from '../../components/ui';
+import {Screen, ScreenHeader, HelperText, Button, Reveal, CheckIcon} from '../../components/ui';
 import grassBg from '../../assets/padel-court-grass.jpg';
 import styles from './OverlaySelectScreen.styles';
 
@@ -40,51 +40,62 @@ export default function OverlaySelectScreen({route, navigation}) {
   const scoreboardWidth = Math.round(tileWidth * 0.6);
 
   return (
-    <Screen>
-      <ScreenHeader title="Pick Overlay" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+    <Screen backdrop>
+      <ScreenHeader
+        title="Pick Overlay"
+        subtitle="How the scoreboard sits on the court."
+        onBack={() => navigation.goBack()}
+      />
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}>
         <HelperText>
           Tap an overlay to preview it on your live camera in the next step.
         </HelperText>
 
-        {TEMPLATES.map(tpl => {
+        {TEMPLATES.map((tpl, i) => {
           const Component = tpl.component;
           const active = scoreboardId === tpl.id;
           return (
-            <TouchableOpacity
-              key={tpl.id}
-              activeOpacity={0.85}
-              onPress={() => setScoreboardId(tpl.id)}
-              style={[
-                styles.tile,
-                {borderColor: active ? t.accent : t.border},
-                active && {borderWidth: 2},
-              ]}>
-              <View style={[styles.tileHeader, {borderBottomColor: t.border}]}>
-                <View style={[styles.dot, {backgroundColor: tpl.accent}]} />
-                <Text style={[styles.tileName, {color: t.text}]} numberOfLines={1}>
-                  {tpl.name}
-                </Text>
-                {active ? (
-                  <View style={[styles.check, {backgroundColor: t.accent}]}>
-                    <Text style={[styles.checkMark, {color: t.accentOn}]}>✓</Text>
-                  </View>
-                ) : null}
-              </View>
-              <ImageBackground
-                source={grassBg}
-                style={styles.tileBg}
-                imageStyle={styles.tileBgImage}>
-                <View style={styles.scoreboardWrap}>
-                  <Component
-                    {...SAMPLE}
-                    teamA={params.teamA?.trim() || 'PLAYER A'}
-                    teamB={params.teamB?.trim() || 'PLAYER B'}
-                    width={scoreboardWidth}
-                  />
+            <Reveal key={tpl.id} delay={Math.min(i, 6) * 60}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setScoreboardId(tpl.id)}
+                style={[
+                  styles.tile,
+                  {
+                    backgroundColor: t.elevated,
+                    borderColor: active ? tpl.accent : t.hairline,
+                    shadowColor: active ? tpl.accent : t.shadow,
+                  },
+                  active ? styles.tileActive : styles.tileShadow,
+                ]}>
+                <View style={[styles.tileHeader, {borderBottomColor: t.hairline}]}>
+                  <View style={[styles.dot, {backgroundColor: tpl.accent}]} />
+                  <Text style={[styles.tileName, {color: t.text}]} numberOfLines={1}>
+                    {tpl.name}
+                  </Text>
+                  {active ? (
+                    <View style={[styles.check, {backgroundColor: tpl.accent}]}>
+                      <CheckIcon size={14} color="#fff" strokeWidth={3} />
+                    </View>
+                  ) : null}
                 </View>
-              </ImageBackground>
-            </TouchableOpacity>
+                <ImageBackground
+                  source={grassBg}
+                  style={styles.tileBg}
+                  imageStyle={styles.tileBgImage}>
+                  <View style={styles.scoreboardWrap}>
+                    <Component
+                      {...SAMPLE}
+                      teamA={params.teamA?.trim() || 'PLAYER A'}
+                      teamB={params.teamB?.trim() || 'PLAYER B'}
+                      width={scoreboardWidth}
+                    />
+                  </View>
+                </ImageBackground>
+              </TouchableOpacity>
+            </Reveal>
           );
         })}
       </ScrollView>
@@ -92,7 +103,7 @@ export default function OverlaySelectScreen({route, navigation}) {
       <View
         style={[
           styles.footer,
-          {borderTopColor: t.border, backgroundColor: t.bg},
+          {borderTopColor: t.hairline, backgroundColor: t.bg},
         ]}>
         <Button variant="primary" size="lg" onPress={handleNext} style={styles.nextBtn}>
           NEXT: PREVIEW

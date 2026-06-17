@@ -27,6 +27,7 @@ import {
   HelperText,
   Chip,
   ChipRow,
+  Reveal,
 } from '../../components/ui';
 import pkg from '../../../package.json';
 import styles from './SettingsScreen.styles';
@@ -164,11 +165,18 @@ export default function SettingsScreen({navigation}) {
   };
 
   return (
-    <Screen>
-      <ScreenHeader title="Settings" onBack={() => navigation.goBack()} />
+    <Screen backdrop tabBar>
+      <ScreenHeader
+        align="left"
+        title="Settings"
+        subtitle="Appearance, account, and defaults."
+      />
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}>
         {/* ── Appearance ─────────────────────────────────────────── */}
+        <Reveal delay={0}>
         <Card>
           <SectionLabel>APPEARANCE</SectionLabel>
           <HelperText>
@@ -185,8 +193,10 @@ export default function SettingsScreen({navigation}) {
             ))}
           </ChipRow>
         </Card>
+        </Reveal>
 
         {/* ── Account ────────────────────────────────────────────── */}
+        <Reveal delay={60}>
         <Card>
           <SectionLabel>ACCOUNT</SectionLabel>
           <Text style={[styles.email, {color: t.text}]} numberOfLines={1}>
@@ -204,8 +214,10 @@ export default function SettingsScreen({navigation}) {
             style={styles.signOut}
           />
         </Card>
+        </Reveal>
 
         {/* ── Stream keys ────────────────────────────────────────── */}
+        <Reveal delay={120}>
         <Card>
           <SectionLabel>STREAM KEYS</SectionLabel>
           <HelperText>
@@ -215,7 +227,7 @@ export default function SettingsScreen({navigation}) {
             const mask = keyStatus[p.id];
             return (
               <View key={p.id} style={styles.keyRow}>
-                <View style={{flex: 1}}>
+                <View style={styles.keyInfo}>
                   <Text style={[styles.keyPlatform, {color: t.text}]}>{p.label}</Text>
                   <Text style={[styles.keyValue, {color: t.textSubtle}]}>
                     {mask || 'Not set'}
@@ -241,8 +253,10 @@ export default function SettingsScreen({navigation}) {
             );
           })}
         </Card>
+        </Reveal>
 
         {/* ── Defaults ───────────────────────────────────────────── */}
+        <Reveal delay={180}>
         <Card>
           <SectionLabel>DEFAULTS</SectionLabel>
           <HelperText>
@@ -250,7 +264,7 @@ export default function SettingsScreen({navigation}) {
           </HelperText>
 
           {!prefsLoaded ? (
-            <ActivityIndicator color={t.accent} style={{marginVertical: 12}} />
+            <ActivityIndicator color={t.accent} style={styles.prefsSpinner} />
           ) : (
             <>
               <SectionLabel tone="sub">Default platform</SectionLabel>
@@ -330,8 +344,10 @@ export default function SettingsScreen({navigation}) {
             </>
           )}
         </Card>
+        </Reveal>
 
         {/* ── About ──────────────────────────────────────────────── */}
+        <Reveal delay={240}>
         <Card>
           <SectionLabel>ABOUT</SectionLabel>
           <View style={styles.aboutRow}>
@@ -343,6 +359,7 @@ export default function SettingsScreen({navigation}) {
             <Text style={[styles.aboutValue, {color: t.text}]}>{pkg.version}</Text>
           </View>
         </Card>
+        </Reveal>
       </ScrollView>
 
       {/* ── Key editor modal — see feedback-modal-landscape memory ──── */}
@@ -356,7 +373,11 @@ export default function SettingsScreen({navigation}) {
           <View
             style={[
               styles.modalCard,
-              {backgroundColor: t.surface, borderColor: t.borderStrong},
+              {
+                backgroundColor: t.elevated,
+                borderColor: t.hairline,
+                shadowColor: t.shadow,
+              },
             ]}>
             <Text style={[styles.modalTitle, {color: t.text}]}>
               {editing

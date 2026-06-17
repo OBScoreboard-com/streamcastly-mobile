@@ -8,8 +8,11 @@
  *   id            unique string used as keychain service suffix
  *   label         user-facing name in the platform picker
  *   color         accent color when selected (and the picker chip color)
- *   inputMode     'streamKey' → user pastes a key, we build the full URL
- *                 'fullUrl'   → user pastes the entire rtmp:// URL
+ *   inputMode     'streamKey'  → user pastes a key, we build the full URL
+ *                 'fullUrl'    → user pastes the entire rtmp:// URL
+ *                 'urlPlusKey' → user pastes a server URL + a separate key
+ *                                (we join them); Custom also adds name/auth
+ *   keyRequired   (urlPlusKey only) the key field must be filled
  *   inputLabel    section header above the text input
  *   inputPlaceholder  placeholder text
  *   persistKey    if true, save the entered value to Keychain per-platform
@@ -21,6 +24,9 @@ export const PLATFORMS = [
     id: 'youtube',
     label: 'YouTube',
     color: '#FF0000',
+    // Supports one-tap OAuth connect (auto-creates the broadcast via the
+    // YouTube Data API). The manual stream-key path below remains as a fallback.
+    oauth: 'youtube',
     inputMode: 'streamKey',
     inputLabel: 'STREAM KEY',
     inputPlaceholder: 'Paste your stream key here',
@@ -55,6 +61,41 @@ export const PLATFORMS = [
     },
   },
   {
+    id: 'facebook',
+    label: 'Facebook',
+    color: '#1877F2',
+    inputMode: 'streamKey',
+    inputLabel: 'STREAM KEY',
+    inputPlaceholder: 'Paste your Facebook Live stream key',
+    persistKey: true,
+    missingMessage: 'Please enter your Facebook Live stream key.',
+    // Facebook Live's persistent ingest (rtmps/TLS on 443).
+    buildUrl: key => `rtmps://live-api-s.facebook.com:443/rtmp/${key}`,
+    handleLabel: 'FACEBOOK PAGE',
+    handlePlaceholder: 'your-page-name',
+    buildWatchUrl: handle => {
+      const h = String(handle || '').trim().replace(/^@/, '');
+      return h ? `https://facebook.com/${h}` : null;
+    },
+  },
+  {
+    id: 'kick',
+    label: 'Kick',
+    color: '#53FC18',
+    // Kick gives a per-broadcaster ingest URL plus a separate stream key, so
+    // we can't bake the URL in — the user pastes both.
+    inputMode: 'urlPlusKey',
+    keyRequired: true,
+    inputLabel: 'SERVER URL',
+    inputPlaceholder: 'rtmps://…contribute.live-video.net/app',
+    persistKey: false,
+    missingMessage:
+      'Enter your Kick server URL and stream key (Kick → Settings → Stream).',
+    // The screen joins URL + key before this runs, so it's an identity here.
+    buildUrl: url => url,
+    buildWatchUrl: () => null,
+  },
+  {
     id: 'tiktok',
     label: 'TikTok',
     color: '#010101',
@@ -72,11 +113,13 @@ export const PLATFORMS = [
     id: 'custom',
     label: 'Custom RTMP',
     color: '#156289',
-    inputMode: 'fullUrl',
+    inputMode: 'urlPlusKey',
+    keyRequired: false,
     inputLabel: 'RTMP URL',
     inputPlaceholder: 'rtmp://...',
     persistKey: false,
     missingMessage: 'Please enter a custom RTMP URL.',
+    // The screen assembles URL + key + auth before this runs.
     buildUrl: url => url,
     buildWatchUrl: () => null,
   },

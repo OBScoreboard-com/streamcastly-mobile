@@ -10,7 +10,15 @@ import {
 } from 'react-native';
 import {listMatches, deleteMatch, subscribeMatches} from './data';
 import {useTheme} from '../../theme/ThemeContext';
-import {Screen, ScreenHeader, Card, EmptyState} from '../../components/ui';
+import {
+  Screen,
+  ScreenHeader,
+  Card,
+  EmptyState,
+  Reveal,
+  TrashIcon,
+  HistoryIcon,
+} from '../../components/ui';
 import styles from './MatchHistoryScreen.styles';
 
 function formatDuration(sec) {
@@ -93,7 +101,7 @@ export default function MatchHistoryScreen({navigation}) {
   const content = useMemo(() => {
     if (loading) {
       return (
-        <View style={{flex: 1, justifyContent: 'center'}}>
+        <View style={styles.loadingWrap}>
           <ActivityIndicator color={t.accent} />
         </View>
       );
@@ -101,6 +109,7 @@ export default function MatchHistoryScreen({navigation}) {
     if (matches.length === 0) {
       return (
         <EmptyState
+          icon={<HistoryIcon size={40} color={t.accent} strokeWidth={1.75} />}
           title="No matches yet"
           subtitle="Finished matches you choose to save will appear here."
         />
@@ -109,6 +118,7 @@ export default function MatchHistoryScreen({navigation}) {
     return (
       <ScrollView
         contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -119,45 +129,78 @@ export default function MatchHistoryScreen({navigation}) {
             tintColor={t.accent}
           />
         }>
-        {matches.map(m => {
+        {matches.map((m, i) => {
           const winnerName =
             m.winner === 'A'
               ? m.teamA || 'Team A'
               : m.winner === 'B'
               ? m.teamB || 'Team B'
               : null;
+          const pills = [
+            `Sets ${setSummary(m.setHistory)}`,
+            formatDuration(m.durationSec),
+            ...(m.goldenPoint ? ['Golden Point'] : []),
+            ...(m.streamedTo ? [m.streamedTo] : []),
+          ];
           return (
-            <Card key={m.id} padded={false} style={styles.card}>
-              <View style={styles.cardBody}>
-                <View style={styles.cardHeader}>
-                  <Text style={[styles.sportBadge, {color: t.accent}]}>
-                    {(m.sport || 'padel').toUpperCase()}
+            <Reveal key={m.id} delay={Math.min(i, 6) * 50}>
+              <Card padded={false} style={styles.card}>
+                <View
+                  style={[
+                    styles.rail,
+                    {backgroundColor: winnerName ? t.success : t.accent},
+                  ]}
+                />
+                <View style={styles.cardBody}>
+                  <View style={styles.cardHeader}>
+                    <View
+                      style={[
+                        styles.sportBadge,
+                        {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
+                      ]}>
+                      <Text style={[styles.sportText, {color: t.accent}]}>
+                        {(m.sport || 'padel').toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={[styles.date, {color: t.textSubtle}]}>
+                      {formatDate(m.endedAt)}
+                    </Text>
+                  </View>
+                  <Text style={[styles.teams, {color: t.text}]} numberOfLines={1}>
+                    {m.teamA || 'Team A'} vs {m.teamB || 'Team B'}
                   </Text>
-                  <Text style={[styles.date, {color: t.textSubtle}]}>
-                    {formatDate(m.endedAt)}
-                  </Text>
+                  <View style={styles.metaRow}>
+                    {pills.map((p, pi) => (
+                      <View
+                        key={pi}
+                        style={[
+                          styles.pill,
+                          {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
+                        ]}>
+                        <Text style={[styles.pillText, {color: t.textSubtle}]}>
+                          {p}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                  {winnerName ? (
+                    <View style={styles.winnerRow}>
+                      <View style={[styles.winnerDot, {backgroundColor: t.success}]} />
+                      <Text style={[styles.winner, {color: t.success}]}>
+                        Winner: {winnerName}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
-                <Text style={[styles.teams, {color: t.text}]} numberOfLines={1}>
-                  {(m.teamA || 'Team A')} vs {(m.teamB || 'Team B')}
-                </Text>
-                <Text style={[styles.meta, {color: t.textMuted}]}>
-                  Sets {setSummary(m.setHistory)} · {formatDuration(m.durationSec)}
-                  {m.goldenPoint ? ' · Golden Point' : ''}
-                  {m.streamedTo ? ` · ${m.streamedTo}` : ''}
-                </Text>
-                {winnerName ? (
-                  <Text style={[styles.winner, {color: t.success}]}>
-                    Winner: {winnerName}
-                  </Text>
-                ) : null}
-              </View>
-              <TouchableOpacity
-                style={[styles.deleteBtn, {borderLeftColor: t.border}]}
-                onPress={() => handleDelete(m)}
-                hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-                <Text style={[styles.deleteText, {color: t.danger}]}>Delete</Text>
-              </TouchableOpacity>
-            </Card>
+                <TouchableOpacity
+                  style={[styles.deleteBtn, {borderLeftColor: t.hairline}]}
+                  onPress={() => handleDelete(m)}
+                  activeOpacity={0.7}
+                  hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+                  <TrashIcon size={18} color={t.danger} />
+                </TouchableOpacity>
+              </Card>
+            </Reveal>
           );
         })}
       </ScrollView>
@@ -165,8 +208,12 @@ export default function MatchHistoryScreen({navigation}) {
   }, [loading, matches, refreshing, load, handleDelete, t]);
 
   return (
-    <Screen>
-      <ScreenHeader title="Match History" onBack={() => navigation.goBack()} />
+    <Screen backdrop tabBar>
+      <ScreenHeader
+        align="left"
+        title="Match History"
+        subtitle="Your saved matches."
+      />
       {content}
     </Screen>
   );

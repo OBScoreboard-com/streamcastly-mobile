@@ -8,8 +8,21 @@ export default StyleSheet.create({
   // renders, mirroring how it'll look composited on the live court feed.
   tile: {
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 16,
     overflow: 'hidden',
+  },
+  tileShadow: {
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    shadowOffset: {width: 0, height: 7},
+    elevation: 4,
+  },
+  tileActive: {
+    borderWidth: 2,
+    shadowOpacity: 0.4,
+    shadowRadius: 18,
+    shadowOffset: {width: 0, height: 8},
+    elevation: 8,
   },
   tileHeader: {
     flexDirection: 'row',
@@ -23,7 +36,6 @@ export default StyleSheet.create({
   tileName: {flex: 1, fontSize: 14, fontWeight: '700'},
   // Selected indicator: a filled primary circle with a tick.
   check: {width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center'},
-  checkMark: {fontSize: 13, fontWeight: '800', lineHeight: 16},
 
   tileBg: {
     minHeight: 160,

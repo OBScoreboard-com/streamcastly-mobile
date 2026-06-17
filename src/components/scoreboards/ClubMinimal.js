@@ -23,11 +23,13 @@ function fitName(name) {
   return {text: name, squeeze: name.length > NAME_SQUEEZE_AT};
 }
 
-// Narrow 64px pill, 22px font — "Deuce" needs compression.
+// Narrow 64px pill, 22px font — "Deuce" needs compression. textLength is
+// unreliable under the New Arch SVG renderer, so we also drop the font size
+// for long word-points to reliably keep them inside the pill.
 const POINT_CELL_TEXT_WIDTH = 54;
 const pointFit = pts =>
   String(pts).length > 3
-    ? {textLength: POINT_CELL_TEXT_WIDTH, lengthAdjust: 'spacingAndGlyphs'}
+    ? {fontSize: 15, textLength: POINT_CELL_TEXT_WIDTH, lengthAdjust: 'spacingAndGlyphs'}
     : {};
 
 const ClubMinimal = forwardRef(function ClubMinimal(

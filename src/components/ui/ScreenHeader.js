@@ -1,35 +1,40 @@
 import React from 'react';
-import {View, Text, TouchableOpacity, StyleSheet} from 'react-native';
+import {View, Text, StyleSheet} from 'react-native';
 import {useTheme} from '../../theme/ThemeContext';
+import {BackIcon} from './icons';
+import IconButton from './IconButton';
 
 // Standard screen header: optional back button on the left, title, optional
 // right slot. Used by Settings, Match History, Template Editor, Templates.
 //
+// The back control is a circular icon button (just the arrow, no label) so it
+// matches the round action buttons in the right slot.
+//
 // Two layouts:
-//  - align="center" (default): back arrow ╎ centred title ╎ right slot.
+//  - align="center" (default): back circle ╎ centred title ╎ right slot.
 //    Best for pushed screens that have a back button.
 //  - align="left": big left-aligned title with the right slot pinned to the
-//    far edge. Best for root/tab screens with no back button and several
-//    action buttons (e.g. Templates' ⏱ + ⚙ row), where centring the title
-//    between an empty left and a crowded right reads as off-balance.
+//    far edge. Best for root/tab screens with no back button.
 //
 // For screens that need multiple right-side buttons pass them as a fragment
 // into the `right` prop; the slot lays them out in a row with a gap.
 export default function ScreenHeader({title, subtitle, onBack, right, align = 'center'}) {
   const {palette: t} = useTheme();
 
+  const backButton = (
+    <IconButton
+      icon={<BackIcon size={20} color={t.text} />}
+      onPress={onBack}
+      accessibilityLabel="Back"
+      size={38}
+    />
+  );
+
   if (align === 'left') {
     return (
       <View style={styles.rowLeft}>
         <View style={styles.leftBlock}>
-          {onBack ? (
-            <TouchableOpacity
-              onPress={onBack}
-              hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
-              style={styles.backRow}>
-              <Text style={[styles.back, {color: t.textMuted}]}>← Back</Text>
-            </TouchableOpacity>
-          ) : null}
+          {onBack ? <View style={styles.backCircle}>{backButton}</View> : null}
           <Text style={[styles.titleLeft, {color: t.text}]} numberOfLines={1}>
             {title}
           </Text>
@@ -48,16 +53,7 @@ export default function ScreenHeader({title, subtitle, onBack, right, align = 'c
 
   return (
     <View style={styles.row}>
-      {onBack ? (
-        <TouchableOpacity
-          onPress={onBack}
-          hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
-          style={styles.side}>
-          <Text style={[styles.back, {color: t.textMuted}]}>← Back</Text>
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.side} />
-      )}
+      <View style={styles.side}>{onBack ? backButton : null}</View>
 
       <View style={styles.center}>
         <Text style={[styles.title, {color: t.text}]} numberOfLines={1}>
@@ -83,10 +79,9 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
   },
-  side: {minWidth: 80},
-  rightSide: {flexDirection: 'row', justifyContent: 'flex-end', gap: 8},
+  side: {minWidth: 72, justifyContent: 'center'},
+  rightSide: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8},
   center: {flex: 1, alignItems: 'center'},
-  back: {fontSize: 14, fontWeight: '600'},
   title: {fontSize: 18, fontWeight: '700', textAlign: 'center'},
   subtitle: {fontSize: 12, marginTop: 2},
 
@@ -100,7 +95,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   leftBlock: {flex: 1},
-  backRow: {marginBottom: 4},
+  backCircle: {alignSelf: 'flex-start', marginBottom: 12},
   titleLeft: {fontSize: 26, fontWeight: '800', letterSpacing: -0.5},
   subtitleLeft: {fontSize: 13, marginTop: 3},
   rightSlot: {flexDirection: 'row', alignItems: 'center', gap: 8},

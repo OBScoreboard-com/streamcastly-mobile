@@ -11,17 +11,23 @@ import {useTheme} from '../../theme/ThemeContext';
 // by platform chips, which want the platform's brand colour when selected).
 export function Chip({label, active, onPress, activeColor, disabled, style}) {
   const {palette: t} = useTheme();
-  const accent = activeColor ?? t.info;
+  const accent = activeColor ?? t.accent;
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={disabled}
+      activeOpacity={0.75}
       accessibilityRole="button"
       accessibilityState={{selected: !!active, disabled: !!disabled}}
       style={[
         styles.chip,
-        {backgroundColor: t.surfaceMuted, borderColor: t.border},
-        active && {backgroundColor: accent, borderColor: accent},
+        {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
+        active && {
+          backgroundColor: accent,
+          borderColor: accent,
+          shadowColor: accent,
+          ...styles.activeGlow,
+        },
         disabled && styles.disabled,
         style,
       ]}>
@@ -45,12 +51,18 @@ export function ChipRow({children, style}) {
 const styles = StyleSheet.create({
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 6,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    borderRadius: 10,
     borderWidth: 1,
   },
+  activeGlow: {
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: {width: 0, height: 3},
+    elevation: 3,
+  },
   text: {fontSize: 14, fontWeight: '600'},
-  textActive: {color: '#fff'},
+  textActive: {color: '#fff', fontWeight: '700'},
   disabled: {opacity: 0.5},
 });

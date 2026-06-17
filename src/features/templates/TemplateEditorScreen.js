@@ -12,16 +12,21 @@ import {launchImageLibrary} from 'react-native-image-picker';
 import {DEFAULT_TEMPLATE_ID} from '../../components/scoreboards';
 import {createTemplate, updateTemplate, getTemplate} from './data';
 import {uploadLogo, deleteLogo} from './logos';
+import TeamPicker from '../teams/TeamPicker';
 import {PLATFORMS} from '../streaming/platforms';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
+  ScreenHeader,
+  Card,
   TextField,
   SectionLabel,
   HelperText,
   Chip,
   ChipRow,
   Button,
+  Reveal,
+  CheckIcon,
 } from '../../components/ui';
 import styles from './TemplateEditorScreen.styles';
 
@@ -61,6 +66,8 @@ export default function TemplateEditorScreen({route, navigation}) {
   const [goldenPoint, setGoldenPoint] = useState(false);
   const [setsToWin, setSetsToWin] = useState(2);
 
+  // Which team column's picker is open ('A' | 'B' | null).
+  const [teamPicker, setTeamPicker] = useState(null);
   const [teamALogoUrl, setTeamALogoUrl] = useState(null);
   const [teamBLogoUrl, setTeamBLogoUrl] = useState(null);
   const [teamAColor, setTeamAColor] = useState(null);
@@ -195,8 +202,8 @@ export default function TemplateEditorScreen({route, navigation}) {
 
   if (loading) {
     return (
-      <Screen>
-        <View style={{flex: 1, justifyContent: 'center', alignItems: 'center'}}>
+      <Screen backdrop>
+        <View style={styles.loadingWrap}>
           <ActivityIndicator color={t.accent} />
         </View>
       </Screen>
@@ -204,20 +211,11 @@ export default function TemplateEditorScreen({route, navigation}) {
   }
 
   return (
-    <Screen>
-      <View style={[styles.header, {borderBottomColor: t.border}]}>
-        <View style={styles.headerSide}>
-          <Button
-            variant="ghost"
-            size="sm"
-            label="Cancel"
-            onPress={() => navigation.goBack()}
-          />
-        </View>
-        <Text style={[styles.title, {color: t.text}]} numberOfLines={1}>
-          {isEdit ? 'Edit Template' : 'New Template'}
-        </Text>
-        <View style={[styles.headerSide, styles.headerSideRight]}>
+    <Screen backdrop>
+      <ScreenHeader
+        title={isEdit ? 'Edit Template' : 'New Template'}
+        onBack={() => navigation.goBack()}
+        right={
           <Button
             variant="primary"
             size="sm"
@@ -225,22 +223,26 @@ export default function TemplateEditorScreen({route, navigation}) {
             loading={busy}
             onPress={handleSave}
           />
-        </View>
-      </View>
+        }
+      />
 
       <ScrollView
         contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
-        <View>
+        <Reveal delay={0}>
+        <Card>
           <SectionLabel>TEMPLATE NAME</SectionLabel>
           <TextField
             placeholder="e.g. Tuesday Club Match"
             value={name}
             onChangeText={setName}
           />
-        </View>
+        </Card>
+        </Reveal>
 
-        <View style={styles.row}>
+        <Reveal delay={60}>
+        <Card style={styles.row}>
           <TeamColumn
             title="TEAM A"
             name={teamA}
@@ -251,6 +253,7 @@ export default function TemplateEditorScreen({route, navigation}) {
             onPickLogo={() => pickLogo('A')}
             onClearLogo={() => clearLogo('A')}
             onColor={setTeamAColor}
+            onPickTeam={() => setTeamPicker('A')}
           />
           <TeamColumn
             title="TEAM B"
@@ -262,33 +265,40 @@ export default function TemplateEditorScreen({route, navigation}) {
             onPickLogo={() => pickLogo('B')}
             onClearLogo={() => clearLogo('B')}
             onColor={setTeamBColor}
+            onPickTeam={() => setTeamPicker('B')}
           />
-        </View>
+        </Card>
+        </Reveal>
 
-        <View>
-          <SectionLabel>GOLDEN POINT</SectionLabel>
-          <ChipRow>
-            <Chip label="Off (Advantage)" active={!goldenPoint} onPress={() => setGoldenPoint(false)} />
-            <Chip label="On (Sudden Death)" active={goldenPoint} onPress={() => setGoldenPoint(true)} />
-          </ChipRow>
-        </View>
+        <Reveal delay={120}>
+        <Card style={styles.cardGroup}>
+          <View>
+            <SectionLabel>GOLDEN POINT</SectionLabel>
+            <ChipRow>
+              <Chip label="Off (Advantage)" active={!goldenPoint} onPress={() => setGoldenPoint(false)} />
+              <Chip label="On (Sudden Death)" active={goldenPoint} onPress={() => setGoldenPoint(true)} />
+            </ChipRow>
+          </View>
 
-        <View>
-          <SectionLabel>SETS TO WIN</SectionLabel>
-          <ChipRow>
-            {SETS_TO_WIN_OPTIONS.map(n => (
-              <Chip
-                key={n}
-                label={`Best of ${n * 2 - 1}`}
-                active={setsToWin === n}
-                onPress={() => setSetsToWin(n)}
-              />
-            ))}
-          </ChipRow>
-        </View>
+          <View>
+            <SectionLabel>SETS TO WIN</SectionLabel>
+            <ChipRow>
+              {SETS_TO_WIN_OPTIONS.map(n => (
+                <Chip
+                  key={n}
+                  label={`Best of ${n * 2 - 1}`}
+                  active={setsToWin === n}
+                  onPress={() => setSetsToWin(n)}
+                />
+              ))}
+            </ChipRow>
+          </View>
+        </Card>
+        </Reveal>
 
         {/* Stream preset — optional; when set, it pre-fills StreamSetup */}
-        <View>
+        <Reveal delay={180}>
+        <Card>
           <SectionLabel>STREAM PRESET (OPTIONAL)</SectionLabel>
           <HelperText>
             Picking these here means starting from this template jumps you straight into
@@ -351,8 +361,25 @@ export default function TemplateEditorScreen({route, navigation}) {
               />
             ))}
           </ChipRow>
-        </View>
+        </Card>
+        </Reveal>
       </ScrollView>
+
+      <TeamPicker
+        visible={!!teamPicker}
+        title={`Select Team ${teamPicker || ''}`}
+        onClose={() => setTeamPicker(null)}
+        onSelect={team => {
+          if (teamPicker === 'A') {
+            setTeamA(team.name);
+            setTeamALogoUrl(team.crestUrl ?? null);
+          } else if (teamPicker === 'B') {
+            setTeamB(team.name);
+            setTeamBLogoUrl(team.crestUrl ?? null);
+          }
+          setTeamPicker(null);
+        }}
+      />
     </Screen>
   );
 }
@@ -361,11 +388,18 @@ export default function TemplateEditorScreen({route, navigation}) {
 // Kept in-file because they're tightly coupled to the parent's state shape
 // and aren't useful anywhere else.
 
-function TeamColumn({title, name, onChangeName, logoUrl, color, uploading, onPickLogo, onClearLogo, onColor}) {
+function TeamColumn({title, name, onChangeName, logoUrl, color, uploading, onPickLogo, onClearLogo, onColor, onPickTeam}) {
   return (
     <View style={styles.col}>
       <SectionLabel>{title}</SectionLabel>
       <TextField placeholder={title} value={name} onChangeText={onChangeName} />
+      <Button
+        variant="secondary"
+        size="sm"
+        label="Choose team"
+        onPress={onPickTeam}
+        style={styles.pickTeamBtn}
+      />
       <SectionLabel tone="sub">Logo</SectionLabel>
       <LogoControl url={logoUrl} uploading={uploading} onPick={onPickLogo} onClear={onClearLogo} />
       <SectionLabel tone="sub">Colour</SectionLabel>
@@ -378,7 +412,7 @@ function LogoControl({url, uploading, onPick, onClear}) {
   const {palette: t} = useTheme();
   return (
     <View style={styles.logoRow}>
-      <View style={[styles.logoPreview, {backgroundColor: t.surfaceMuted, borderColor: t.border}]}>
+      <View style={[styles.logoPreview, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
         {uploading ? (
           <ActivityIndicator color={t.accent} />
         ) : url ? (
@@ -413,15 +447,20 @@ function ColorRow({selected, onSelect}) {
           <TouchableOpacity
             key={i}
             onPress={() => onSelect(c)}
+            activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityState={{selected: isSelected}}
             style={[
               styles.swatch,
-              {borderColor: t.border},
+              {borderColor: t.hairline},
               c ? {backgroundColor: c} : [styles.swatchEmpty, {backgroundColor: t.surfaceMuted}],
-              isSelected && {borderColor: t.text},
+              isSelected && {borderColor: t.accent, ...styles.swatchSelected},
             ]}>
-            {!c ? <Text style={[styles.swatchSlash, {color: t.textFaint}]}>∅</Text> : null}
+            {isSelected && c ? (
+              <CheckIcon size={14} color={c === '#FFFFFF' ? '#000' : '#fff'} strokeWidth={3} />
+            ) : !c ? (
+              <Text style={[styles.swatchSlash, {color: t.textFaint}]}>∅</Text>
+            ) : null}
           </TouchableOpacity>
         );
       })}
