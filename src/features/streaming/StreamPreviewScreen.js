@@ -3,7 +3,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   StyleSheet,
   Animated,
   PanResponder,
@@ -18,7 +17,7 @@ import useStreaming from './useStreaming';
 import {DEFAULT_OVERLAY_POSITION} from './overlayPosition';
 import {ensureStreamPermissions, showStreamPermissionAlert} from './permissions';
 import {updateTemplateOverlay} from '../templates/data';
-import {BackIcon} from '../../components/ui';
+import {BackIcon, dialog} from '../../components/ui';
 import styles from './StreamPreviewScreen.styles';
 // Shared native view re-export. See CameraPreviewView.js for why both
 // streaming screens import from there instead of calling
@@ -239,7 +238,7 @@ export default function StreamPreviewScreen({route, navigation}) {
         verdict === 'low'
           ? `Your upload speed (${measuredMbps} Mbps) is below the stream target (${targetMbps} Mbps). The stream is likely to stutter or disconnect.`
           : `Your upload speed (${measuredMbps} Mbps) is close to the stream target (${targetMbps} Mbps). The stream may stutter under load.`;
-      Alert.alert('Bandwidth Warning', msg, [
+      dialog.alert('Bandwidth Warning', msg, [
         {text: 'Cancel', style: 'cancel'},
         {text: 'Go Live Anyway', style: 'destructive', onPress: proceedToStream},
       ]);

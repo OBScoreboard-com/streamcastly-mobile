@@ -31,7 +31,7 @@ import styles from './OnboardingScreen.styles';
 const PERM_INDEX = 4;
 const NOTIF_INDEX = 5;
 const SLIDE_COUNT = 6;
-const STREAM_GLYPHS = ['youtube', 'twitch', 'facebook', 'kick', 'tiktok'];
+const STREAM_GLYPHS = ['youtube', 'twitch', 'tiktok'];
 
 // Slide content with a scroll-linked parallax: fades, lifts and scales as it
 // centres — keeps the paged flow lively while using the app's theme.
@@ -182,8 +182,8 @@ export default function OnboardingScreen({onDone}) {
           />
           <Text style={[styles.title, {color: t.text}]}>Broadcast like a pro</Text>
           <Text style={[styles.body, {color: t.textMuted}]}>
-            Stream your padel, pickleball and tennis matches in real broadcast
-            quality — straight from your phone.
+            Stream your padel matches in real broadcast quality — straight from
+            your phone.
           </Text>
         </Slide>
 
@@ -206,8 +206,8 @@ export default function OnboardingScreen({onDone}) {
           </IconBadge>
           <Text style={[styles.title, {color: t.text}]}>Stream anywhere</Text>
           <Text style={[styles.body, {color: t.textMuted}]}>
-            Go live to YouTube, Twitch, Facebook, Kick or any custom RTMP
-            destination — even several at once.
+            Go live to YouTube, Twitch, TikTok or any custom RTMP destination —
+            even several at once.
           </Text>
           <View style={styles.glyphRow}>
             {STREAM_GLYPHS.map(id => (

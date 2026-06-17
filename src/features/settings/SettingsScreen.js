@@ -2,7 +2,6 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {
   View,
   Text,
-  Alert,
   ScrollView,
   ActivityIndicator,
   Modal,
@@ -28,6 +27,7 @@ import {
   Chip,
   ChipRow,
   Reveal,
+  dialog,
 } from '../../components/ui';
 import pkg from '../../../package.json';
 import styles from './SettingsScreen.styles';
@@ -87,7 +87,7 @@ export default function SettingsScreen({navigation}) {
     if (!editing) return;
     const trimmed = editValue.trim();
     if (!trimmed) {
-      Alert.alert('Empty key', 'Paste a key before saving.');
+      dialog.alert('Empty key', 'Paste a key before saving.');
       return;
     }
     try {
@@ -95,13 +95,13 @@ export default function SettingsScreen({navigation}) {
       await refreshKeys();
       closeEditor();
     } catch (e) {
-      Alert.alert('Save failed', e?.message || 'Could not save key.');
+      dialog.alert('Save failed', e?.message || 'Could not save key.');
     }
   }, [editing, editValue, refreshKeys]);
 
   const handleClearKey = useCallback(
     (id, label) => {
-      Alert.alert(
+      dialog.alert(
         'Clear stream key',
         `Remove the saved ${label} stream key from this device?`,
         [
@@ -114,7 +114,7 @@ export default function SettingsScreen({navigation}) {
                 await deleteStreamKey(id);
                 await refreshKeys();
               } catch (e) {
-                Alert.alert('Failed', e?.message || 'Could not clear key.');
+                dialog.alert('Failed', e?.message || 'Could not clear key.');
               }
             },
           },
@@ -143,13 +143,13 @@ export default function SettingsScreen({navigation}) {
     try {
       await setPreference(prefKey, value);
     } catch (e) {
-      Alert.alert('Save failed', e?.message || 'Could not save preference.');
+      dialog.alert('Save failed', e?.message || 'Could not save preference.');
     }
   }, []);
 
   // ── Sign out ────────────────────────────────────────────────────────
   const handleSignOut = () => {
-    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
+    dialog.alert('Sign out', 'Are you sure you want to sign out?', [
       {text: 'Cancel', style: 'cancel'},
       {
         text: 'Sign out',
@@ -157,7 +157,7 @@ export default function SettingsScreen({navigation}) {
         onPress: async () => {
           setBusy(true);
           try { await signOut(); }
-          catch (e) { Alert.alert('Error', e?.message || 'Sign-out failed.'); }
+          catch (e) { dialog.alert('Error', e?.message || 'Sign-out failed.'); }
           finally { setBusy(false); }
         },
       },

@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   ActivityIndicator,
   RefreshControl,
   Image,
@@ -26,6 +25,7 @@ import {
   LayersIcon,
   EditIcon,
   TrashIcon,
+  dialog,
 } from '../../components/ui';
 import styles from './TemplatesScreen.styles';
 
@@ -39,7 +39,7 @@ export default function TemplatesScreen({navigation}) {
     try {
       setTemplates(await listTemplates());
     } catch (e) {
-      Alert.alert('Load failed', e?.message || 'Could not load templates.');
+      dialog.alert('Load failed', e?.message || 'Could not load templates.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -91,7 +91,7 @@ export default function TemplatesScreen({navigation}) {
   );
 
   const handleDelete = useCallback(tpl => {
-    Alert.alert('Delete template', `Delete "${tpl.name}"?`, [
+    dialog.alert('Delete template', `Delete "${tpl.name}"?`, [
       {text: 'Cancel', style: 'cancel'},
       {
         text: 'Delete',
@@ -101,7 +101,7 @@ export default function TemplatesScreen({navigation}) {
             await deleteTemplate(tpl.id);
             setTemplates(prev => prev.filter(x => x.id !== tpl.id));
           } catch (e) {
-            Alert.alert('Delete failed', e?.message || 'Could not delete template.');
+            dialog.alert('Delete failed', e?.message || 'Could not delete template.');
           }
         },
       },

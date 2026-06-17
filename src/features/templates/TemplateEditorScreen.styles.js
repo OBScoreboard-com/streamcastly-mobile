@@ -2,7 +2,10 @@ import {StyleSheet} from 'react-native';
 
 export default StyleSheet.create({
   loadingWrap: {flex: 1, justifyContent: 'center', alignItems: 'center'},
-  content: {padding: 16, paddingTop: 14, paddingBottom: 44, gap: 14},
+  scroll: {flex: 1},
+  content: {padding: 16, paddingTop: 14, paddingBottom: 24, gap: 14},
+  // Sticky bottom save bar.
+  footer: {paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: 1},
   cardGroup: {gap: 18},
   row: {flexDirection: 'row', gap: 12},
   col: {flex: 1},

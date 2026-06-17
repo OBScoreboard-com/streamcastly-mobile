@@ -254,7 +254,7 @@ export default function StreamConfigSheet({
                 </Text>
               ) : null}
 
-              {/* URL + separate key (Kick, Custom). */}
+              {/* URL + separate key (Custom RTMP). */}
               {isUrlPlusKey ? (
                 <>
                   <SectionLabel style={styles.gap}>

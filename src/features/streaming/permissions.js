@@ -1,4 +1,5 @@
-import {Platform, PermissionsAndroid, Alert, Linking} from 'react-native';
+import {Platform, PermissionsAndroid, Linking} from 'react-native';
+import {dialog} from '../../components/ui';
 
 // iOS shows the OS prompt automatically when AVCaptureSession touches the
 // camera/mic. Android needs an explicit runtime request — without it, the
@@ -27,7 +28,7 @@ export async function ensureStreamPermissions() {
 // copy and deep-link behavior when the user denies — or has previously
 // "don't ask again"ed — camera/mic permission.
 export function showStreamPermissionAlert(neverAskAgain) {
-  Alert.alert(
+  dialog.alert(
     'Camera & Microphone Required',
     neverAskAgain
       ? 'Permissions are blocked. Enable Camera and Microphone in Settings to broadcast.'

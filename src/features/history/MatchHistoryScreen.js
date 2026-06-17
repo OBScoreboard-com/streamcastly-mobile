@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
@@ -18,6 +17,7 @@ import {
   Reveal,
   TrashIcon,
   HistoryIcon,
+  dialog,
 } from '../../components/ui';
 import styles from './MatchHistoryScreen.styles';
 
@@ -65,7 +65,7 @@ export default function MatchHistoryScreen({navigation}) {
       const items = await listMatches();
       setMatches(items);
     } catch (e) {
-      Alert.alert('Load failed', e?.message || 'Could not load match history.');
+      dialog.alert('Load failed', e?.message || 'Could not load match history.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -81,7 +81,7 @@ export default function MatchHistoryScreen({navigation}) {
 
   const handleDelete = useCallback(m => {
     const label = `${m.teamA || 'Team A'} vs ${m.teamB || 'Team B'}`;
-    Alert.alert('Delete match', `Delete "${label}"? This can't be undone.`, [
+    dialog.alert('Delete match', `Delete "${label}"? This can't be undone.`, [
       {text: 'Cancel', style: 'cancel'},
       {
         text: 'Delete',
@@ -91,7 +91,7 @@ export default function MatchHistoryScreen({navigation}) {
             await deleteMatch(m.id);
             setMatches(prev => prev.filter(x => x.id !== m.id));
           } catch (e) {
-            Alert.alert('Delete failed', e?.message || 'Could not delete match.');
+            dialog.alert('Delete failed', e?.message || 'Could not delete match.');
           }
         },
       },

@@ -40,36 +40,13 @@ export function TikTokMark({size = 26, color = '#FFFFFF'}) {
   );
 }
 
-export function FacebookMark({size = 26, color = '#1877F2'}) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        fill={color}
-        d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"
-      />
-    </Svg>
-  );
-}
-
-export function KickMark({size = 26, color = '#53FC18'}) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        fill={color}
-        d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"
-      />
-    </Svg>
-  );
-}
-
 // Per-platform display glyph + the colour it renders in on a dark tile.
 // (TikTok's brand black would vanish on the dark surface, so it shows white.)
+// Scope: YouTube, Twitch, TikTok (+ custom RTMP falls back to a neutral mark).
 const GLYPHS = {
   youtube: {Mark: YouTubeMark, color: '#FF0000'},
   twitch: {Mark: TwitchMark, color: '#9146FF'},
   tiktok: {Mark: TikTokMark, color: '#FFFFFF'},
-  facebook: {Mark: FacebookMark, color: '#1877F2'},
-  kick: {Mark: KickMark, color: '#53FC18'},
 };
 
 // Renders the brand mark for a platform id, falling back to a neutral

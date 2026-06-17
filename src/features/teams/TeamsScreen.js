@@ -5,7 +5,6 @@ import {
   Image,
   TouchableOpacity,
   ScrollView,
-  Alert,
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
@@ -25,6 +24,7 @@ import {
   TeamsIcon,
   EditIcon,
   TrashIcon,
+  dialog,
 } from '../../components/ui';
 import styles from './TeamsScreen.styles';
 
@@ -39,7 +39,7 @@ export default function TeamsScreen({navigation}) {
     try {
       setTeams(await listTeams());
     } catch (e) {
-      Alert.alert('Load failed', e?.message || 'Could not load teams.');
+      dialog.alert('Load failed', e?.message || 'Could not load teams.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -50,7 +50,7 @@ export default function TeamsScreen({navigation}) {
   useEffect(() => subscribeTeams(setTeams), []);
 
   const handleDelete = useCallback(team => {
-    Alert.alert('Delete team', `Delete "${team.name}"?`, [
+    dialog.alert('Delete team', `Delete "${team.name}"?`, [
       {text: 'Cancel', style: 'cancel'},
       {
         text: 'Delete',
@@ -60,7 +60,7 @@ export default function TeamsScreen({navigation}) {
             await deleteTeam(team.id);
             setTeams(prev => prev.filter(x => x.id !== team.id));
           } catch (e) {
-            Alert.alert('Delete failed', e?.message || 'Could not delete team.');
+            dialog.alert('Delete failed', e?.message || 'Could not delete team.');
           }
         },
       },
@@ -102,7 +102,7 @@ export default function TeamsScreen({navigation}) {
         <EmptyState
           icon={<TeamsIcon size={40} color={t.accent} strokeWidth={1.75} />}
           title="No teams yet"
-          subtitle="Create a team once (name, crest, sport) and reuse it across templates and streams.">
+          subtitle="Create a team once (name & crest) and reuse it across templates and streams.">
           <Button
             size="lg"
             label="Create your first team"
@@ -156,11 +156,6 @@ export default function TeamsScreen({navigation}) {
                             {team.nickname}
                           </Text>
                         ) : null}
-                      </View>
-                      <View style={[styles.sportPill, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
-                        <Text style={[styles.sportText, {color: t.textSubtle}]}>
-                          {(team.sport || 'padel').toUpperCase()}
-                        </Text>
                       </View>
                     </TouchableOpacity>
                     <View style={[styles.actions, {borderTopColor: t.hairline}]}>

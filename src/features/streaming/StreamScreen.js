@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  Alert,
   Share,
   PanResponder,
   Animated,
@@ -46,6 +45,7 @@ import {
   MoreIcon,
   StopIcon,
   LiveIcon,
+  dialog,
 } from '../../components/ui';
 
 // Base content width of the right control column. The live safe-area inset on
@@ -113,7 +113,7 @@ export default function StreamScreen({ route, navigation }) {
   // the same lineup; the top-bar `Hide OVL` toggle handles the bare-camera
   // case separately.
   const handleResetScore = useCallback(() => {
-    Alert.alert(
+    dialog.alert(
       'Reset Score?',
       'Zeroes points, games, and sets. Team names and overlay stay as they are.',
       [
@@ -178,7 +178,7 @@ export default function StreamScreen({ route, navigation }) {
           streamedTo: platform ?? null,
         });
       } catch (e) {
-        Alert.alert('Save failed', e?.message || 'Could not save match.');
+        dialog.alert('Save failed', e?.message || 'Could not save match.');
       }
     },
     [teamA, teamB, sport, sourceTemplateId, goldenPoint, platform],
@@ -190,7 +190,7 @@ export default function StreamScreen({ route, navigation }) {
     if (matchSavePromptedRef.current) return;
     matchSavePromptedRef.current = true;
     const winnerName = score.winner === 'A' ? teamA || 'Team A' : teamB || 'Team B';
-    Alert.alert(
+    dialog.alert(
       'Match Complete',
       `${winnerName} wins. Save this match to history?`,
       [
@@ -279,7 +279,7 @@ export default function StreamScreen({ route, navigation }) {
       zoomFactorRef.current = 1.0;
       await StreamingBridge.switchCamera();
     } catch (e) {
-      Alert.alert('Switch failed', e?.message || 'Could not switch camera');
+      dialog.alert('Switch failed', e?.message || 'Could not switch camera');
     }
   }, []);
 
@@ -407,7 +407,7 @@ export default function StreamScreen({ route, navigation }) {
 
   const handleStart = useCallback(async () => {
     if (!rtmpUrl) {
-      Alert.alert('Error', 'No RTMP URL configured.');
+      dialog.alert('Error', 'No RTMP URL configured.');
       return;
     }
     const { granted, neverAskAgain } = await ensureStreamPermissions();
@@ -423,7 +423,7 @@ export default function StreamScreen({ route, navigation }) {
   }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay]);
 
   const handleStop = useCallback(async () => {
-    Alert.alert('End Stream', 'Stop the live stream?', [
+    dialog.alert('End Stream', 'Stop the live stream?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Stop',
@@ -451,7 +451,7 @@ export default function StreamScreen({ route, navigation }) {
             // appear. The dismiss animation isn't a tracked interaction, so a
             // short timeout that outlasts it (~0.3s) is the reliable gate.
             setTimeout(() => {
-              Alert.alert(
+              dialog.alert(
                 'Save Match?',
                 'Save the current score to your match history?',
                 [
@@ -487,7 +487,7 @@ export default function StreamScreen({ route, navigation }) {
 
   const handleBack = useCallback(() => {
     if (status === STREAM_STATUS.LIVE || status === STREAM_STATUS.CONNECTING) {
-      Alert.alert('Stream is Active', 'Stop the stream before leaving.', [
+      dialog.alert('Stream is Active', 'Stop the stream before leaving.', [
         { text: 'OK' },
       ]);
       return;

@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   ActivityIndicator,
   Image,
 } from 'react-native';
@@ -27,6 +26,7 @@ import {
   Button,
   Reveal,
   CheckIcon,
+  dialog,
 } from '../../components/ui';
 import styles from './TemplateEditorScreen.styles';
 
@@ -104,7 +104,7 @@ export default function TemplateEditorScreen({route, navigation}) {
         setResolutionLabel(r?.label ?? null);
         setBitrate(tpl.videoBitrate ?? null);
       })
-      .catch(e => Alert.alert('Load failed', e?.message || 'Could not load template.'))
+      .catch(e => dialog.alert('Load failed', e?.message || 'Could not load template.'))
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [isEdit, templateId]);
@@ -125,17 +125,17 @@ export default function TemplateEditorScreen({route, navigation}) {
           includeBase64: true,
         });
       } catch (e) {
-        Alert.alert('Picker failed', e?.message || 'Could not open photo library.');
+        dialog.alert('Picker failed', e?.message || 'Could not open photo library.');
         return;
       }
       if (res?.didCancel) return;
       if (res?.errorCode) {
-        Alert.alert('Picker error', res.errorMessage || `Photo picker returned: ${res.errorCode}`);
+        dialog.alert('Picker error', res.errorMessage || `Photo picker returned: ${res.errorCode}`);
         return;
       }
       const asset = res?.assets?.[0];
       if (!asset?.uri && !asset?.base64) {
-        Alert.alert('No image', 'The picker returned no image. Check Photos access in iOS Settings.');
+        dialog.alert('No image', 'The picker returned no image. Check Photos access in iOS Settings.');
         return;
       }
 
@@ -145,7 +145,7 @@ export default function TemplateEditorScreen({route, navigation}) {
         setUrl(url);
         if (oldUrl && oldUrl !== url) deleteLogo(oldUrl);
       } catch (e) {
-        Alert.alert('Upload failed', e?.message || 'Could not upload logo.');
+        dialog.alert('Upload failed', e?.message || 'Could not upload logo.');
       } finally {
         setUploading(false);
       }
@@ -161,7 +161,7 @@ export default function TemplateEditorScreen({route, navigation}) {
 
   const handleSave = useCallback(async () => {
     if (!name.trim()) {
-      Alert.alert('Missing name', 'Give your template a name.');
+      dialog.alert('Missing name', 'Give your template a name.');
       return;
     }
     setBusy(true);
@@ -189,7 +189,7 @@ export default function TemplateEditorScreen({route, navigation}) {
       else await createTemplate(payload);
       navigation.goBack();
     } catch (e) {
-      Alert.alert('Save failed', e?.message || 'Could not save template.');
+      dialog.alert('Save failed', e?.message || 'Could not save template.');
     } finally {
       setBusy(false);
     }
@@ -215,18 +215,10 @@ export default function TemplateEditorScreen({route, navigation}) {
       <ScreenHeader
         title={isEdit ? 'Edit Template' : 'New Template'}
         onBack={() => navigation.goBack()}
-        right={
-          <Button
-            variant="primary"
-            size="sm"
-            label="Save"
-            loading={busy}
-            onPress={handleSave}
-          />
-        }
       />
 
       <ScrollView
+        style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
@@ -364,6 +356,17 @@ export default function TemplateEditorScreen({route, navigation}) {
         </Card>
         </Reveal>
       </ScrollView>
+
+      {/* Sticky bottom save bar. */}
+      <View style={[styles.footer, {borderTopColor: t.hairline, backgroundColor: t.bg}]}>
+        <Button
+          variant="primary"
+          size="lg"
+          label={isEdit ? 'Save Changes' : 'Create Template'}
+          loading={busy}
+          onPress={handleSave}
+        />
+      </View>
 
       <TeamPicker
         visible={!!teamPicker}

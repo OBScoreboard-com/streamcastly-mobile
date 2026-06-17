@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Platform,
   useWindowDimensions,
 } from 'react-native';
@@ -29,6 +28,7 @@ import {
   Button,
   Card,
   Reveal,
+  dialog,
 } from '../../components/ui';
 import styles from './StreamSetupScreen.styles';
 
@@ -70,8 +70,6 @@ const RESOLUTION_OPTIONS = [
   {label: '1080p', width: 1920, height: 1080},
 ];
 
-const SPORT_OPTIONS = ['padel'];
-
 export default function StreamSetupScreen({route, navigation}) {
   const {palette: t} = useTheme();
   const {width, height} = useWindowDimensions();
@@ -99,7 +97,9 @@ export default function StreamSetupScreen({route, navigation}) {
   const [teamBLogoUrl, setTeamBLogoUrl] = useState(prefill?.teamBLogoUrl ?? null);
   // Which team's picker is open ('A' | 'B' | null).
   const [teamPicker, setTeamPicker] = useState(null);
-  const [sport, setSport] = useState('padel');
+  // Padel-only for now — kept as a constant so it still flows through to the
+  // match record and live screen.
+  const sport = 'padel';
   const [goldenPoint, setGoldenPoint] = useState(!!prefill?.goldenPoint);
   const [setsToWin] = useState(prefill?.setsToWin ?? 2);
   // Simulcast — additional RTMP URLs to fan out to (up to 2). Each adds its
@@ -198,7 +198,7 @@ export default function StreamSetupScreen({route, navigation}) {
         watchUrl = res.watchUrl;
       } catch (e) {
         setCreatingBroadcast(false);
-        Alert.alert('YouTube error', e?.message || 'Could not create the broadcast.');
+        dialog.alert('YouTube error', e?.message || 'Could not create the broadcast.');
         return;
       }
       setCreatingBroadcast(false);
@@ -208,7 +208,7 @@ export default function StreamSetupScreen({route, navigation}) {
           ? assembleCustomUrl(customUrl, customKey, customUser, customPass)
           : inputValue.trim();
       if (!value) {
-        Alert.alert('Missing input', platform.missingMessage);
+        dialog.alert('Missing input', platform.missingMessage);
         return;
       }
 
@@ -271,7 +271,7 @@ export default function StreamSetupScreen({route, navigation}) {
       const {channel} = await connectYouTube();
       setYtConnection({title: channel.title});
     } catch (e) {
-      Alert.alert(
+      dialog.alert(
         'YouTube connect failed',
         e?.message || 'Could not connect your YouTube account.',
       );
@@ -429,36 +429,20 @@ export default function StreamSetupScreen({route, navigation}) {
           </View>
 
           <View>
-            <SectionLabel>SPORT</SectionLabel>
+            <SectionLabel>GOLDEN POINT</SectionLabel>
             <ChipRow>
-              {SPORT_OPTIONS.map(s => (
-                <Chip
-                  key={s}
-                  label={s.charAt(0).toUpperCase() + s.slice(1)}
-                  active={sport === s}
-                  onPress={() => setSport(s)}
-                />
-              ))}
+              <Chip
+                label="Off (Advantage)"
+                active={!goldenPoint}
+                onPress={() => setGoldenPoint(false)}
+              />
+              <Chip
+                label="On (Sudden Death)"
+                active={goldenPoint}
+                onPress={() => setGoldenPoint(true)}
+              />
             </ChipRow>
           </View>
-
-          {sport === 'padel' && (
-            <View>
-              <SectionLabel>GOLDEN POINT</SectionLabel>
-              <ChipRow>
-                <Chip
-                  label="Off (Advantage)"
-                  active={!goldenPoint}
-                  onPress={() => setGoldenPoint(false)}
-                />
-                <Chip
-                  label="On (Sudden Death)"
-                  active={goldenPoint}
-                  onPress={() => setGoldenPoint(true)}
-                />
-              </ChipRow>
-            </View>
-          )}
         </Card>
         </Reveal>
 
@@ -504,7 +488,7 @@ export default function StreamSetupScreen({route, navigation}) {
             </HelperText>
             <View style={styles.simBlock}>
               <TextField
-                placeholder="Label (e.g. Facebook)"
+                placeholder="Label (e.g. Backup)"
                 value={simulcastName1}
                 onChangeText={setSimulcastName1}
               />
@@ -518,7 +502,7 @@ export default function StreamSetupScreen({route, navigation}) {
             </View>
             <View style={[styles.simBlock, styles.simBlockGap]}>
               <TextField
-                placeholder="Label (e.g. Kick)"
+                placeholder="Label (e.g. Restream)"
                 value={simulcastName2}
                 onChangeText={setSimulcastName2}
               />

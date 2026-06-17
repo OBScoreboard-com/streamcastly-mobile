@@ -1,8 +1,8 @@
 /**
- * Streaming destinations.
+ * Streaming destinations. Scope: YouTube, Twitch, TikTok, and custom RTMP.
  *
- * To add a new destination (e.g. Facebook Live, Kick), append one entry
- * to PLATFORMS — no other file needs to change.
+ * To add a new destination, append one entry to PLATFORMS — no other file
+ * needs to change.
  *
  * Fields:
  *   id            unique string used as keychain service suffix
@@ -59,41 +59,6 @@ export const PLATFORMS = [
       const h = String(handle || '').trim().replace(/^@/, '');
       return h ? `https://twitch.tv/${h}` : null;
     },
-  },
-  {
-    id: 'facebook',
-    label: 'Facebook',
-    color: '#1877F2',
-    inputMode: 'streamKey',
-    inputLabel: 'STREAM KEY',
-    inputPlaceholder: 'Paste your Facebook Live stream key',
-    persistKey: true,
-    missingMessage: 'Please enter your Facebook Live stream key.',
-    // Facebook Live's persistent ingest (rtmps/TLS on 443).
-    buildUrl: key => `rtmps://live-api-s.facebook.com:443/rtmp/${key}`,
-    handleLabel: 'FACEBOOK PAGE',
-    handlePlaceholder: 'your-page-name',
-    buildWatchUrl: handle => {
-      const h = String(handle || '').trim().replace(/^@/, '');
-      return h ? `https://facebook.com/${h}` : null;
-    },
-  },
-  {
-    id: 'kick',
-    label: 'Kick',
-    color: '#53FC18',
-    // Kick gives a per-broadcaster ingest URL plus a separate stream key, so
-    // we can't bake the URL in — the user pastes both.
-    inputMode: 'urlPlusKey',
-    keyRequired: true,
-    inputLabel: 'SERVER URL',
-    inputPlaceholder: 'rtmps://…contribute.live-video.net/app',
-    persistKey: false,
-    missingMessage:
-      'Enter your Kick server URL and stream key (Kick → Settings → Stream).',
-    // The screen joins URL + key before this runs, so it's an identity here.
-    buildUrl: url => url,
-    buildWatchUrl: () => null,
   },
   {
     id: 'tiktok',
