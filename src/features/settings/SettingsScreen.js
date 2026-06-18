@@ -26,7 +26,9 @@ import {
   HelperText,
   Chip,
   ChipRow,
+  ListRow,
   Reveal,
+  LiveIcon,
   dialog,
 } from '../../components/ui';
 import pkg from '../../../package.json';
@@ -212,6 +214,18 @@ export default function SettingsScreen({navigation}) {
             onPress={handleSignOut}
             loading={busy}
             style={styles.signOut}
+          />
+        </Card>
+        </Reveal>
+
+        {/* ── Streaming ──────────────────────────────────────────── */}
+        <Reveal delay={110}>
+        <Card>
+          <SectionLabel>STREAMING</SectionLabel>
+          <ListRow
+            icon={<LiveIcon size={19} color={t.accent} />}
+            value="Stream Destinations"
+            onPress={() => navigation.navigate('StreamDestinations')}
           />
         </Card>
         </Reveal>

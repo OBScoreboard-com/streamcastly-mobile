@@ -10,6 +10,7 @@ import StreamSetupScreen from '../features/streaming/StreamSetupScreen';
 import OverlaySelectScreen from '../features/streaming/OverlaySelectScreen';
 import StreamPreviewScreen from '../features/streaming/StreamPreviewScreen';
 import StreamScreen from '../features/streaming/StreamScreen';
+import StreamDestinationsScreen from '../features/streaming/StreamDestinationsScreen';
 import LoginScreen from '../features/auth/LoginScreen';
 import RegisterScreen from '../features/auth/RegisterScreen';
 import SettingsScreen from '../features/settings/SettingsScreen';
@@ -137,6 +138,7 @@ export default function AppNavigator() {
           <Stack.Screen name="MainTabs" component={MainTabs} />
           <Stack.Screen name="TemplateEditor" component={TemplateEditorScreen} />
           <Stack.Screen name="StreamSetup" component={StreamSetupScreen} />
+          <Stack.Screen name="StreamDestinations" component={StreamDestinationsScreen} />
           <Stack.Screen name="OverlaySelect" component={OverlaySelectScreen} />
           <Stack.Screen
             name="StreamPreview"
