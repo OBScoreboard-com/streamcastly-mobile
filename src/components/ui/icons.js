@@ -32,6 +32,10 @@ import {
   MoreHorizontal,
   Square,
   WifiOff,
+  Maximize,
+  Gauge,
+  Activity,
+  Film,
 } from 'lucide-react-native';
 
 // Single source of truth for line icons across the app. Every glyph comes
@@ -86,3 +90,7 @@ export const RedoIcon = make(Redo2);
 export const MoreIcon = make(MoreHorizontal);
 export const StopIcon = make(Square);
 export const WifiOffIcon = make(WifiOff);
+export const ResolutionIcon = make(Maximize);
+export const QualityIcon = make(Gauge);
+export const BitrateIcon = make(Activity);
+export const FrameRateIcon = make(Film);

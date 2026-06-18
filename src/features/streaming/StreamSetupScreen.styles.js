@@ -35,6 +35,7 @@ export default StyleSheet.create({
     paddingHorizontal: 14,
   },
   destGlyph: {width: 28, alignItems: 'center', justifyContent: 'center'},
+  destAvatar: {width: 28, height: 28, borderRadius: 14},
   destInfo: {flex: 1, gap: 3},
   destTitle: {fontSize: 15, fontWeight: '700'},
   destStatus: {fontSize: 12.5},

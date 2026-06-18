@@ -2,6 +2,7 @@ import React, {useState, useEffect, useCallback, useMemo} from 'react';
 import {
   View,
   Text,
+  Image,
   TouchableOpacity,
   ScrollView,
   Platform,
@@ -37,6 +38,12 @@ import {
   Button,
   Card,
   Reveal,
+  ListRow,
+  OptionPickerSheet,
+  ResolutionIcon,
+  QualityIcon,
+  BitrateIcon,
+  FrameRateIcon,
   dialog,
 } from '../../components/ui';
 import styles from './StreamSetupScreen.styles';
@@ -79,6 +86,16 @@ const RESOLUTION_OPTIONS = [
   {label: '1080p', width: 1920, height: 1080},
 ];
 
+const FPS_OPTIONS = [
+  {label: '30 fps', value: 30},
+  {label: '60 fps', value: 60},
+];
+
+const QUALITY_OPTIONS = [
+  {label: 'Adaptive', value: true, sublabel: 'Auto-lowers bitrate on weak networks'},
+  {label: 'Constant', value: false, sublabel: 'Hold the target bitrate'},
+];
+
 export default function StreamSetupScreen({route, navigation}) {
   const {palette: t} = useTheme();
   const {width, height} = useWindowDimensions();
@@ -91,6 +108,10 @@ export default function StreamSetupScreen({route, navigation}) {
   // resolves, but only when a saved handle exists for that platform.
   const [channelHandle, setChannelHandle] = useState(prefill?.streamHandle ?? '');
   const [bitrate, setBitrate] = useState(prefill?.videoBitrate ?? 2500000);
+  const [fps, setFps] = useState(prefill?.videoFps ?? 30);
+  const [adaptive, setAdaptive] = useState(prefill?.adaptive ?? true);
+  // Which Stream Quality picker sheet is open: 'resolution'|'quality'|'bitrate'|'fps'|null
+  const [qualityPicker, setQualityPicker] = useState(null);
   const [resolution, setResolution] = useState(() => {
     if (prefill?.videoWidth && prefill?.videoHeight) {
       const match = RESOLUTION_OPTIONS.find(
@@ -226,7 +247,7 @@ export default function StreamSetupScreen({route, navigation}) {
             title,
             privacy: 'public',
             height: resolution.height,
-            fps: 30,
+            fps,
           });
           rtmpUrl = res.rtmpUrl;
           watchUrl = res.watchUrl;
@@ -276,8 +297,9 @@ export default function StreamSetupScreen({route, navigation}) {
       streamConfig: {
         width: resolution.width,
         height: resolution.height,
-        fps: 30,
+        fps,
         bitrate,
+        adaptive,
         audioSampleRate: 44100,
         audioBitrate: 128000,
         secondaryUrls,
@@ -300,7 +322,7 @@ export default function StreamSetupScreen({route, navigation}) {
   }, [
     platform, platformId, inputValue, channelHandle, supportsWatchUrl,
     customUrl, customKey, customUser, customPass, connections,
-    bitrate, resolution, teamA, teamB, teamALogoUrl, teamBLogoUrl,
+    bitrate, resolution, fps, adaptive, teamA, teamB, teamALogoUrl, teamBLogoUrl,
     sport, goldenPoint, setsToWin,
     prefill, navigation, simulcastUrl1, simulcastUrl2,
   ]);
@@ -426,7 +448,14 @@ export default function StreamSetupScreen({route, navigation}) {
                 {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
               ]}>
               <View style={styles.destGlyph}>
-                <PlatformGlyph id={platformId} size={24} accent={t.accent} />
+                {oauthConnection?.avatarUrl ? (
+                  <Image
+                    source={{uri: oauthConnection.avatarUrl}}
+                    style={styles.destAvatar}
+                  />
+                ) : (
+                  <PlatformGlyph id={platformId} size={24} accent={t.accent} />
+                )}
               </View>
               <View style={styles.destInfo}>
                 <Text style={[styles.destTitle, {color: t.text}]}>{platform.label}</Text>
@@ -507,31 +536,31 @@ export default function StreamSetupScreen({route, navigation}) {
         <Reveal delay={140}>
         <Card style={styles.cardGroup}>
           <View>
-            <SectionLabel>RESOLUTION</SectionLabel>
-            <ChipRow>
-              {RESOLUTION_OPTIONS.map(r => (
-                <Chip
-                  key={r.label}
-                  label={r.label}
-                  active={resolution.label === r.label}
-                  onPress={() => setResolution(r)}
-                />
-              ))}
-            </ChipRow>
-          </View>
-
-          <View>
-            <SectionLabel>TARGET BITRATE</SectionLabel>
-            <ChipRow>
-              {BITRATE_OPTIONS.map(b => (
-                <Chip
-                  key={b.value}
-                  label={b.label}
-                  active={bitrate === b.value}
-                  onPress={() => setBitrate(b.value)}
-                />
-              ))}
-            </ChipRow>
+            <SectionLabel>STREAM QUALITY</SectionLabel>
+            <ListRow
+              icon={<ResolutionIcon size={19} color={t.accent} />}
+              label="Resolution"
+              value={resolution.label}
+              onPress={() => setQualityPicker('resolution')}
+            />
+            <ListRow
+              icon={<QualityIcon size={19} color={t.accent} />}
+              label="Video quality"
+              value={adaptive ? 'Adaptive' : 'Constant'}
+              onPress={() => setQualityPicker('quality')}
+            />
+            <ListRow
+              icon={<BitrateIcon size={19} color={t.accent} />}
+              label="Bitrate"
+              value={`${adaptive ? 'Max ' : ''}${(bitrate / 1000000).toFixed(bitrate % 1000000 ? 1 : 0)} Mbps`}
+              onPress={() => setQualityPicker('bitrate')}
+            />
+            <ListRow
+              icon={<FrameRateIcon size={19} color={t.accent} />}
+              label="Frame rate"
+              value={`${fps} fps`}
+              onPress={() => setQualityPicker('fps')}
+            />
           </View>
 
           {/* Simulcast — optional extra RTMP destinations. Each one runs its
@@ -607,6 +636,52 @@ export default function StreamSetupScreen({route, navigation}) {
         connecting={connecting}
         onConnect={handleConnect}
         onDisconnect={handleDisconnect}
+      />
+
+      <OptionPickerSheet
+        visible={qualityPicker === 'resolution'}
+        title="Resolution"
+        options={RESOLUTION_OPTIONS.map(r => ({label: r.label, value: r.label}))}
+        selectedValue={resolution.label}
+        onSelect={label => {
+          const r = RESOLUTION_OPTIONS.find(o => o.label === label);
+          if (r) setResolution(r);
+          setQualityPicker(null);
+        }}
+        onClose={() => setQualityPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={qualityPicker === 'quality'}
+        title="Video quality"
+        options={QUALITY_OPTIONS}
+        selectedValue={adaptive}
+        onSelect={v => {
+          setAdaptive(v);
+          setQualityPicker(null);
+        }}
+        onClose={() => setQualityPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={qualityPicker === 'bitrate'}
+        title="Bitrate"
+        options={BITRATE_OPTIONS.map(b => ({label: b.label, value: b.value}))}
+        selectedValue={bitrate}
+        onSelect={v => {
+          setBitrate(v);
+          setQualityPicker(null);
+        }}
+        onClose={() => setQualityPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={qualityPicker === 'fps'}
+        title="Frame rate"
+        options={FPS_OPTIONS}
+        selectedValue={fps}
+        onSelect={v => {
+          setFps(v);
+          setQualityPicker(null);
+        }}
+        onClose={() => setQualityPicker(null)}
       />
 
       <TeamPicker
