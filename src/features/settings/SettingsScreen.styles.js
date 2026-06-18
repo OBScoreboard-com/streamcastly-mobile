@@ -4,7 +4,19 @@ export default StyleSheet.create({
   scroll: {paddingBottom: 44, paddingTop: 4, paddingHorizontal: 16, gap: 14},
   email: {fontSize: 15, fontWeight: '600'},
   subtle: {fontSize: 12, marginTop: 4},
-  signOut: {marginTop: 16},
+  signOut: {marginTop: 2},
+
+  profileCard: {flexDirection: 'row', alignItems: 'center', gap: 14},
+  profileAvatar: {width: 52, height: 52, borderRadius: 26},
+  profileAvatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  profileInitial: {fontSize: 22, fontWeight: '800'},
+  profileInfo: {flex: 1},
+  profileName: {fontSize: 17, fontWeight: '800', letterSpacing: -0.3},
+  profileEmail: {fontSize: 13, marginTop: 3},
 
   prefsSpinner: {marginVertical: 12},
   keyInfo: {flex: 1},

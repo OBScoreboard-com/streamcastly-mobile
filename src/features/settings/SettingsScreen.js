@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {
   View,
   Text,
+  Image,
   ScrollView,
   ActivityIndicator,
   Modal,
@@ -27,8 +28,13 @@ import {
   Chip,
   ChipRow,
   ListRow,
+  OptionPickerSheet,
   Reveal,
   LiveIcon,
+  ResolutionIcon,
+  BitrateIcon,
+  TrophyIcon,
+  LayersIcon,
   dialog,
 } from '../../components/ui';
 import pkg from '../../../package.json';
@@ -40,22 +46,67 @@ const APPEARANCE_OPTIONS = [
   {value: THEME_MODES.DARK, label: 'Dark'},
 ];
 
-const RESOLUTION_OPTIONS = [{label: '720p'}, {label: '1080p'}];
-
+const PLATFORM_OPTIONS = PLATFORMS.map(p => ({label: p.label, value: p.id}));
+const RESOLUTION_OPTIONS = [
+  {label: '720p', value: '720p'},
+  {label: '1080p', value: '1080p'},
+];
 const BITRATE_OPTIONS = [
   {label: '1 Mbps', value: 1000000},
   {label: '2.5 Mbps', value: 2500000},
   {label: '4 Mbps', value: 4000000},
   {label: '6 Mbps', value: 6000000},
 ];
-
-const SETS_OPTIONS = [1, 2, 3];
+const SCORING_OPTIONS = [
+  {label: 'Advantage', value: false},
+  {label: 'Golden Point', value: true},
+];
+const SETS_OPTIONS = [1, 2, 3].map(n => ({label: `Best of ${n * 2 - 1}`, value: n}));
 
 const KEY_PLATFORMS = PLATFORMS.filter(p => p.persistKey);
 
 function maskKey(k) {
   if (!k) return null;
   return `••••${k.slice(-4)}`;
+}
+
+function labelFor(options, value, fallback) {
+  return options.find(o => o.value === value)?.label ?? fallback;
+}
+
+// Avatar + name + email banner at the top of Settings (PRISM 3301).
+function ProfileHeader({user, t}) {
+  const name =
+    user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Your account';
+  const email = user?.email || '';
+  const avatar = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
+  const initial = name.trim().slice(0, 1).toUpperCase() || '?';
+  return (
+    <Card style={styles.profileCard}>
+      {avatar ? (
+        <Image source={{uri: avatar}} style={styles.profileAvatar} />
+      ) : (
+        <View
+          style={[
+            styles.profileAvatar,
+            styles.profileAvatarFallback,
+            {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
+          ]}>
+          <Text style={[styles.profileInitial, {color: t.accent}]}>{initial}</Text>
+        </View>
+      )}
+      <View style={styles.profileInfo}>
+        <Text style={[styles.profileName, {color: t.text}]} numberOfLines={1}>
+          {name}
+        </Text>
+        {email ? (
+          <Text style={[styles.profileEmail, {color: t.textSubtle}]} numberOfLines={1}>
+            {email}
+          </Text>
+        ) : null}
+      </View>
+    </Card>
+  );
 }
 
 export default function SettingsScreen({navigation}) {
@@ -129,6 +180,8 @@ export default function SettingsScreen({navigation}) {
   // ── Preferences ──────────────────────────────────────────────────────
   const [prefs, setPrefs] = useState(PREF_DEFAULTS);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
+  // Which defaults picker sheet is open.
+  const [defaultPicker, setDefaultPicker] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -171,55 +224,19 @@ export default function SettingsScreen({navigation}) {
       <ScreenHeader
         align="left"
         title="Settings"
-        subtitle="Appearance, account, and defaults."
+        subtitle="Account, destinations, and defaults."
       />
 
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}>
-        {/* ── Appearance ─────────────────────────────────────────── */}
+        {/* ── Profile ────────────────────────────────────────────── */}
         <Reveal delay={0}>
-        <Card>
-          <SectionLabel>APPEARANCE</SectionLabel>
-          <HelperText>
-            Stream-time screens stay dark regardless — a glowing phone makes for poor live video.
-          </HelperText>
-          <ChipRow>
-            {APPEARANCE_OPTIONS.map(opt => (
-              <Chip
-                key={opt.value}
-                label={opt.label}
-                active={themeMode === opt.value}
-                onPress={() => setThemeMode(opt.value)}
-              />
-            ))}
-          </ChipRow>
-        </Card>
-        </Reveal>
-
-        {/* ── Account ────────────────────────────────────────────── */}
-        <Reveal delay={60}>
-        <Card>
-          <SectionLabel>ACCOUNT</SectionLabel>
-          <Text style={[styles.email, {color: t.text}]} numberOfLines={1}>
-            {user?.email || user?.user_metadata?.full_name || user?.id || '—'}
-          </Text>
-          {user?.user_metadata?.full_name && user?.email ? (
-            <Text style={[styles.subtle, {color: t.textSubtle}]}>
-              {user.user_metadata.full_name}
-            </Text>
-          ) : null}
-          <Button
-            label="SIGN OUT"
-            onPress={handleSignOut}
-            loading={busy}
-            style={styles.signOut}
-          />
-        </Card>
+          <ProfileHeader user={user} t={t} />
         </Reveal>
 
         {/* ── Streaming ──────────────────────────────────────────── */}
-        <Reveal delay={110}>
+        <Reveal delay={60}>
         <Card>
           <SectionLabel>STREAMING</SectionLabel>
           <ListRow
@@ -230,12 +247,57 @@ export default function SettingsScreen({navigation}) {
         </Card>
         </Reveal>
 
+        {/* ── Defaults ───────────────────────────────────────────── */}
+        <Reveal delay={110}>
+        <Card>
+          <SectionLabel>DEFAULTS</SectionLabel>
+          <HelperText>Used when you start a stream without a template.</HelperText>
+          {!prefsLoaded ? (
+            <ActivityIndicator color={t.accent} style={styles.prefsSpinner} />
+          ) : (
+            <>
+              <ListRow
+                icon={<LiveIcon size={19} color={t.accent} />}
+                label="Platform"
+                value={labelFor(PLATFORM_OPTIONS, prefs.defaultPlatform, 'YouTube')}
+                onPress={() => setDefaultPicker('platform')}
+              />
+              <ListRow
+                icon={<ResolutionIcon size={19} color={t.accent} />}
+                label="Resolution"
+                value={prefs.defaultResolution}
+                onPress={() => setDefaultPicker('resolution')}
+              />
+              <ListRow
+                icon={<BitrateIcon size={19} color={t.accent} />}
+                label="Bitrate"
+                value={labelFor(BITRATE_OPTIONS, prefs.defaultBitrate, '2.5 Mbps')}
+                onPress={() => setDefaultPicker('bitrate')}
+              />
+              <ListRow
+                icon={<TrophyIcon size={19} color={t.accent} />}
+                label="Scoring"
+                value={prefs.defaultGoldenPoint ? 'Golden Point' : 'Advantage'}
+                onPress={() => setDefaultPicker('scoring')}
+              />
+              <ListRow
+                icon={<LayersIcon size={19} color={t.accent} />}
+                label="Match length"
+                value={`Best of ${prefs.defaultSetsToWin * 2 - 1}`}
+                onPress={() => setDefaultPicker('setsToWin')}
+              />
+            </>
+          )}
+        </Card>
+        </Reveal>
+
         {/* ── Stream keys ────────────────────────────────────────── */}
-        <Reveal delay={120}>
+        <Reveal delay={160}>
         <Card>
           <SectionLabel>STREAM KEYS</SectionLabel>
           <HelperText>
-            Stored in the device Keychain — never leaves this device.
+            Stored in the device Keychain — never leaves this device. Connected
+            accounts (Twitch, YouTube) don't need a key.
           </HelperText>
           {KEY_PLATFORMS.map(p => {
             const mask = keyStatus[p.id];
@@ -269,99 +331,28 @@ export default function SettingsScreen({navigation}) {
         </Card>
         </Reveal>
 
-        {/* ── Defaults ───────────────────────────────────────────── */}
-        <Reveal delay={180}>
+        {/* ── Appearance ─────────────────────────────────────────── */}
+        <Reveal delay={210}>
         <Card>
-          <SectionLabel>DEFAULTS</SectionLabel>
+          <SectionLabel>APPEARANCE</SectionLabel>
           <HelperText>
-            Used when you start a stream without a template.
+            Stream-time screens stay dark regardless — a glowing phone makes for poor live video.
           </HelperText>
-
-          {!prefsLoaded ? (
-            <ActivityIndicator color={t.accent} style={styles.prefsSpinner} />
-          ) : (
-            <>
-              <SectionLabel tone="sub">Default platform</SectionLabel>
-              <ChipRow>
-                {PLATFORMS.map(p => (
-                  <Chip
-                    key={p.id}
-                    label={p.label}
-                    active={prefs.defaultPlatform === p.id}
-                    activeColor={p.color}
-                    onPress={() =>
-                      updatePref('defaultPlatform', p.id, PREF_KEYS.defaultPlatform)
-                    }
-                  />
-                ))}
-              </ChipRow>
-
-              <SectionLabel tone="sub">Default resolution</SectionLabel>
-              <ChipRow>
-                {RESOLUTION_OPTIONS.map(r => (
-                  <Chip
-                    key={r.label}
-                    label={r.label}
-                    active={prefs.defaultResolution === r.label}
-                    onPress={() =>
-                      updatePref('defaultResolution', r.label, PREF_KEYS.defaultResolution)
-                    }
-                  />
-                ))}
-              </ChipRow>
-
-              <SectionLabel tone="sub">Default bitrate</SectionLabel>
-              <ChipRow>
-                {BITRATE_OPTIONS.map(b => (
-                  <Chip
-                    key={b.value}
-                    label={b.label}
-                    active={prefs.defaultBitrate === b.value}
-                    onPress={() =>
-                      updatePref('defaultBitrate', b.value, PREF_KEYS.defaultBitrate)
-                    }
-                  />
-                ))}
-              </ChipRow>
-
-              <SectionLabel tone="sub">Default scoring</SectionLabel>
-              <ChipRow>
-                <Chip
-                  label="Advantage"
-                  active={!prefs.defaultGoldenPoint}
-                  onPress={() =>
-                    updatePref('defaultGoldenPoint', false, PREF_KEYS.defaultGoldenPoint)
-                  }
-                />
-                <Chip
-                  label="Golden Point"
-                  active={prefs.defaultGoldenPoint}
-                  onPress={() =>
-                    updatePref('defaultGoldenPoint', true, PREF_KEYS.defaultGoldenPoint)
-                  }
-                />
-              </ChipRow>
-
-              <SectionLabel tone="sub">Default best-of</SectionLabel>
-              <ChipRow>
-                {SETS_OPTIONS.map(n => (
-                  <Chip
-                    key={n}
-                    label={`Best of ${n * 2 - 1}`}
-                    active={prefs.defaultSetsToWin === n}
-                    onPress={() =>
-                      updatePref('defaultSetsToWin', n, PREF_KEYS.defaultSetsToWin)
-                    }
-                  />
-                ))}
-              </ChipRow>
-            </>
-          )}
+          <ChipRow>
+            {APPEARANCE_OPTIONS.map(opt => (
+              <Chip
+                key={opt.value}
+                label={opt.label}
+                active={themeMode === opt.value}
+                onPress={() => setThemeMode(opt.value)}
+              />
+            ))}
+          </ChipRow>
         </Card>
         </Reveal>
 
         {/* ── About ──────────────────────────────────────────────── */}
-        <Reveal delay={240}>
+        <Reveal delay={260}>
         <Card>
           <SectionLabel>ABOUT</SectionLabel>
           <View style={styles.aboutRow}>
@@ -374,7 +365,75 @@ export default function SettingsScreen({navigation}) {
           </View>
         </Card>
         </Reveal>
+
+        {/* ── Sign out ───────────────────────────────────────────── */}
+        <Reveal delay={300}>
+          <Button
+            variant="danger"
+            label="SIGN OUT"
+            onPress={handleSignOut}
+            loading={busy}
+            style={styles.signOut}
+          />
+        </Reveal>
       </ScrollView>
+
+      {/* ── Defaults pickers ──────────────────────────────────────── */}
+      <OptionPickerSheet
+        visible={defaultPicker === 'platform'}
+        title="Default platform"
+        options={PLATFORM_OPTIONS}
+        selectedValue={prefs.defaultPlatform}
+        onSelect={v => {
+          updatePref('defaultPlatform', v, PREF_KEYS.defaultPlatform);
+          setDefaultPicker(null);
+        }}
+        onClose={() => setDefaultPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={defaultPicker === 'resolution'}
+        title="Default resolution"
+        options={RESOLUTION_OPTIONS}
+        selectedValue={prefs.defaultResolution}
+        onSelect={v => {
+          updatePref('defaultResolution', v, PREF_KEYS.defaultResolution);
+          setDefaultPicker(null);
+        }}
+        onClose={() => setDefaultPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={defaultPicker === 'bitrate'}
+        title="Default bitrate"
+        options={BITRATE_OPTIONS}
+        selectedValue={prefs.defaultBitrate}
+        onSelect={v => {
+          updatePref('defaultBitrate', v, PREF_KEYS.defaultBitrate);
+          setDefaultPicker(null);
+        }}
+        onClose={() => setDefaultPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={defaultPicker === 'scoring'}
+        title="Default scoring"
+        options={SCORING_OPTIONS}
+        selectedValue={!!prefs.defaultGoldenPoint}
+        onSelect={v => {
+          updatePref('defaultGoldenPoint', v, PREF_KEYS.defaultGoldenPoint);
+          setDefaultPicker(null);
+        }}
+        onClose={() => setDefaultPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={defaultPicker === 'setsToWin'}
+        title="Match length"
+        options={SETS_OPTIONS}
+        selectedValue={prefs.defaultSetsToWin}
+        onSelect={v => {
+          updatePref('defaultSetsToWin', v, PREF_KEYS.defaultSetsToWin);
+          setDefaultPicker(null);
+        }}
+        onClose={() => setDefaultPicker(null)}
+      />
 
       {/* ── Key editor modal — see feedback-modal-landscape memory ──── */}
       <Modal
