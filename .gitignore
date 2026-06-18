@@ -76,3 +76,6 @@ yarn-error.log
 
 # Supabase CLI scratch
 supabase/.temp/
+
+# Bundled Ruby gems (CocoaPods via bundler)
+vendor/bundle/
