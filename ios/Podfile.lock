@@ -1922,6 +1922,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - RNInAppBrowser (3.7.1):
+    - React-Core
   - RNKeychain (9.2.3):
     - hermes-engine
     - RCTRequired
@@ -2162,6 +2164,7 @@ DEPENDENCIES:
   - ReactNativeDependencies (from `../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)
   - "RNCAsyncStorage (from `../node_modules/@react-native-async-storage/async-storage`)"
   - "RNGoogleSignin (from `../node_modules/@react-native-google-signin/google-signin`)"
+  - RNInAppBrowser (from `../node_modules/react-native-inappbrowser-reborn`)
   - RNKeychain (from `../node_modules/react-native-keychain`)
   - RNPermissions (from `../node_modules/react-native-permissions`)
   - RNReactNativeHapticFeedback (from `../node_modules/react-native-haptic-feedback`)
@@ -2334,6 +2337,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@react-native-async-storage/async-storage"
   RNGoogleSignin:
     :path: "../node_modules/@react-native-google-signin/google-signin"
+  RNInAppBrowser:
+    :path: "../node_modules/react-native-inappbrowser-reborn"
   RNKeychain:
     :path: "../node_modules/react-native-keychain"
   RNPermissions:
@@ -2431,6 +2436,7 @@ SPEC CHECKSUMS:
   ReactNativeDependencies: b60798f43141884498b93e52af2e6ad126991e9c
   RNCAsyncStorage: 2ad919e88b8bc2cd80e8697ce66d04d006743283
   RNGoogleSignin: 91f7b8f2727984ae0111c9a7a40e6eb30f2c265d
+  RNInAppBrowser: 904d24dc75e8e6c6c98a3160329192608946f9df
   RNKeychain: 8955c9c09edf7dbfd708538ae0f40f3799f2e21e
   RNPermissions: 12aa371d5a8401c8e7c10b86f25aa91646aa1c21
   RNReactNativeHapticFeedback: 576e23c1ad2d800ded4502be3f66b767308b63a1

@@ -30,6 +30,14 @@
 				<string>com.googleusercontent.apps.1026588312885-mpgsu6a2eaap4oe4dld3b2ah2vapafg5</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.padelscoreboard.oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>padelscoreboard</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>

@@ -15,6 +15,15 @@ import StreamConfigSheet from './StreamConfigSheet';
 import TeamPicker from '../teams/TeamPicker';
 import {PlatformGlyph} from './platformIcons';
 import {connectYouTube, createYouTubeBroadcast} from './youtubeLive';
+import {
+  connectTwitch,
+  disconnectTwitch,
+  getTwitchStreamKey,
+  setTwitchChannel,
+  twitchIngestUrl,
+  watchUrlForTwitch,
+} from './twitchLive';
+import {getConnection} from './connections';
 import {getPreferences} from '../../utils/preferences';
 import {useTheme} from '../../theme/ThemeContext';
 import {
@@ -121,10 +130,31 @@ export default function StreamSetupScreen({route, navigation}) {
   // The per-destination config bottom sheet.
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  // YouTube OAuth connection ({title}) + in-flight flags.
-  const [ytConnection, setYtConnection] = useState(null);
-  const [ytConnecting, setYtConnecting] = useState(false);
-  const [creatingBroadcast, setCreatingBroadcast] = useState(false);
+  // OAuth "Connect" sessions keyed by platform id ({youtube, twitch}); each is
+  // {title, login?, avatarUrl?}. Generalised so YouTube and Twitch share one
+  // path. In-flight flags: `connecting` (auth round-trip), `resolvingDest`
+  // (creating the broadcast / fetching the stream key at NEXT).
+  const [connections, setConnections] = useState({});
+  const [connecting, setConnecting] = useState(false);
+  const [resolvingDest, setResolvingDest] = useState(false);
+
+  // Restore a persisted Twitch connection so "Connected" survives restarts.
+  useEffect(() => {
+    let cancelled = false;
+    getConnection('twitch')
+      .then(c => {
+        if (!cancelled && c?.user) {
+          setConnections(prev => ({
+            ...prev,
+            twitch: {title: c.user.displayName, login: c.user.login, avatarUrl: c.user.avatarUrl},
+          }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Apply saved user defaults from Settings on first mount. Only fields that
   // weren't explicitly prefilled by a template are overridden — a template
@@ -182,26 +212,36 @@ export default function StreamSetupScreen({route, navigation}) {
     let rtmpUrl;
     let watchUrl = null;
 
-    if (platform.oauth === 'youtube' && ytConnection) {
-      // Connected via OAuth — create the broadcast + stream through the API and
-      // use the returned ingest. No manual key needed.
-      setCreatingBroadcast(true);
+    const oauthConn = platform.oauth ? connections[platformId] : null;
+
+    if (oauthConn) {
+      // Connected via OAuth — resolve the ingest through the platform's API so
+      // the user never pastes a key. YouTube creates a broadcast; Twitch reads
+      // the channel's stream key (and optionally sets the title).
+      setResolvingDest(true);
       try {
         const title = `${teamA.trim() || 'Team A'} vs ${teamB.trim() || 'Team B'}`;
-        const res = await createYouTubeBroadcast({
-          title,
-          privacy: 'public',
-          height: resolution.height,
-          fps: 30,
-        });
-        rtmpUrl = res.rtmpUrl;
-        watchUrl = res.watchUrl;
+        if (platform.oauth === 'youtube') {
+          const res = await createYouTubeBroadcast({
+            title,
+            privacy: 'public',
+            height: resolution.height,
+            fps: 30,
+          });
+          rtmpUrl = res.rtmpUrl;
+          watchUrl = res.watchUrl;
+        } else if (platform.oauth === 'twitch') {
+          await setTwitchChannel({title});
+          const key = await getTwitchStreamKey();
+          rtmpUrl = await twitchIngestUrl(key);
+          watchUrl = watchUrlForTwitch(oauthConn.login);
+        }
       } catch (e) {
-        setCreatingBroadcast(false);
-        dialog.alert('YouTube error', e?.message || 'Could not create the broadcast.');
+        setResolvingDest(false);
+        dialog.alert(`${platform.label} error`, e?.message || 'Could not prepare the broadcast.');
         return;
       }
-      setCreatingBroadcast(false);
+      setResolvingDest(false);
     } else {
       const value =
         platform.inputMode === 'urlPlusKey'
@@ -259,35 +299,52 @@ export default function StreamSetupScreen({route, navigation}) {
     });
   }, [
     platform, platformId, inputValue, channelHandle, supportsWatchUrl,
-    customUrl, customKey, customUser, customPass, ytConnection,
+    customUrl, customKey, customUser, customPass, connections,
     bitrate, resolution, teamA, teamB, teamALogoUrl, teamBLogoUrl,
     sport, goldenPoint, setsToWin,
     prefill, navigation, simulcastUrl1, simulcastUrl2,
   ]);
 
-  const handleConnectYouTube = useCallback(async () => {
-    setYtConnecting(true);
+  // Connect the current platform's OAuth account (YouTube or Twitch).
+  const handleConnect = useCallback(async () => {
+    setConnecting(true);
     try {
-      const {channel} = await connectYouTube();
-      setYtConnection({title: channel.title});
+      if (platform.oauth === 'youtube') {
+        const {channel} = await connectYouTube();
+        setConnections(c => ({...c, youtube: {title: channel.title}}));
+      } else if (platform.oauth === 'twitch') {
+        const {user} = await connectTwitch();
+        setConnections(c => ({
+          ...c,
+          twitch: {title: user.displayName, login: user.login, avatarUrl: user.avatarUrl},
+        }));
+      }
     } catch (e) {
       dialog.alert(
-        'YouTube connect failed',
-        e?.message || 'Could not connect your YouTube account.',
+        `${platform.label} connect failed`,
+        e?.message || 'Could not connect your account.',
       );
     } finally {
-      setYtConnecting(false);
+      setConnecting(false);
     }
-  }, []);
+  }, [platform]);
+
+  const handleDisconnect = useCallback(async () => {
+    if (platform.oauth === 'twitch') {
+      try { await disconnectTwitch(); } catch {}
+    }
+    setConnections(c => ({...c, [platformId]: null}));
+  }, [platform, platformId]);
 
   // ── Destination config (bottom sheet) ────────────────────────────────────
   const isUrlPlusKey = platform.inputMode === 'urlPlusKey';
-  const ytConnected = platform.oauth === 'youtube' && !!ytConnection;
+  const oauthConnection = platform.oauth ? connections[platformId] : null;
+  const oauthConnected = !!oauthConnection;
   const configured =
-    ytConnected || (isUrlPlusKey ? !!customUrl.trim() : !!inputValue.trim());
+    oauthConnected || (isUrlPlusKey ? !!customUrl.trim() : !!inputValue.trim());
 
-  const summaryText = ytConnected
-    ? `Connected · ${ytConnection.title}`
+  const summaryText = oauthConnected
+    ? `Connected · ${oauthConnection.title}`
     : !configured
     ? 'Not set up — tap to add your key or URL'
     : isUrlPlusKey
@@ -534,7 +591,7 @@ export default function StreamSetupScreen({route, navigation}) {
           size="lg"
           label="NEXT: PICK OVERLAY"
           onPress={handleNext}
-          loading={creatingBroadcast}
+          loading={resolvingDest}
           style={styles.goLiveBtn}
         />
       </View>
@@ -546,10 +603,10 @@ export default function StreamSetupScreen({route, navigation}) {
         initial={sheetInitial}
         onCancel={() => setSheetOpen(false)}
         onSave={handleSheetSave}
-        connection={platform.oauth === 'youtube' ? ytConnection : null}
-        connecting={ytConnecting}
-        onConnect={handleConnectYouTube}
-        onDisconnect={() => setYtConnection(null)}
+        connection={oauthConnection}
+        connecting={connecting}
+        onConnect={handleConnect}
+        onDisconnect={handleDisconnect}
       />
 
       <TeamPicker

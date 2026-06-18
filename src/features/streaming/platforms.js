@@ -47,12 +47,17 @@ export const PLATFORMS = [
     id: 'twitch',
     label: 'Twitch',
     color: '#9146FF',
+    // One-tap OAuth connect (reads the channel's stream key via Helix). The
+    // manual stream-key path below remains as a fallback.
+    oauth: 'twitch',
     inputMode: 'streamKey',
     inputLabel: 'STREAM KEY',
     inputPlaceholder: 'Paste your stream key here',
     persistKey: true,
     missingMessage: 'Please enter your Twitch stream key.',
-    buildUrl: key => `rtmp://live.twitch.tv/live/${key}`,
+    // Twitch's RTMP application is "app", not "live". (The OAuth path uses the
+    // recommended regional ingest via twitchLive.twitchIngestUrl instead.)
+    buildUrl: key => `rtmp://live.twitch.tv/app/${key}`,
     handleLabel: 'TWITCH USERNAME',
     handlePlaceholder: 'your_username',
     buildWatchUrl: handle => {

@@ -59,6 +59,9 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   private var currentFps = 30
   private var isStreaming = false
   private var isTearingDown = false
+  // Set when the RTMP connect succeeded but publish() was rejected by the
+  // server — a terminal condition that must NOT trigger an auto-reconnect loop.
+  private var publishFailed = false
   private var reconnectAttempts = 0
   private var reconnectTimer: Timer?
   private var bitrateTimer: Timer?
@@ -697,6 +700,7 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     let (appUrl, streamKey) = Self.splitRtmpUrl(rtmpUrl)
     self.currentAppUrl = appUrl
     self.currentStreamKey = streamKey
+    self.publishFailed = false
     Self.log("setupHaishinKit appUrl=\(appUrl) keyMasked=\(Self.maskKey(streamKey)) size=\(width)x\(height) fps=\(fps) bitrate=\(bitrate)")
 
     // Low-latency encoder settings:
@@ -717,6 +721,11 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
       Self.log("codec settings applied")
     }
 
+    // Watch the connection status only for drops/failures AFTER we're live.
+    // Publishing itself is driven sequentially right after connect() succeeds
+    // (below) — HaishinKit 2.x's documented flow. Driving publish from this
+    // status callback (the old approach) mistimed the publish command and got
+    // it refused by stricter ingests like Twitch.
     statusTask = Task { [weak self] in
       guard let self else { return }
       let statusStream = await connection.status
@@ -724,27 +733,15 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
         guard !Task.isCancelled else { break }
         Self.log("RTMP status code=\(status.code) level=\(status.level) desc=\(status.description)")
         switch status.code {
-        case RTMPConnection.Code.connectSuccess.rawValue:
-          Self.log("connectSuccess → publishing with key \(Self.maskKey(self.currentStreamKey))")
-          do {
-            try await stream.publish(self.currentStreamKey)
-            Self.log("publish() returned OK")
-          } catch {
-            Self.log("publish() threw: \(error)")
-            self.sendEvent(withName: "onStreamError", body: ["message": "publish failed: \(error.localizedDescription)"])
-          }
-          self.isStreaming = true
-          self.reconnectAttempts = 0
-          self.sendEvent(withName: "onStreamConnected", body: nil)
-          self.startBitrateMonitor()
         case RTMPConnection.Code.connectFailed.rawValue,
              RTMPConnection.Code.connectClosed.rawValue:
-          Self.log("connect failed/closed → scheduling reconnect (tearingDown=\(self.isTearingDown))")
+          Self.log("connect failed/closed (tearingDown=\(self.isTearingDown), publishFailed=\(self.publishFailed))")
           self.isStreaming = false
           self.stopBitrateMonitor()
           self.sendEvent(withName: "onStreamError", body: ["message": "RTMP \(status.code): \(status.description)"])
-          // Don't schedule reconnect during a deliberate stop.
-          if !self.isTearingDown {
+          // Don't reconnect during a deliberate stop, or after a publish
+          // rejection (the same key will just be rejected again).
+          if !self.isTearingDown && !self.publishFailed {
             self.scheduleReconnect()
           }
         default:
@@ -753,14 +750,30 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
       }
     }
 
-    Task {
+    // Connect then publish, sequentially, in one task — the canonical order.
+    Task { [weak self] in
+      guard let self else { return }
       Self.log("calling connection.connect(\(appUrl))")
       do {
         try await connection.connect(appUrl)
-        Self.log("connection.connect() returned OK")
+        Self.log("connect OK → publishing with key \(Self.maskKey(self.currentStreamKey))")
+        try await stream.publish(self.currentStreamKey)
+        Self.log("publish() returned OK")
+        self.publishFailed = false
+        self.isStreaming = true
+        self.reconnectAttempts = 0
+        self.sendEvent(withName: "onStreamConnected", body: nil)
+        self.startBitrateMonitor()
       } catch {
-        Self.log("connection.connect() threw: \(error)")
-        self.sendEvent(withName: "onStreamError", body: ["message": "connect failed: \(error.localizedDescription)"])
+        // Either the connect failed, or it was accepted but publish was refused
+        // (bad/disabled key, account not allowed to ingest). Terminal — don't
+        // loop on the same key.
+        Self.log("connect/publish failed: \(error)")
+        self.publishFailed = true
+        self.isStreaming = false
+        self.sendEvent(withName: "onStreamError",
+                       body: ["message": "Could not start the broadcast: \(error.localizedDescription)",
+                              "fatal": true])
       }
     }
   }
@@ -835,8 +848,14 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
         Task {
           do {
             try await connection.connect(url)
+            // Re-publish after reconnecting — publish no longer rides the
+            // status callback, so the reconnect path must do it explicitly.
+            if let stream = self.rtmpStream {
+              try await stream.publish(self.currentStreamKey)
+              Self.log("reconnect publish OK")
+            }
           } catch {
-            Self.log("reconnect connect() threw: \(error)")
+            Self.log("reconnect connect/publish threw: \(error)")
           }
         }
       }
