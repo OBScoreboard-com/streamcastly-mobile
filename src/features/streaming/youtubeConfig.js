@@ -17,11 +17,13 @@
 //   5. The channel must have live streaming enabled (verified phone; up to 24h).
 
 // From the plist: CLIENT_ID (…apps.googleusercontent.com). Public — safe in-app.
-export const YOUTUBE_CLIENT_ID = 'REPLACE_WITH_YOUTUBE_IOS_CLIENT_ID';
+export const YOUTUBE_CLIENT_ID =
+  '285369118536-vkpnfir8o6uf8t5v9u5fv9qr4us5ikac.apps.googleusercontent.com';
 
 // From the plist: REVERSED_CLIENT_ID (com.googleusercontent.apps.<suffix>).
 // Must also be registered as a URL scheme in Info.plist.
-export const YOUTUBE_REVERSED_CLIENT_ID = 'com.googleusercontent.apps.REPLACE_WITH_SUFFIX';
+export const YOUTUBE_REVERSED_CLIENT_ID =
+  'com.googleusercontent.apps.285369118536-vkpnfir8o6uf8t5v9u5fv9qr4us5ikac';
 
 // app-auth redirect for a Google iOS client: the reversed client id scheme.
 export const YOUTUBE_REDIRECT = `${YOUTUBE_REVERSED_CLIENT_ID}:/oauth2redirect/google`;
