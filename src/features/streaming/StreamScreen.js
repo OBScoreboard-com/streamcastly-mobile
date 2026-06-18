@@ -190,22 +190,6 @@ export default function StreamScreen({ route, navigation }) {
     [teamA, teamB, sport, sourceTemplateId, goldenPoint, platform, watchUrl],
   );
 
-  // Prompt to save once when the match ends.
-  useEffect(() => {
-    if (!score.matchOver) return;
-    if (matchSavePromptedRef.current) return;
-    matchSavePromptedRef.current = true;
-    const winnerName = score.winner === 'A' ? teamA || 'Team A' : teamB || 'Team B';
-    dialog.alert(
-      'Match Complete',
-      `${winnerName} wins. Save this match to history?`,
-      [
-        { text: 'Skip', style: 'cancel' },
-        { text: 'Save', onPress: () => handleSaveMatch(score) },
-      ],
-    );
-  }, [score, teamA, teamB, handleSaveMatch]);
-
   const [overlayVisible, setOverlayVisible] = useState(true);
   const [streamEnded, setStreamEnded] = useState(false);
   // 3-2-1 go-live countdown (null = not counting). Ending spinner overlay
@@ -235,6 +219,28 @@ export default function StreamScreen({ route, navigation }) {
   // Match duration tracking: starts on first point, frozen when matchOver flips.
   const matchStartRef = useRef(null);
   const matchSavePromptedRef = useRef(false);
+
+  // Single, reliable save prompt: once the stream has ended, offer to save if
+  // any points were played. Driven off `streamEnded` (not the End-Stream
+  // dialog's button press) so it always fires after that dialog closes, via
+  // the dialog queue — no timing hacks. The old mid-match "Match Complete"
+  // dialog was removed (it interrupted the live broadcast and pre-empted this
+  // prompt); ScoringToast already announces the result on screen.
+  useEffect(() => {
+    if (!streamEnded) return;
+    if (matchSavePromptedRef.current) return;
+    const anyPoints =
+      !!matchStartRef.current ||
+      score.setsA > 0 ||
+      score.setsB > 0 ||
+      (score.setHistory && score.setHistory.length > 0);
+    if (!anyPoints) return;
+    matchSavePromptedRef.current = true;
+    dialog.alert('Save Match?', 'Save the current score to your match history?', [
+      { text: 'Skip', style: 'cancel' },
+      { text: 'Save', onPress: () => handleSaveMatch(score) },
+    ]);
+  }, [streamEnded, score, handleSaveMatch]);
 
   // Own the camera only while this screen is focused. React Navigation keeps
   // the previous screen (StreamPreview) mounted on push, so unmount-driven
@@ -480,39 +486,13 @@ export default function StreamScreen({ route, navigation }) {
           setEnding(true);
           await stopStream();
           setEnding(false);
+          // Flipping streamEnded drives the save prompt (effect above) once the
+          // End-Stream dialog has closed — no timing hacks, no double-prompt.
           setStreamEnded(true);
-
-          // If the match never reached a best-of win (typical for casual
-          // streams), the matchOver effect above never fires — so we'd lose
-          // the result. Prompt here too if any points were scored. The
-          // ref guard makes this safe to call alongside the matchOver path.
-          const anyPoints =
-            !!matchStartRef.current ||
-            score.setsA > 0 ||
-            score.setsB > 0 ||
-            (score.setHistory && score.setHistory.length > 0);
-          if (anyPoints && !matchSavePromptedRef.current) {
-            matchSavePromptedRef.current = true;
-            // Defer until the "End Stream" alert has fully dismissed. iOS drops
-            // a second alert presented while the first is still animating out,
-            // so presenting synchronously here makes the save prompt never
-            // appear. The dismiss animation isn't a tracked interaction, so a
-            // short timeout that outlasts it (~0.3s) is the reliable gate.
-            setTimeout(() => {
-              dialog.alert(
-                'Save Match?',
-                'Save the current score to your match history?',
-                [
-                  { text: 'Skip', style: 'cancel' },
-                  { text: 'Save', onPress: () => handleSaveMatch(score) },
-                ],
-              );
-            }, 450);
-          }
         },
       },
     ]);
-  }, [stopStream, duration, score, handleSaveMatch]);
+  }, [stopStream, duration]);
 
   const handleStreamAgain = useCallback(async () => {
     setStreamEnded(false);
