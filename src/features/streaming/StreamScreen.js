@@ -1328,8 +1328,10 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
-    // width is set inline (SIDEBAR_WIDTH + safe-area inset).
-    paddingTop: 54,
+    // width is set inline (SIDEBAR_WIDTH + safe-area inset). The top bar's
+    // content (back button left, status pill centre) never reaches this right
+    // column, so it only needs a small top inset — not full top-bar clearance.
+    paddingTop: 16,
     paddingBottom: 14,
     paddingLeft: 12,
     backgroundColor: 'rgba(10,11,14,0.84)',
@@ -1341,9 +1343,10 @@ const styles = StyleSheet.create({
   // below it — a positional offset here intercepted the first card's touches.
   criticalSlot: {minHeight: 22, justifyContent: 'center', marginBottom: 8},
   // Cards + action row scroll if a device is too short, so they can never
-  // overlap the GO LIVE button pinned below. Centred when there's room.
+  // overlap the GO LIVE button pinned below. Top-aligned so they sit directly
+  // under the critical-point slot instead of floating in the vertical centre.
   sidebarScroll: { flex: 1 },
-  sidebarScrollContent: { flexGrow: 1, justifyContent: 'center', gap: 12, paddingVertical: 4, },
+  sidebarScrollContent: { flexGrow: 1, justifyContent: 'flex-start', gap: 12, paddingVertical: 4, },
   actionRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
 
   // Critical-point badge. Background colour comes inline from criticalStyle().
