@@ -96,6 +96,13 @@ export function setOverlayVisible(visible) {
   StreamingModule.setOverlayVisible(visible);
 }
 
+// Toggle the native adaptive-bitrate ladder. No-op on platforms/binaries that
+// don't expose it (degrades to always-adaptive).
+export function setAdaptiveEnabled(enabled) {
+  if (!StreamingModule || !StreamingModule.setAdaptiveEnabled) return;
+  StreamingModule.setAdaptiveEnabled(!!enabled);
+}
+
 /**
  * Tell native compositing where on the frame to draw the overlay PNG.
  * Anchor is one of the 6-point values used by the JS overlayPosition helper:
@@ -138,6 +145,7 @@ export default {
   updateOverlay,
   setOverlayVisible,
   setOverlayPosition,
+  setAdaptiveEnabled,
   switchCamera,
   focusAt,
   setZoom,

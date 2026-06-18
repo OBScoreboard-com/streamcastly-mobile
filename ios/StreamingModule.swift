@@ -62,6 +62,9 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   // Set when the RTMP connect succeeded but publish() was rejected by the
   // server — a terminal condition that must NOT trigger an auto-reconnect loop.
   private var publishFailed = false
+  // When false, the adaptive bitrate ladder is disabled and the encoder holds
+  // the target bitrate ("Constant" video quality in setup). Default on.
+  private var adaptiveEnabled = true
   private var reconnectAttempts = 0
   private var reconnectTimer: Timer?
   private var bitrateTimer: Timer?
@@ -239,6 +242,15 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
       } catch {
         reject("START_FAIL", error.localizedDescription, error)
       }
+    }
+  }
+
+  // Enable/disable the adaptive bitrate ladder. Call before startStream; safe
+  // to call any time. When disabled the encoder holds the target bitrate.
+  @objc func setAdaptiveEnabled(_ enabled: Bool) {
+    sessionQueue.async { [weak self] in
+      self?.adaptiveEnabled = enabled
+      Self.log("adaptiveEnabled = \(enabled)")
     }
   }
 
@@ -895,6 +907,8 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
           Self.log("monitor t=\(Int(secondsLive))s bps=\(bps) videoFrames=\(vFrames) audioFrames=\(aFrames) effective=\(self.effectiveBitrate)")
           // Hold off on adapting until the encoder has had time to warm up.
           guard secondsLive > 8, bps > 0 else { return }
+          // "Constant" video quality — skip the ladder, hold the target bitrate.
+          guard self.adaptiveEnabled else { return }
           let effective = self.effectiveBitrate
 
           // Step down: wire bps fell well below what the encoder is configured to send.

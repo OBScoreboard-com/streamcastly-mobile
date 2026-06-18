@@ -254,6 +254,8 @@ export default function useStreaming() {
       attemptRef.current = 0;
       startTimeRef.current = null;
       setReconnectAttempt(0);
+      // Honor the "Adaptive | Constant" choice from setup (default adaptive).
+      StreamingBridge.setAdaptiveEnabled(config?.adaptive !== false);
       await StreamingBridge.startStream(rtmpUrl, config);
     } catch (e) {
       setStatus(STREAM_STATUS.ERROR);
