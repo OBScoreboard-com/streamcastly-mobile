@@ -21,16 +21,19 @@ import {
   TextField,
   SectionLabel,
   HelperText,
-  Chip,
-  ChipRow,
   Button,
   Reveal,
+  ListRow,
+  OptionPickerSheet,
   CheckIcon,
+  TrophyIcon,
+  LayersIcon,
+  LiveIcon,
+  ResolutionIcon,
+  BitrateIcon,
   dialog,
 } from '../../components/ui';
 import styles from './TemplateEditorScreen.styles';
-
-const SETS_TO_WIN_OPTIONS = [1, 2, 3];
 
 // Curated swatches — keeps the UI simple without pulling in a full colour
 // picker. `null` means "no colour" (fall back to overlay default).
@@ -51,6 +54,26 @@ const BITRATE_OPTIONS = [
   {label: '4 Mbps', value: 4000000},
   {label: '6 Mbps', value: 6000000},
 ];
+
+// Picker option lists (label + value) for the list-row sheets.
+const SCORING_OPTIONS = [
+  {label: 'Advantage', value: false, sublabel: 'Win by two at deuce'},
+  {label: 'Golden Point', value: true, sublabel: 'Sudden death at deuce'},
+];
+const SETS_OPTIONS = [1, 2, 3].map(n => ({label: `Best of ${n * 2 - 1}`, value: n}));
+const PLATFORM_PICKER = [
+  {label: 'None', value: null},
+  ...PLATFORMS.map(p => ({label: p.label, value: p.id})),
+];
+const RESOLUTION_PICKER = [
+  {label: 'None', value: null},
+  ...RESOLUTION_OPTIONS.map(r => ({label: r.label, value: r.label})),
+];
+const BITRATE_PICKER = [{label: 'None', value: null}, ...BITRATE_OPTIONS];
+
+function pickerLabel(options, value, fallback = 'None') {
+  return options.find(o => o.value === value)?.label ?? fallback;
+}
 
 export default function TemplateEditorScreen({route, navigation}) {
   const {palette: t} = useTheme();
@@ -79,6 +102,9 @@ export default function TemplateEditorScreen({route, navigation}) {
   const [streamHandle, setStreamHandle] = useState('');
   const [resolutionLabel, setResolutionLabel] = useState(null);
   const [bitrate, setBitrate] = useState(null);
+
+  // Which option-picker sheet is open: 'scoring'|'sets'|'platform'|'resolution'|'bitrate'|null
+  const [editorPicker, setEditorPicker] = useState(null);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -263,28 +289,20 @@ export default function TemplateEditorScreen({route, navigation}) {
         </Reveal>
 
         <Reveal delay={120}>
-        <Card style={styles.cardGroup}>
-          <View>
-            <SectionLabel>GOLDEN POINT</SectionLabel>
-            <ChipRow>
-              <Chip label="Off (Advantage)" active={!goldenPoint} onPress={() => setGoldenPoint(false)} />
-              <Chip label="On (Sudden Death)" active={goldenPoint} onPress={() => setGoldenPoint(true)} />
-            </ChipRow>
-          </View>
-
-          <View>
-            <SectionLabel>SETS TO WIN</SectionLabel>
-            <ChipRow>
-              {SETS_TO_WIN_OPTIONS.map(n => (
-                <Chip
-                  key={n}
-                  label={`Best of ${n * 2 - 1}`}
-                  active={setsToWin === n}
-                  onPress={() => setSetsToWin(n)}
-                />
-              ))}
-            </ChipRow>
-          </View>
+        <Card>
+          <SectionLabel>MATCH FORMAT</SectionLabel>
+          <ListRow
+            icon={<TrophyIcon size={19} color={t.accent} />}
+            label="Scoring"
+            value={goldenPoint ? 'Golden Point' : 'Advantage'}
+            onPress={() => setEditorPicker('scoring')}
+          />
+          <ListRow
+            icon={<LayersIcon size={19} color={t.accent} />}
+            label="Match length"
+            value={`Best of ${setsToWin * 2 - 1}`}
+            onPress={() => setEditorPicker('sets')}
+          />
         </Card>
         </Reveal>
 
@@ -297,23 +315,12 @@ export default function TemplateEditorScreen({route, navigation}) {
             your usual platform and quality. Stream keys stay in the device Keychain.
           </HelperText>
 
-          <SectionLabel tone="sub">Platform</SectionLabel>
-          <ChipRow>
-            <Chip
-              label="None"
-              active={streamPlatform == null}
-              onPress={() => setStreamPlatform(null)}
-            />
-            {PLATFORMS.map(p => (
-              <Chip
-                key={p.id}
-                label={p.label}
-                active={streamPlatform === p.id}
-                activeColor={p.color}
-                onPress={() => setStreamPlatform(p.id)}
-              />
-            ))}
-          </ChipRow>
+          <ListRow
+            icon={<LiveIcon size={19} color={t.accent} />}
+            label="Platform"
+            value={pickerLabel(PLATFORM_PICKER, streamPlatform)}
+            onPress={() => setEditorPicker('platform')}
+          />
 
           {streamPlatform ? (
             <>
@@ -328,31 +335,18 @@ export default function TemplateEditorScreen({route, navigation}) {
             </>
           ) : null}
 
-          <SectionLabel tone="sub">Resolution</SectionLabel>
-          <ChipRow>
-            <Chip label="None" active={resolutionLabel == null} onPress={() => setResolutionLabel(null)} />
-            {RESOLUTION_OPTIONS.map(r => (
-              <Chip
-                key={r.label}
-                label={r.label}
-                active={resolutionLabel === r.label}
-                onPress={() => setResolutionLabel(r.label)}
-              />
-            ))}
-          </ChipRow>
-
-          <SectionLabel tone="sub">Bitrate</SectionLabel>
-          <ChipRow>
-            <Chip label="None" active={bitrate == null} onPress={() => setBitrate(null)} />
-            {BITRATE_OPTIONS.map(b => (
-              <Chip
-                key={b.value}
-                label={b.label}
-                active={bitrate === b.value}
-                onPress={() => setBitrate(b.value)}
-              />
-            ))}
-          </ChipRow>
+          <ListRow
+            icon={<ResolutionIcon size={19} color={t.accent} />}
+            label="Resolution"
+            value={resolutionLabel ?? 'None'}
+            onPress={() => setEditorPicker('resolution')}
+          />
+          <ListRow
+            icon={<BitrateIcon size={19} color={t.accent} />}
+            label="Bitrate"
+            value={pickerLabel(BITRATE_PICKER, bitrate)}
+            onPress={() => setEditorPicker('bitrate')}
+          />
         </Card>
         </Reveal>
       </ScrollView>
@@ -367,6 +361,62 @@ export default function TemplateEditorScreen({route, navigation}) {
           onPress={handleSave}
         />
       </View>
+
+      <OptionPickerSheet
+        visible={editorPicker === 'scoring'}
+        title="Scoring"
+        options={SCORING_OPTIONS}
+        selectedValue={!!goldenPoint}
+        onSelect={v => {
+          setGoldenPoint(v);
+          setEditorPicker(null);
+        }}
+        onClose={() => setEditorPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={editorPicker === 'sets'}
+        title="Match length"
+        options={SETS_OPTIONS}
+        selectedValue={setsToWin}
+        onSelect={v => {
+          setSetsToWin(v);
+          setEditorPicker(null);
+        }}
+        onClose={() => setEditorPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={editorPicker === 'platform'}
+        title="Stream platform"
+        options={PLATFORM_PICKER}
+        selectedValue={streamPlatform}
+        onSelect={v => {
+          setStreamPlatform(v);
+          setEditorPicker(null);
+        }}
+        onClose={() => setEditorPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={editorPicker === 'resolution'}
+        title="Resolution"
+        options={RESOLUTION_PICKER}
+        selectedValue={resolutionLabel}
+        onSelect={v => {
+          setResolutionLabel(v);
+          setEditorPicker(null);
+        }}
+        onClose={() => setEditorPicker(null)}
+      />
+      <OptionPickerSheet
+        visible={editorPicker === 'bitrate'}
+        title="Bitrate"
+        options={BITRATE_PICKER}
+        selectedValue={bitrate}
+        onSelect={v => {
+          setBitrate(v);
+          setEditorPicker(null);
+        }}
+        onClose={() => setEditorPicker(null)}
+      />
 
       <TeamPicker
         visible={!!teamPicker}
