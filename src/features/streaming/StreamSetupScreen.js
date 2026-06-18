@@ -159,19 +159,22 @@ export default function StreamSetupScreen({route, navigation}) {
   const [connecting, setConnecting] = useState(false);
   const [resolvingDest, setResolvingDest] = useState(false);
 
-  // Restore a persisted Twitch connection so "Connected" survives restarts.
+  // Restore persisted OAuth connections (Twitch, YouTube) so "Connected"
+  // survives restarts.
   useEffect(() => {
     let cancelled = false;
-    getConnection('twitch')
-      .then(c => {
-        if (!cancelled && c?.user) {
-          setConnections(prev => ({
-            ...prev,
-            twitch: {title: c.user.displayName, login: c.user.login, avatarUrl: c.user.avatarUrl},
-          }));
-        }
-      })
-      .catch(() => {});
+    ['twitch', 'youtube'].forEach(pid => {
+      getConnection(pid)
+        .then(c => {
+          if (!cancelled && c?.user) {
+            setConnections(prev => ({
+              ...prev,
+              [pid]: {title: c.user.displayName, login: c.user.login, avatarUrl: c.user.avatarUrl},
+            }));
+          }
+        })
+        .catch(() => {});
+    });
     return () => {
       cancelled = true;
     };
@@ -333,7 +336,7 @@ export default function StreamSetupScreen({route, navigation}) {
     try {
       if (platform.oauth === 'youtube') {
         const {channel} = await connectYouTube();
-        setConnections(c => ({...c, youtube: {title: channel.title}}));
+        setConnections(c => ({...c, youtube: {title: channel.title, avatarUrl: channel.avatarUrl}}));
       } else if (platform.oauth === 'twitch') {
         const {user} = await connectTwitch();
         setConnections(c => ({

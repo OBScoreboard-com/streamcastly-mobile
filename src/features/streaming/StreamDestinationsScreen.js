@@ -13,7 +13,7 @@ import {
 } from '../../components/ui';
 import {PLATFORMS} from './platforms';
 import {PlatformGlyph} from './platformIcons';
-import {getConnection, saveConnection, clearConnection} from './connections';
+import {getConnection, clearConnection} from './connections';
 import {connectTwitch, disconnectTwitch} from './twitchLive';
 import {connectYouTube} from './youtubeLive';
 import styles from './StreamDestinationsScreen.styles';
@@ -47,8 +47,7 @@ export default function StreamDestinationsScreen({navigation}) {
         if (p.oauth === 'twitch') {
           await connectTwitch(); // persists its own connection
         } else if (p.oauth === 'youtube') {
-          const {channel} = await connectYouTube();
-          await saveConnection('youtube', {user: {displayName: channel.title}});
+          await connectYouTube(); // persists its own connection
         }
         await refresh();
       } catch (e) {
