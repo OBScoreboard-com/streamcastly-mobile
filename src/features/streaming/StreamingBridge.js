@@ -103,6 +103,18 @@ export function setAdaptiveEnabled(enabled) {
   StreamingModule.setAdaptiveEnabled(!!enabled);
 }
 
+// Mute/unmute the mic on the live stream. No-op on older binaries.
+export function setMuted(value) {
+  if (!StreamingModule || !StreamingModule.setMuted) return;
+  StreamingModule.setMuted(!!value);
+}
+
+// Toggle the back-camera torch ("flash"). No-op on older binaries.
+export function setTorch(on) {
+  if (!StreamingModule || !StreamingModule.setTorch) return;
+  StreamingModule.setTorch(!!on);
+}
+
 /**
  * Tell native compositing where on the frame to draw the overlay PNG.
  * Anchor is one of the 6-point values used by the JS overlayPosition helper:
@@ -146,6 +158,8 @@ export default {
   setOverlayVisible,
   setOverlayPosition,
   setAdaptiveEnabled,
+  setMuted,
+  setTorch,
   switchCamera,
   focusAt,
   setZoom,

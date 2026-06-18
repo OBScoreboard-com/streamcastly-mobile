@@ -1,6 +1,7 @@
 import React from 'react';
 import Svg, {Path} from 'react-native-svg';
 import {LiveIcon} from '../../components/ui';
+import {useTheme} from '../../theme/ThemeContext';
 
 // Brand marks for the streaming destinations, drawn as real SVG glyphs
 // (paths from the open-source simple-icons set) rather than emoji — keeps the
@@ -46,16 +47,20 @@ export function TikTokMark({size = 26, color = '#FFFFFF'}) {
 const GLYPHS = {
   youtube: {Mark: YouTubeMark, color: '#FF0000'},
   twitch: {Mark: TwitchMark, color: '#9146FF'},
-  tiktok: {Mark: TikTokMark, color: '#FFFFFF'},
+  // TikTok's mark is monochrome — render it in the theme text colour so it
+  // stays visible on both light and dark surfaces (fixed white vanished in
+  // light mode). All PlatformGlyph call sites are on themed screens.
+  tiktok: {Mark: TikTokMark, mono: true},
 };
 
 // Renders the brand mark for a platform id, falling back to a neutral
 // broadcast icon (in the app accent) for destinations without a logo.
 export function PlatformGlyph({id, size = 26, accent}) {
+  const {palette: t} = useTheme();
   const entry = GLYPHS[id];
   if (entry) {
-    const {Mark, color} = entry;
-    return <Mark size={size} color={color} />;
+    const {Mark, color, mono} = entry;
+    return <Mark size={size} color={mono ? t.text : color} />;
   }
-  return <LiveIcon size={size - 2} color={accent} strokeWidth={2} />;
+  return <LiveIcon size={size - 2} color={accent ?? t.accent} strokeWidth={2} />;
 }

@@ -46,6 +46,10 @@ import {
   MoreIcon,
   StopIcon,
   LiveIcon,
+  MicIcon,
+  MicOffIcon,
+  FlashlightIcon,
+  WifiOffIcon,
   dialog,
 } from '../../components/ui';
 
@@ -74,7 +78,7 @@ export default function StreamScreen({ route, navigation }) {
   const Scoreboard = template.component;
 
   const {
-    status, bitrate, duration, error, thermalThrottle, health, audioLevel,
+    status, bitrate, duration, error, fatalError, thermalThrottle, health, audioLevel,
     reconnectAttempt, reconnectMax, connectionResult, reconnectNow,
     startPreview, startStream, stopStream, updateOverlay,
   } = useStreaming();
@@ -283,10 +287,30 @@ export default function StreamScreen({ route, navigation }) {
   const handleSwitchCamera = useCallback(async () => {
     try {
       zoomFactorRef.current = 1.0;
+      // Flipping to the front camera kills the torch — reflect that in the UI.
+      setTorchOn(false);
       await StreamingBridge.switchCamera();
     } catch (e) {
       dialog.alert('Switch failed', e?.message || 'Could not switch camera');
     }
+  }, []);
+
+  // Live quick toggles — mic mute + torch ("flash").
+  const [muted, setMuted] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const handleToggleMute = useCallback(() => {
+    setMuted(m => {
+      const next = !m;
+      StreamingBridge.setMuted(next);
+      return next;
+    });
+  }, []);
+  const handleToggleFlash = useCallback(() => {
+    setTorchOn(on => {
+      const next = !on;
+      StreamingBridge.setTorch(next);
+      return next;
+    });
   }, []);
 
   // Slow pulse halo behind the GO LIVE dot — signals "ready to broadcast".
@@ -581,14 +605,34 @@ export default function StreamScreen({ route, navigation }) {
         <View style={styles.topBarSpacer} />
       </View>
 
-      {/* Camera flip — bottom-left over the feed, freeing the top-right. */}
-      <TouchableOpacity
-        onPress={handleSwitchCamera}
-        style={[styles.flipBtn, { left: insets.left + 14, bottom: insets.bottom + 14 }]}
-        accessibilityRole="button"
-        accessibilityLabel="Switch camera">
-        <SwitchCameraIcon size={20} color="#F4F2EE" />
-      </TouchableOpacity>
+      {/* Quick controls — bottom-left over the feed: flash · mic · flip. */}
+      <View style={[styles.leftControls, { left: insets.left + 14, bottom: insets.bottom + 14 }]}>
+        <TouchableOpacity
+          onPress={handleToggleFlash}
+          style={[styles.ctrlBtn, torchOn && styles.ctrlBtnActive]}
+          accessibilityRole="button"
+          accessibilityLabel={torchOn ? 'Turn off flash' : 'Turn on flash'}>
+          <FlashlightIcon size={19} color={torchOn ? '#0C1116' : '#F4F2EE'} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleToggleMute}
+          style={[styles.ctrlBtn, muted && styles.ctrlBtnDanger]}
+          accessibilityRole="button"
+          accessibilityLabel={muted ? 'Unmute microphone' : 'Mute microphone'}>
+          {muted ? (
+            <MicOffIcon size={19} color="#fff" />
+          ) : (
+            <MicIcon size={19} color="#F4F2EE" />
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleSwitchCamera}
+          style={styles.ctrlBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Switch camera">
+          <SwitchCameraIcon size={20} color="#F4F2EE" />
+        </TouchableOpacity>
+      </View>
 
       {/* ── SCOREBOARD OVERLAY — positioned at the user-chosen anchor.
             Native compositing uses the same anchor (see setOverlayPosition
@@ -833,6 +877,29 @@ export default function StreamScreen({ route, navigation }) {
           <Text style={styles.endingText}>Ending live broadcast…</Text>
         </View>
       )}
+
+      {/* Friendly retry when the broadcast was rejected (bad key / account). */}
+      {fatalError && !streamEnded && !ending ? (
+        <View style={styles.errorOverlay}>
+          <View style={styles.errorIconWrap}>
+            <WifiOffIcon size={28} color="#F23B47" />
+          </View>
+          <Text style={styles.errorTitle}>Couldn't go live</Text>
+          <Text style={styles.errorMessage}>{fatalError}</Text>
+          <View style={styles.endedActions}>
+            <TouchableOpacity style={styles.endedBtn} onPress={handleStart}>
+              <LiveIcon size={16} color="#fff" />
+              <Text style={styles.endedBtnText}>TRY AGAIN</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.endedBtn, styles.endedBtnSecondary]}
+              onPress={() => navigation.goBack()}>
+              <BackIcon size={16} color="#F4F2EE" />
+              <Text style={styles.endedBtnText}>BACK TO SETUP</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1192,10 +1259,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   topBarSpacer: { width: 40 },
-  // Camera-flip button — floats bottom-left over the feed (left/bottom set
-  // inline from the safe-area insets).
-  flipBtn: {
+  // Quick-control cluster — floats bottom-left over the feed (left/bottom set
+  // inline from the safe-area insets): flash · mic · flip.
+  leftControls: {
     position: 'absolute',
+    alignItems: 'center',
+    gap: 10,
+    zIndex: 15,
+  },
+  ctrlBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -1204,7 +1276,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15,15,18,0.78)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
-    zIndex: 15,
+  },
+  ctrlBtnActive: {
+    backgroundColor: '#F4F2EE',
+    borderColor: '#F4F2EE',
+  },
+  ctrlBtnDanger: {
+    backgroundColor: 'rgba(242,59,71,0.9)',
+    borderColor: 'rgba(242,59,71,0.9)',
   },
   focusReticle: {
     position: 'absolute',
@@ -1445,5 +1524,33 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 17,
     fontWeight: '600',
+  },
+  errorOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(8,10,14,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+    gap: 12,
+  },
+  errorIconWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(242,59,71,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(242,59,71,0.4)',
+    marginBottom: 4,
+  },
+  errorTitle: {color: '#fff', fontSize: 18, fontWeight: '800', letterSpacing: -0.3},
+  errorMessage: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 13.5,
+    lineHeight: 19,
+    textAlign: 'center',
+    maxWidth: 460,
+    marginBottom: 8,
   },
 });

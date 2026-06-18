@@ -31,6 +31,8 @@ RCT_EXTERN_METHOD(updateOverlay:(NSString *)base64Png)
 RCT_EXTERN_METHOD(setOverlayVisible:(BOOL)visible)
 RCT_EXTERN_METHOD(setOverlayPosition:(NSString *)anchor)
 RCT_EXTERN_METHOD(setAdaptiveEnabled:(BOOL)enabled)
+RCT_EXTERN_METHOD(setMuted:(BOOL)value)
+RCT_EXTERN_METHOD(setTorch:(BOOL)on)
 
 RCT_EXTERN_METHOD(switchCamera:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(focusAt:(nonnull NSNumber *)x y:(nonnull NSNumber *)y)

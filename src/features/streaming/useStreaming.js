@@ -23,6 +23,8 @@ export default function useStreaming() {
   const [bitrate, setBitrate] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState(null);
+  // Terminal go-live failure surfaced for a friendly retry (publish rejected).
+  const [fatalError, setFatalError] = useState(null);
   const [thermalThrottle, setThermalThrottle] = useState(false);
   const [targetBitrate, setTargetBitrate] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -201,6 +203,16 @@ export default function useStreaming() {
         if (intentionalStopRef.current || backgroundedRef.current) {
           return;
         }
+        // Terminal failure (e.g. the server rejected the publish) — surface it
+        // for a friendly retry instead of looping the reconnect machinery.
+        if (data?.fatal) {
+          R.current.cancel();
+          stopDurationTimer();
+          wasLiveRef.current = false;
+          setStatus(STREAM_STATUS.ERROR);
+          setFatalError(data?.message || 'The stream was rejected.');
+          return;
+        }
         if (wasLiveRef.current && lastArgsRef.current) {
           // Treat as a failed attempt — keep the reconnect cycle going.
           if (reconnectingRef.current) R.current.scheduleNext();
@@ -243,6 +255,7 @@ export default function useStreaming() {
     try {
       setStatus(STREAM_STATUS.CONNECTING);
       setError(null);
+      setFatalError(null);
       setDuration(0);
       setConnectionResult(null);
       setTargetBitrate(config?.bitrate ?? 0);
@@ -275,6 +288,7 @@ export default function useStreaming() {
     setThermalThrottle(false);
     setAudioLevel(0);
     setError(null);
+    setFatalError(null);
     setConnectionResult(null);
     if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -292,6 +306,7 @@ export default function useStreaming() {
   const reconnectNow = useCallback(() => {
     intentionalStopRef.current = false;
     setError(null);
+    setFatalError(null);
     setConnectionResult(null);
     R.current.start();
   }, []);
@@ -342,6 +357,7 @@ export default function useStreaming() {
     bitrate,
     duration,
     error,
+    fatalError,
     thermalThrottle,
     health,
     audioLevel,

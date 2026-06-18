@@ -65,6 +65,9 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   // When false, the adaptive bitrate ladder is disabled and the encoder holds
   // the target bitrate ("Constant" video quality in setup). Default on.
   private var adaptiveEnabled = true
+  // When true, mic audio frames are dropped before reaching the encoder
+  // (live "mute" toggle). Default unmuted.
+  private var muted = false
   private var reconnectAttempts = 0
   private var reconnectTimer: Timer?
   private var bitrateTimer: Timer?
@@ -251,6 +254,30 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     sessionQueue.async { [weak self] in
       self?.adaptiveEnabled = enabled
       Self.log("adaptiveEnabled = \(enabled)")
+    }
+  }
+
+  // Mute/unmute the mic on the live stream.
+  @objc func setMuted(_ value: Bool) {
+    sessionQueue.async { [weak self] in
+      self?.muted = value
+      Self.log("muted = \(value)")
+    }
+  }
+
+  // Toggle the back-camera torch ("flash"). No-op on devices/cameras without
+  // a torch (e.g. the front camera).
+  @objc func setTorch(_ on: Bool) {
+    sessionQueue.async { [weak self] in
+      guard let device = self?.videoDeviceInput?.device, device.hasTorch else { return }
+      do {
+        try device.lockForConfiguration()
+        device.torchMode = on ? .on : .off
+        device.unlockForConfiguration()
+        Self.log("torch = \(on)")
+      } catch {
+        Self.log("torch toggle failed: \(error)")
+      }
     }
   }
 
@@ -478,6 +505,8 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     guard let stream = rtmpStream else { return }
 
     if output is AVCaptureAudioDataOutput {
+      // Live mute — drop mic frames before they reach the encoder.
+      if self.muted { return }
       // HaishinKit 2.x's RTMPStream.append(CMSampleBuffer) only routes media
       // type `.video` — audio sample buffers hit `default: break` and are
       // silently dropped. YouTube ingest won't go "live" until it sees audio,

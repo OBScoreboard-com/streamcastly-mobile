@@ -36,6 +36,8 @@ import {
   Gauge,
   Activity,
   Film,
+  MicOff,
+  Flashlight,
 } from 'lucide-react-native';
 
 // Single source of truth for line icons across the app. Every glyph comes
@@ -94,3 +96,5 @@ export const ResolutionIcon = make(Maximize);
 export const QualityIcon = make(Gauge);
 export const BitrateIcon = make(Activity);
 export const FrameRateIcon = make(Film);
+export const MicOffIcon = make(MicOff);
+export const FlashlightIcon = make(Flashlight);
