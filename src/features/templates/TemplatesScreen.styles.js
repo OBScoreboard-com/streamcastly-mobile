@@ -19,6 +19,7 @@ export default StyleSheet.create({
 
   cardHeader: {flexDirection: 'row', alignItems: 'center', marginBottom: 12},
   cardName: {fontSize: 16.5, fontWeight: '800', letterSpacing: -0.3, flex: 1},
+  headerGlyph: {marginRight: 10},
   playPill: {
     width: 34,
     height: 34,

@@ -11,6 +11,7 @@ import {
 import {useFocusEffect} from '@react-navigation/native';
 import {getTemplate as getScoreboardTemplate} from '../../components/scoreboards';
 import {listTemplates, deleteTemplate, subscribeTemplates} from './data';
+import {PlatformGlyph} from '../streaming/platformIcons';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
@@ -167,7 +168,6 @@ export default function TemplatesScreen({navigation}) {
               overlay?.name || 'Default overlay',
               tpl.goldenPoint ? 'Golden Point' : 'Advantage',
               `Best of ${tpl.setsToWin * 2 - 1}`,
-              ...(tpl.streamPlatform ? [tpl.streamPlatform] : []),
             ];
             return (
               <Reveal key={tpl.id} delay={Math.min(i, 6) * 55}>
@@ -192,6 +192,15 @@ export default function TemplatesScreen({navigation}) {
                         numberOfLines={1}>
                         {tpl.name}
                       </Text>
+                      {tpl.streamPlatform ? (
+                        <View style={styles.headerGlyph}>
+                          <PlatformGlyph
+                            id={tpl.streamPlatform}
+                            size={17}
+                            accent={t.accent}
+                          />
+                        </View>
+                      ) : null}
                       <View
                         style={[styles.playPill, {backgroundColor: accent}]}>
                         <PlayIcon size={16} color="#fff" strokeWidth={2.5} />
