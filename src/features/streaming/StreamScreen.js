@@ -177,12 +177,13 @@ export default function StreamScreen({ route, navigation }) {
           goldenPoint: !!goldenPoint,
           durationSec,
           streamedTo: platform ?? null,
+          watchUrl: watchUrl ?? null,
         });
       } catch (e) {
         dialog.alert('Save failed', e?.message || 'Could not save match.');
       }
     },
-    [teamA, teamB, sport, sourceTemplateId, goldenPoint, platform],
+    [teamA, teamB, sport, sourceTemplateId, goldenPoint, platform, watchUrl],
   );
 
   // Prompt to save once when the match ends.

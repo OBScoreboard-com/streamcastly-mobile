@@ -6,9 +6,11 @@ import {
   ScrollView,
   ActivityIndicator,
   RefreshControl,
+  Linking,
 } from 'react-native';
 import {listMatches, deleteMatch, subscribeMatches} from './data';
 import {useTheme} from '../../theme/ThemeContext';
+import {PlatformGlyph} from '../streaming/platformIcons';
 import {
   Screen,
   ScreenHeader,
@@ -17,6 +19,7 @@ import {
   Reveal,
   TrashIcon,
   HistoryIcon,
+  PlayIcon,
   dialog,
 } from '../../components/ui';
 import styles from './MatchHistoryScreen.styles';
@@ -140,7 +143,6 @@ export default function MatchHistoryScreen({navigation}) {
             `Sets ${setSummary(m.setHistory)}`,
             formatDuration(m.durationSec),
             ...(m.goldenPoint ? ['Golden Point'] : []),
-            ...(m.streamedTo ? [m.streamedTo] : []),
           ];
           return (
             <Reveal key={m.id} delay={Math.min(i, 6) * 50}>
@@ -153,14 +155,19 @@ export default function MatchHistoryScreen({navigation}) {
                 />
                 <View style={styles.cardBody}>
                   <View style={styles.cardHeader}>
-                    <View
-                      style={[
-                        styles.sportBadge,
-                        {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
-                      ]}>
-                      <Text style={[styles.sportText, {color: t.accent}]}>
-                        {(m.sport || 'padel').toUpperCase()}
-                      </Text>
+                    <View style={styles.headerLeft}>
+                      <View
+                        style={[
+                          styles.sportBadge,
+                          {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
+                        ]}>
+                        <Text style={[styles.sportText, {color: t.accent}]}>
+                          {(m.sport || 'padel').toUpperCase()}
+                        </Text>
+                      </View>
+                      {m.streamedTo ? (
+                        <PlatformGlyph id={m.streamedTo} size={16} accent={t.accent} />
+                      ) : null}
                     </View>
                     <Text style={[styles.date, {color: t.textSubtle}]}>
                       {formatDate(m.endedAt)}
@@ -190,6 +197,15 @@ export default function MatchHistoryScreen({navigation}) {
                         Winner: {winnerName}
                       </Text>
                     </View>
+                  ) : null}
+                  {m.watchUrl ? (
+                    <TouchableOpacity
+                      style={styles.watchLink}
+                      onPress={() => Linking.openURL(m.watchUrl).catch(() => {})}
+                      hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+                      <PlayIcon size={13} color={t.accent} />
+                      <Text style={[styles.watchText, {color: t.accent}]}>Watch</Text>
+                    </TouchableOpacity>
                   ) : null}
                 </View>
                 <TouchableOpacity

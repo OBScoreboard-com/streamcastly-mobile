@@ -14,6 +14,7 @@ function rowToMatch(r) {
     goldenPoint: !!r.golden_point,
     durationSec: r.duration_sec ?? 0,
     streamedTo: r.streamed_to ?? null,
+    watchUrl: r.watch_url ?? null,
     endedAt: r.ended_at,
   };
 }
@@ -44,6 +45,7 @@ export async function saveMatch(match) {
     golden_point: !!match.goldenPoint,
     duration_sec: Math.max(0, match.durationSec | 0),
     streamed_to: match.streamedTo ?? null,
+    watch_url: match.watchUrl ?? null,
     ended_at: match.endedAt ?? new Date().toISOString(),
   };
   const {data, error} = await supabase.from('matches').insert(row).select().single();

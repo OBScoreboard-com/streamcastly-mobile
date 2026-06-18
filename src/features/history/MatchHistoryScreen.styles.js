@@ -16,6 +16,7 @@ export default StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 8,
   },
+  headerLeft: {flexDirection: 'row', alignItems: 'center', gap: 8},
   sportBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -36,6 +37,8 @@ export default StyleSheet.create({
   winnerRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10},
   winnerDot: {width: 7, height: 7, borderRadius: 4},
   winner: {fontSize: 12.5, fontWeight: '700'},
+  watchLink: {flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10},
+  watchText: {fontSize: 13, fontWeight: '700'},
   deleteBtn: {
     justifyContent: 'center',
     alignItems: 'center',
