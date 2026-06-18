@@ -85,6 +85,7 @@ export default function OptionPickerSheet({visible, title, options = [], selecte
                 activeOpacity={0.7}
                 onPress={() => onSelect(opt.value)}
                 style={[styles.option, {borderColor: t.hairline}]}>
+                {opt.icon ? <View style={styles.optionIcon}>{opt.icon}</View> : null}
                 <View style={styles.optionText}>
                   <Text style={[styles.optionLabel, {color: active ? t.accent : t.text}]}>
                     {opt.label}
@@ -122,9 +123,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
     paddingVertical: 15,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  optionIcon: {width: 24, alignItems: 'center', justifyContent: 'center'},
   optionText: {flex: 1},
   optionLabel: {fontSize: 15.5, fontWeight: '700'},
   optionSub: {fontSize: 12.5, marginTop: 2},

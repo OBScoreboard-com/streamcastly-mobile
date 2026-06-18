@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {useAuth} from '../auth/AuthContext';
 import {PLATFORMS} from '../streaming/platforms';
+import {PlatformGlyph} from '../streaming/platformIcons';
 import {loadStreamKey, saveStreamKey, deleteStreamKey} from '../../utils/secureStorage';
 import {
   getPreferences,
@@ -257,7 +258,7 @@ export default function SettingsScreen({navigation}) {
           ) : (
             <>
               <ListRow
-                icon={<LiveIcon size={19} color={t.accent} />}
+                icon={<PlatformGlyph id={prefs.defaultPlatform} size={20} accent={t.accent} />}
                 label="Platform"
                 value={labelFor(PLATFORM_OPTIONS, prefs.defaultPlatform, 'YouTube')}
                 onPress={() => setDefaultPicker('platform')}
@@ -303,6 +304,9 @@ export default function SettingsScreen({navigation}) {
             const mask = keyStatus[p.id];
             return (
               <View key={p.id} style={styles.keyRow}>
+                <View style={styles.keyGlyph}>
+                  <PlatformGlyph id={p.id} size={22} accent={t.accent} />
+                </View>
                 <View style={styles.keyInfo}>
                   <Text style={[styles.keyPlatform, {color: t.text}]}>{p.label}</Text>
                   <Text style={[styles.keyValue, {color: t.textSubtle}]}>
@@ -382,7 +386,10 @@ export default function SettingsScreen({navigation}) {
       <OptionPickerSheet
         visible={defaultPicker === 'platform'}
         title="Default platform"
-        options={PLATFORM_OPTIONS}
+        options={PLATFORM_OPTIONS.map(o => ({
+          ...o,
+          icon: <PlatformGlyph id={o.value} size={20} accent={t.accent} />,
+        }))}
         selectedValue={prefs.defaultPlatform}
         onSelect={v => {
           updatePref('defaultPlatform', v, PREF_KEYS.defaultPlatform);

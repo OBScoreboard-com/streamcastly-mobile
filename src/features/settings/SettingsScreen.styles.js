@@ -20,7 +20,8 @@ export default StyleSheet.create({
 
   prefsSpinner: {marginVertical: 12},
   keyInfo: {flex: 1},
-  keyRow: {flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8},
+  keyGlyph: {width: 26, alignItems: 'center', justifyContent: 'center'},
+  keyRow: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8},
   keyPlatform: {fontSize: 14, fontWeight: '700'},
   keyValue: {fontSize: 12, marginTop: 2},
   keyActions: {flexDirection: 'row', gap: 8},

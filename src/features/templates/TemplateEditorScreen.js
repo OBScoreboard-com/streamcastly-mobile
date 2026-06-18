@@ -13,6 +13,7 @@ import {createTemplate, updateTemplate, getTemplate} from './data';
 import {uploadLogo, deleteLogo} from './logos';
 import TeamPicker from '../teams/TeamPicker';
 import {PLATFORMS} from '../streaming/platforms';
+import {PlatformGlyph} from '../streaming/platformIcons';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
@@ -28,7 +29,6 @@ import {
   CheckIcon,
   TrophyIcon,
   LayersIcon,
-  LiveIcon,
   ResolutionIcon,
   BitrateIcon,
   dialog,
@@ -316,7 +316,7 @@ export default function TemplateEditorScreen({route, navigation}) {
           </HelperText>
 
           <ListRow
-            icon={<LiveIcon size={19} color={t.accent} />}
+            icon={<PlatformGlyph id={streamPlatform} size={20} accent={t.accent} />}
             label="Platform"
             value={pickerLabel(PLATFORM_PICKER, streamPlatform)}
             onPress={() => setEditorPicker('platform')}
@@ -387,7 +387,10 @@ export default function TemplateEditorScreen({route, navigation}) {
       <OptionPickerSheet
         visible={editorPicker === 'platform'}
         title="Stream platform"
-        options={PLATFORM_PICKER}
+        options={PLATFORM_PICKER.map(o => ({
+          ...o,
+          icon: <PlatformGlyph id={o.value} size={20} accent={t.accent} />,
+        }))}
         selectedValue={streamPlatform}
         onSelect={v => {
           setStreamPlatform(v);
