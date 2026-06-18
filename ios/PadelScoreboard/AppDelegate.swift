@@ -5,11 +5,16 @@ import ReactAppDependencyProvider
 import GoogleSignIn
 
 @main
-class AppDelegate: UIResponder, UIApplicationDelegate {
+class AppDelegate: UIResponder, UIApplicationDelegate, RNAppAuthAuthorizationFlowManager {
   var window: UIWindow?
 
   var reactNativeDelegate: ReactNativeDelegate?
   var reactNativeFactory: RCTReactNativeFactory?
+
+  // Required by react-native-app-auth (YouTube Connect OAuth). RNAppAuth sets
+  // this while an authorization is in flight; the open-url handler below resumes
+  // the flow when the OAuth redirect comes back.
+  public weak var authorizationFlowManagerDelegate: RNAppAuthAuthorizationFlowManagerDelegate?
 
   func application(
     _ application: UIApplication,
@@ -38,6 +43,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     open url: URL,
     options: [UIApplication.OpenURLOptionsKey: Any] = [:]
   ) -> Bool {
+    // YouTube Connect (react-native-app-auth) gets first chance at the redirect.
+    if let authorizationFlowManagerDelegate = self.authorizationFlowManagerDelegate {
+      if authorizationFlowManagerDelegate.resumeExternalUserAgentFlow(with: url) {
+        return true
+      }
+    }
+    // Otherwise fall back to Google Sign-In (app login).
     return GIDSignIn.sharedInstance.handle(url)
   }
 }
