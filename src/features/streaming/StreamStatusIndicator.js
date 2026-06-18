@@ -27,6 +27,10 @@ function formatBitrate(bps) {
   return `${bps} bps`;
 }
 
+// Live HUD status chip — PRISM-style (3322): a prominent red "REC" pill
+// (pulsing dot + LIVE + timer) followed by a slim, muted metrics row
+// (bitrate · resolution · health). When not live it collapses to a single
+// status dot + label.
 export default function StreamStatusIndicator({
   status,
   duration,
@@ -50,66 +54,48 @@ export default function StreamStatusIndicator({
     if (isLive || isReconnecting) {
       const pulse = Animated.loop(
         Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 0.3,
-            duration: 600,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 600,
-            useNativeDriver: true,
-          }),
+          Animated.timing(pulseAnim, {toValue: 0.3, duration: 600, useNativeDriver: true}),
+          Animated.timing(pulseAnim, {toValue: 1, duration: 600, useNativeDriver: true}),
         ]),
       );
       pulse.start();
       return () => pulse.stop();
-    } else {
-      pulseAnim.setValue(1);
     }
+    pulseAnim.setValue(1);
   }, [isLive, isReconnecting, pulseAnim]);
 
   return (
     <View style={styles.container}>
-      <Animated.View
+      {/* Status chip — tinted red when live for the REC look. */}
+      <View
         style={[
-          styles.dot,
-          {backgroundColor: config.color, opacity: pulseAnim},
-        ]}
-      />
-      <Text style={[styles.label, {color: config.color}]}>{label}</Text>
-
-      {isLive && (
-        <>
-          <View style={styles.separator} />
+          styles.statusChip,
+          isLive && {backgroundColor: 'rgba(242,59,71,0.16)', borderColor: 'rgba(242,59,71,0.45)'},
+        ]}>
+        <Animated.View style={[styles.dot, {backgroundColor: config.color, opacity: pulseAnim}]} />
+        <Text style={[styles.label, {color: config.color}]}>{label}</Text>
+        {isLive && (
           <Text style={styles.duration}>{formatDuration(duration)}</Text>
-          {bitrate > 0 && (
-            <>
-              <View style={styles.separator} />
-              <Text style={styles.bitrate}>{formatBitrate(bitrate)}</Text>
-            </>
-          )}
-        </>
-      )}
+        )}
+      </View>
 
-      {isLive && videoHeight ? (
-        <View style={[styles.resBadge, styles.resBadgeRow]}>
-          <Text style={styles.resText}>{`${videoHeight}p`}</Text>
-          {thermalThrottle ? (
-            <ChevronDownIcon size={11} color="#fff" strokeWidth={2.5} />
+      {/* Slim metrics — only while live. */}
+      {isLive && (bitrate > 0 || videoHeight || (health && health !== 'good')) ? (
+        <View style={styles.metrics}>
+          {bitrate > 0 ? <Text style={styles.bitrate}>{formatBitrate(bitrate)}</Text> : null}
+          {videoHeight ? (
+            <View style={styles.resBadge}>
+              <Text style={styles.resText}>{`${videoHeight}p`}</Text>
+              {thermalThrottle ? (
+                <ChevronDownIcon size={11} color="#fff" strokeWidth={2.5} />
+              ) : null}
+            </View>
           ) : null}
-        </View>
-      ) : null}
-
-      {isLive && health && health !== 'good' ? (
-        <View
-          style={[
-            styles.healthBadge,
-            health === 'poor' ? styles.healthPoor : styles.healthFair,
-          ]}>
-          <Text style={styles.healthText}>
-            {health === 'poor' ? 'POOR' : 'FAIR'}
-          </Text>
+          {health && health !== 'good' ? (
+            <View style={[styles.healthBadge, health === 'poor' ? styles.healthPoor : styles.healthFair]}>
+              <Text style={styles.healthText}>{health === 'poor' ? 'POOR' : 'FAIR'}</Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -120,66 +106,47 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    borderRadius: 6,
-    paddingHorizontal: 10,
+    backgroundColor: 'rgba(10,13,18,0.72)',
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.10)',
+    paddingHorizontal: 6,
     paddingVertical: 5,
+    gap: 8,
+  },
+  statusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  separator: {
-    width: 1,
-    height: 12,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
+  dot: {width: 8, height: 8, borderRadius: 4},
+  label: {fontSize: 11, fontWeight: '800', letterSpacing: 1},
   duration: {
     color: '#fff',
     fontSize: 12,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  bitrate: {
-    color: '#aaa',
-    fontSize: 11,
-  },
-  resBadge: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 3,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    marginLeft: 4,
-  },
-  resBadgeRow: {flexDirection: 'row', alignItems: 'center', gap: 1},
-  resText: {
-    color: '#fff',
-    fontSize: 10,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    marginLeft: 1,
   },
-  healthBadge: {
-    borderRadius: 3,
+  metrics: {flexDirection: 'row', alignItems: 'center', gap: 7, paddingRight: 6},
+  bitrate: {color: '#9AA2AC', fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums']},
+  resBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+    borderRadius: 4,
     paddingHorizontal: 5,
     paddingVertical: 1,
-    marginLeft: 4,
   },
-  healthFair: {
-    backgroundColor: '#FFA000',
-  },
-  healthPoor: {
-    backgroundColor: '#DC2626',
-  },
-  healthText: {
-    color: '#fff',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
+  resText: {color: '#fff', fontSize: 10, fontWeight: '700'},
+  healthBadge: {borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1},
+  healthFair: {backgroundColor: '#FFA000'},
+  healthPoor: {backgroundColor: '#DC2626'},
+  healthText: {color: '#fff', fontSize: 10, fontWeight: '800', letterSpacing: 0.5},
 });

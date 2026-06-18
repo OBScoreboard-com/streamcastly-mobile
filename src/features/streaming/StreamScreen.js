@@ -15,6 +15,7 @@ import {
   Animated,
   Modal,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import StreamingBridge from './StreamingBridge';
 import { ensureStreamPermissions, showStreamPermissionAlert } from './permissions';
@@ -202,6 +203,10 @@ export default function StreamScreen({ route, navigation }) {
 
   const [overlayVisible, setOverlayVisible] = useState(true);
   const [streamEnded, setStreamEnded] = useState(false);
+  // 3-2-1 go-live countdown (null = not counting). Ending spinner overlay
+  // during teardown. Both are pure-UI overlays over the frozen feed.
+  const [countdown, setCountdown] = useState(null);
+  const [ending, setEnding] = useState(false);
   // True from screen focus until the native preview reports back that the
   // capture session is running. Drives the "Starting camera…" placeholder so
   // the brief camera warmup never reads as a broken black screen.
@@ -415,6 +420,22 @@ export default function StreamScreen({ route, navigation }) {
       showStreamPermissionAlert(neverAskAgain);
       return;
     }
+    // 3-2-1 countdown before publishing (PRISM 3305/3321), then go live.
+    await new Promise(resolve => {
+      let n = 3;
+      setCountdown(n);
+      const tick = () => {
+        n -= 1;
+        if (n > 0) {
+          setCountdown(n);
+          setTimeout(tick, 1000);
+        } else {
+          setCountdown(null);
+          resolve();
+        }
+      };
+      setTimeout(tick, 1000);
+    });
     setStreamEnded(false);
     setFinalDuration(0);
     await startStream(rtmpUrl, streamConfig);
@@ -431,7 +452,9 @@ export default function StreamScreen({ route, navigation }) {
         onPress: async () => {
           // Capture duration before stopStream resets it.
           setFinalDuration(duration);
+          setEnding(true);
           await stopStream();
+          setEnding(false);
           setStreamEnded(true);
 
           // If the match never reached a best-of win (typical for casual
@@ -774,6 +797,39 @@ export default function StreamScreen({ route, navigation }) {
               <Text style={styles.endedBtnText}>BACK TO SETUP</Text>
             </TouchableOpacity>
           </View>
+
+          {watchUrl ? (
+            <View style={styles.endedLinks}>
+              <TouchableOpacity
+                style={styles.endedLinkBtn}
+                onPress={() => Linking.openURL(watchUrl).catch(() => {})}>
+                <Text style={styles.endedLinkText}>Open URL</Text>
+              </TouchableOpacity>
+              <View style={styles.endedLinkDivider} />
+              <TouchableOpacity style={styles.endedLinkBtn} onPress={handleShareWatchUrl}>
+                <ShareIcon size={15} color="#F4F2EE" />
+                <Text style={styles.endedLinkText}>Share</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </View>
+      )}
+
+      {/* 3-2-1 go-live countdown — blocks the screen briefly before publish. */}
+      {countdown != null && (
+        <View style={styles.countdownOverlay}>
+          <View style={styles.countdownRing}>
+            <Text style={styles.countdownText}>{countdown}</Text>
+          </View>
+          <Text style={styles.countdownCaption}>Going live…</Text>
+        </View>
+      )}
+
+      {/* "Ending live broadcast…" spinner during teardown (PRISM 3309/3325). */}
+      {ending && (
+        <View style={styles.endingOverlay} pointerEvents="auto">
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.endingText}>Ending live broadcast…</Text>
         </View>
       )}
     </View>
@@ -1325,5 +1381,68 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 1.5,
+  },
+  endedLinks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 18,
+    gap: 4,
+  },
+  endedLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  endedLinkText: {
+    color: '#F4F2EE',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  endedLinkDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 16,
+    backgroundColor: 'rgba(255,255,255,0.20)',
+  },
+  countdownOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+  },
+  countdownRing: {
+    width: 116,
+    height: 116,
+    borderRadius: 58,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countdownText: {
+    color: '#fff',
+    fontSize: 56,
+    fontWeight: '300',
+    fontVariant: ['tabular-nums'],
+  },
+  countdownCaption: {
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+  },
+  endingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.82)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+  },
+  endingText: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '600',
   },
 });
