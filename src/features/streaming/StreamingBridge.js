@@ -145,6 +145,11 @@ export function setZoom(factor) {
   StreamingModule.setZoom(factor);
 }
 
+export function lockOrientation(orientation) {
+  if (!StreamingModule || !StreamingModule.lockOrientation) return;
+  StreamingModule.lockOrientation(orientation);
+}
+
 export function addEventListener(event, callback) {
   if (!emitter) return {remove: () => {}};
   return emitter.addListener(event, callback);
@@ -163,6 +168,7 @@ export default {
   switchCamera,
   focusAt,
   setZoom,
+  lockOrientation,
   addSecondaryDestination,
   addEventListener,
   STREAM_EVENTS,

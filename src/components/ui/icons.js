@@ -38,6 +38,7 @@ import {
   Film,
   MicOff,
   Flashlight,
+  ArrowUpDown,
 } from 'lucide-react-native';
 
 // Single source of truth for line icons across the app. Every glyph comes
@@ -98,3 +99,5 @@ export const BitrateIcon = make(Activity);
 export const FrameRateIcon = make(Film);
 export const MicOffIcon = make(MicOff);
 export const FlashlightIcon = make(Flashlight);
+export const SwapIcon = make(ArrowUpDown);
+

@@ -50,6 +50,7 @@ import {
   MicOffIcon,
   FlashlightIcon,
   WifiOffIcon,
+  SwapIcon,
   dialog,
 } from '../../components/ui';
 
@@ -73,6 +74,7 @@ export default function StreamScreen({ route, navigation }) {
     goldenPoint,
     setsToWin,
     sourceTemplateId,
+    fromPreview,
   } = route.params || {};
   const template = getTemplate(templateId);
   const Scoreboard = template.component;
@@ -191,6 +193,7 @@ export default function StreamScreen({ route, navigation }) {
   );
 
   const [overlayVisible, setOverlayVisible] = useState(true);
+  const [isCourtSwapped, setIsCourtSwapped] = useState(false);
   const [streamEnded, setStreamEnded] = useState(false);
   // 3-2-1 go-live countdown (null = not counting). Ending spinner overlay
   // during teardown. Both are pure-UI overlays over the frozen feed.
@@ -199,8 +202,9 @@ export default function StreamScreen({ route, navigation }) {
   // True from screen focus until the native preview reports back that the
   // capture session is running. Drives the "Starting camera…" placeholder so
   // the brief camera warmup never reads as a broken black screen.
-  const [cameraStarting, setCameraStarting] = useState(true);
+  const [cameraStarting, setCameraStarting] = useState(!fromPreview);
   const [finalDuration, setFinalDuration] = useState(0);
+  const isInitialFocusRef = useRef(true);
   // Bottom sheet of less-frequent actions (Reset, overlay toggle, share).
   // Decluttering the sidebar keeps the primary scoring controls high-contrast
   // and easy to hit during a match.
@@ -250,7 +254,11 @@ export default function StreamScreen({ route, navigation }) {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      setCameraStarting(true);
+      const shouldShowLoader = !fromPreview || !isInitialFocusRef.current;
+      if (shouldShowLoader) {
+        setCameraStarting(true);
+      }
+      isInitialFocusRef.current = false;
       (async () => {
         const { granted, neverAskAgain } = await ensureStreamPermissions();
         if (cancelled) return;
@@ -268,7 +276,7 @@ export default function StreamScreen({ route, navigation }) {
         cancelled = true;
         stopStream();
       };
-    }, [startPreview, stopStream]),
+    }, [startPreview, stopStream, fromPreview]),
   );
 
   // Push the chosen anchor down to native compositing. Re-emitted if the
@@ -284,15 +292,23 @@ export default function StreamScreen({ route, navigation }) {
   const [previewLayout, setPreviewLayout] = useState({ width: 0, height: 0 });
   const [focusReticle, setFocusReticle] = useState(null);
   const focusReticleOpacity = useRef(new Animated.Value(0)).current;
+  const [zoomFactor, setZoomFactor] = useState(1.0);
   const zoomFactorRef = useRef(1.0);
   const pinchStartDistRef = useRef(null);
   const pinchStartZoomRef = useRef(1.0);
   const MIN_ZOOM = 1.0;
   const MAX_ZOOM = 5.0;
 
+  const handleZoomPreset = useCallback((factor) => {
+    zoomFactorRef.current = factor;
+    setZoomFactor(factor);
+    StreamingBridge.setZoom(factor);
+  }, []);
+
   const handleSwitchCamera = useCallback(async () => {
     try {
       zoomFactorRef.current = 1.0;
+      setZoomFactor(1.0);
       // Flipping to the front camera kills the torch — reflect that in the UI.
       setTorchOn(false);
       await StreamingBridge.switchCamera();
@@ -381,6 +397,8 @@ export default function StreamScreen({ route, navigation }) {
             delay: 300,
             useNativeDriver: true,
           }).start(() => setFocusReticle(null));
+        } else {
+          setZoomFactor(zoomFactorRef.current);
         }
         pinchStartDistRef.current = null;
       },
@@ -391,7 +409,7 @@ export default function StreamScreen({ route, navigation }) {
   // If the hash didn't change, the captured PNG would be byte-identical, so we
   // skip the entire view-shot → base64 → native-decode round trip.
   const overlayHash =
-    `${overlayVisible ? 1 : 0}|${teamA}|${teamB}|${display.pointsA}|${display.pointsB}|` +
+    `${overlayVisible ? 1 : 0}|${isCourtSwapped ? 1 : 0}|${teamA}|${teamB}|${display.pointsA}|${display.pointsB}|` +
     `${score.gamesA}|${score.gamesB}|${score.setsA}|${score.setsB}|${score.servingTeam || ''}`;
 
   // Throttle window. Padel scoring is sparse but undo/reset can fire fast, and
@@ -495,10 +513,12 @@ export default function StreamScreen({ route, navigation }) {
   }, [stopStream, duration]);
 
   const handleStreamAgain = useCallback(async () => {
+    setCameraStarting(true);
     setStreamEnded(false);
     setFinalDuration(0);
     // Re-attach the camera session so the preview is live again before GO LIVE.
     await startPreview();
+    setCameraStarting(false);
   }, [startPreview]);
 
   const handleShareWatchUrl = useCallback(async () => {
@@ -577,12 +597,33 @@ export default function StreamScreen({ route, navigation }) {
             reconnectAttempt={reconnectAttempt}
             reconnectMax={reconnectMax}
           />
-          {status === STREAM_STATUS.LIVE && <AudioLevelMeter level={audioLevel} />}
+          {(status === STREAM_STATUS.LIVE || status === STREAM_STATUS.IDLE || status === STREAM_STATUS.CONNECTING || status === STREAM_STATUS.RECONNECTING) && !cameraStarting && !streamEnded && (
+            <AudioLevelMeter level={audioLevel} />
+          )}
         </View>
 
         {/* Spacer keeps the status indicator optically centred now that the
             camera-flip button has moved to the bottom-left corner. */}
         <View style={styles.topBarSpacer} />
+      </View>
+
+      {/* Zoom Presets — bottom-left, stacked vertically above quick controls */}
+      <View style={[styles.zoomHUD, { left: insets.left + 17, bottom: insets.bottom + 176 }]}>
+        {[1.0, 1.5, 2.5].map((factor) => {
+          const isSelected = Math.abs(zoomFactor - factor) < 0.1;
+          return (
+            <TouchableOpacity
+              key={factor}
+              onPress={() => handleZoomPreset(factor)}
+              style={[styles.zoomBtn, isSelected && styles.zoomBtnActive]}
+              accessibilityRole="button"
+              accessibilityLabel={`Zoom ${factor}x`}>
+              <Text style={[styles.zoomBtnText, isSelected && styles.zoomBtnTextActive]}>
+                {factor}x
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* Quick controls — bottom-left over the feed: flash · mic · flip. */}
@@ -618,18 +659,18 @@ export default function StreamScreen({ route, navigation }) {
             Native compositing uses the same anchor (see setOverlayPosition
             effect above), so the burned-in stream and on-screen layout match. */}
       {overlayVisible && (
-        <View style={anchorStyle(overlayPosition, insets)}>
+        <View style={anchorStyle(overlayPosition, insets)} pointerEvents="none">
           <Scoreboard
             ref={scoreBoardRef}
-            teamA={teamA}
-            teamB={teamB}
-            pointsA={display.pointsA}
-            pointsB={display.pointsB}
-            gamesA={score.gamesA}
-            gamesB={score.gamesB}
-            setsA={score.setsA}
-            setsB={score.setsB}
-            servingTeam={score.servingTeam}
+            teamA={isCourtSwapped ? teamB : teamA}
+            teamB={isCourtSwapped ? teamA : teamB}
+            pointsA={isCourtSwapped ? display.pointsB : display.pointsA}
+            pointsB={isCourtSwapped ? display.pointsA : display.pointsB}
+            gamesA={isCourtSwapped ? score.gamesB : score.gamesA}
+            gamesB={isCourtSwapped ? score.gamesA : score.gamesB}
+            setsA={isCourtSwapped ? score.setsB : score.setsA}
+            setsB={isCourtSwapped ? score.setsA : score.setsB}
+            servingTeam={score.servingTeam ? (score.servingTeam === 'A' ? (isCourtSwapped ? 'B' : 'A') : (isCourtSwapped ? 'A' : 'B')) : null}
             width={400}
           />
         </View>
@@ -644,15 +685,15 @@ export default function StreamScreen({ route, navigation }) {
           ref={viewShotRef}
           options={{ format: 'png', quality: 1.0, result: 'base64' }}>
           <Scoreboard
-            teamA={teamA}
-            teamB={teamB}
-            pointsA={display.pointsA}
-            pointsB={display.pointsB}
-            gamesA={score.gamesA}
-            gamesB={score.gamesB}
-            setsA={score.setsA}
-            setsB={score.setsB}
-            servingTeam={score.servingTeam}
+            teamA={isCourtSwapped ? teamB : teamA}
+            teamB={isCourtSwapped ? teamA : teamB}
+            pointsA={isCourtSwapped ? display.pointsB : display.pointsA}
+            pointsB={isCourtSwapped ? display.pointsA : display.pointsB}
+            gamesA={isCourtSwapped ? score.gamesB : score.gamesA}
+            gamesB={isCourtSwapped ? score.gamesA : score.gamesB}
+            setsA={isCourtSwapped ? score.setsB : score.setsA}
+            setsB={isCourtSwapped ? score.setsA : score.setsB}
+            servingTeam={score.servingTeam ? (score.servingTeam === 'A' ? (isCourtSwapped ? 'B' : 'A') : (isCourtSwapped ? 'A' : 'B')) : null}
             width={720}
           />
         </ViewShot>
@@ -693,26 +734,53 @@ export default function StreamScreen({ route, navigation }) {
           style={styles.sidebarScroll}
           contentContainerStyle={styles.sidebarScrollContent}
           showsVerticalScrollIndicator={false}>
-          <TeamScoreCard
-            label={(teamA || 'Team A').toUpperCase()}
-            point={display.pointsA}
-            games={score.gamesA}
-            sets={score.setsA}
-            tint="#4DABF7"
-            serving={score.servingTeam === 'A'}
-            disabled={score.matchOver}
-            onPress={() => awardPoint('A')}
-          />
-          <TeamScoreCard
-            label={(teamB || 'Team B').toUpperCase()}
-            point={display.pointsB}
-            games={score.gamesB}
-            sets={score.setsB}
-            tint="#22C55E"
-            serving={score.servingTeam === 'B'}
-            disabled={score.matchOver}
-            onPress={() => awardPoint('B')}
-          />
+          {isCourtSwapped ? (
+            <>
+              <TeamScoreCard
+                label={(teamB || 'Team B').toUpperCase()}
+                point={display.pointsB}
+                games={score.gamesB}
+                sets={score.setsB}
+                tint="#22C55E"
+                serving={score.servingTeam === 'B'}
+                disabled={score.matchOver}
+                onPress={() => awardPoint('B')}
+              />
+              <TeamScoreCard
+                label={(teamA || 'Team A').toUpperCase()}
+                point={display.pointsA}
+                games={score.gamesA}
+                sets={score.setsA}
+                tint="#4DABF7"
+                serving={score.servingTeam === 'A'}
+                disabled={score.matchOver}
+                onPress={() => awardPoint('A')}
+              />
+            </>
+          ) : (
+            <>
+              <TeamScoreCard
+                label={(teamA || 'Team A').toUpperCase()}
+                point={display.pointsA}
+                games={score.gamesA}
+                sets={score.setsA}
+                tint="#4DABF7"
+                serving={score.servingTeam === 'A'}
+                disabled={score.matchOver}
+                onPress={() => awardPoint('A')}
+              />
+              <TeamScoreCard
+                label={(teamB || 'Team B').toUpperCase()}
+                point={display.pointsB}
+                games={score.gamesB}
+                sets={score.setsB}
+                tint="#22C55E"
+                serving={score.servingTeam === 'B'}
+                disabled={score.matchOver}
+                onPress={() => awardPoint('B')}
+              />
+            </>
+          )}
 
           <View style={styles.actionRow}>
             <SquareIconBtn Icon={UndoIcon} caption="Undo" onPress={undo} disabled={!canUndo} />
@@ -756,6 +824,10 @@ export default function StreamScreen({ route, navigation }) {
           const next = !overlayVisible;
           setOverlayVisible(next);
           StreamingBridge.setOverlayVisible(next);
+        }}
+        isCourtSwapped={isCourtSwapped}
+        onToggleSwapSides={() => {
+          setIsCourtSwapped(prev => !prev);
         }}
         onResetScore={() => {
           setMoreOpen(false);
@@ -992,7 +1064,8 @@ function SquareIconBtn({ Icon, caption, onPress, disabled }) {
 // share). Backdrop dismisses. `supportedOrientations` lists every
 // orientation the host screen allows — StreamScreen is landscape-locked,
 // so only landscape values are needed.
-function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, onResetScore, canShare, onShare }) {
+function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare }) {
+  const insets = useSafeAreaInsets();
   return (
     <Modal
       visible={visible}
@@ -1001,7 +1074,16 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, o
       onRequestClose={onClose}
       supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}>
       <TouchableOpacity activeOpacity={1} style={sheetStyles.backdrop} onPress={onClose}>
-        <TouchableOpacity activeOpacity={1} style={sheetStyles.sheet} onPress={() => { }}>
+        <TouchableOpacity
+          activeOpacity={1}
+          style={[
+            sheetStyles.sheet,
+            {
+              paddingBottom: Math.max(18, insets.bottom + 8),
+              paddingHorizontal: Math.max(20, insets.left + 8),
+            }
+          ]}
+          onPress={() => { }}>
           <View style={sheetStyles.grip} />
           <Text style={sheetStyles.title}>More actions</Text>
 
@@ -1010,6 +1092,16 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, o
             label={overlayVisible ? 'Hide overlay from stream' : 'Show overlay on stream'}
             sub={overlayVisible ? 'Viewers will see the bare camera feed' : 'Restore the burned-in scoreboard'}
             onPress={onToggleOverlay}
+          />
+
+          <SheetRow
+            icon={<SwapIcon size={18} color="#fff" />}
+            label="Swap court sides"
+            sub={isCourtSwapped ? 'Swapped: Team B is left/top' : 'Standard: Team A is left/top'}
+            onPress={() => {
+              onToggleSwapSides();
+              onClose();
+            }}
           />
 
           {canShare ? (
@@ -1139,10 +1231,12 @@ const sheetStyles = StyleSheet.create({
     borderTopRightRadius: 20,
     borderTopWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
-    paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 18,
     gap: 8,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 540,
   },
   grip: {
     alignSelf: 'center',
@@ -1247,6 +1341,34 @@ const styles = StyleSheet.create({
     gap: 10,
     zIndex: 15,
   },
+  zoomHUD: {
+    position: 'absolute',
+    alignItems: 'center',
+    gap: 8,
+    zIndex: 15,
+  },
+  zoomBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15,15,18,0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  zoomBtnActive: {
+    backgroundColor: '#00F0FF',
+    borderColor: '#00F0FF',
+  },
+  zoomBtnText: {
+    color: '#F4F2EE',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  zoomBtnTextActive: {
+    color: '#0C1116',
+  },
   ctrlBtn: {
     width: 44,
     height: 44,
@@ -1276,12 +1398,18 @@ const styles = StyleSheet.create({
   // Covers the black camera view during the brief native warmup so the screen
   // reads as "loading" rather than broken. Sits behind the top bar / sidebar.
   cameraLoading: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
     justifyContent: 'center',
+    alignItems: 'center',
     backgroundColor: '#0B0E13',
     gap: 12,
-    zIndex: 50,
+    zIndex: 120,
   },
   cameraLoadingText: {
     color: 'rgba(255,255,255,0.75)',
@@ -1308,6 +1436,7 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
+    zIndex: 20,
     // width is set inline (SIDEBAR_WIDTH + safe-area inset). The top bar's
     // content (back button left, status pill centre) never reaches this right
     // column, so it only needs a small top inset — not full top-bar clearance.
@@ -1392,6 +1521,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    width: '100%',
+    height: '100%',
     backgroundColor: 'rgba(8,10,14,0.95)',
     justifyContent: 'center',
     alignItems: 'center',
@@ -1469,11 +1600,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.20)',
   },
   countdownOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
     backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
     justifyContent: 'center',
+    alignItems: 'center',
     gap: 18,
+    zIndex: 110,
   },
   countdownRing: {
     width: 116,
@@ -1497,11 +1635,18 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   endingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
     backgroundColor: 'rgba(0,0,0,0.82)',
-    alignItems: 'center',
     justifyContent: 'center',
+    alignItems: 'center',
     gap: 18,
+    zIndex: 130,
   },
   endingText: {
     color: '#fff',
@@ -1509,12 +1654,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   errorOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
     backgroundColor: 'rgba(8,10,14,0.92)',
-    alignItems: 'center',
     justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 32,
     gap: 12,
+    zIndex: 140,
   },
   errorIconWrap: {
     width: 60,

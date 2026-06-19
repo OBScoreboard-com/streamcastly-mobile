@@ -993,4 +993,29 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
       self?.bitrateTimer = nil
     }
   }
+
+  @objc func lockOrientation(_ orientation: NSString) {
+    DispatchQueue.main.async {
+      let mask: UIInterfaceOrientationMask
+      if orientation == "landscape" {
+        mask = .landscapeRight
+      } else {
+        mask = .portrait
+      }
+      
+      AppDelegate.orientationLock = mask
+      
+      if #available(iOS 16.0, *) {
+        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+          windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+            print("Geometry update failed: \(error)")
+          }
+        }
+      } else {
+        let value = mask == .portrait ? UIInterfaceOrientation.portrait.rawValue : UIInterfaceOrientation.landscapeRight.rawValue
+        UIDevice.current.setValue(value, forKey: "orientation")
+        UIViewController.attemptRotationToDeviceOrientation()
+      }
+    }
+  }
 }

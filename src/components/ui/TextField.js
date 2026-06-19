@@ -24,17 +24,6 @@ export default function TextField({
   const [focused, setFocused] = useState(false);
 
   const borderColor = focused ? t.accent : t.border;
-  // Soft accent glow lifts the focused field off the surface — the same
-  // depth language as the filled buttons.
-  const focusGlow = focused
-    ? {
-        shadowColor: t.accent,
-        shadowOpacity: 0.25,
-        shadowRadius: 10,
-        shadowOffset: {width: 0, height: 0},
-        elevation: 3,
-      }
-    : null;
 
   if (leftIcon || rightSlot) {
     return (
@@ -42,7 +31,6 @@ export default function TextField({
         style={[
           styles.wrap,
           {backgroundColor: t.inputBg, borderColor},
-          focusGlow,
           style,
         ]}>
         {leftIcon ? <View style={styles.leftIcon}>{leftIcon}</View> : null}
@@ -70,7 +58,6 @@ export default function TextField({
       style={[
         styles.input,
         {backgroundColor: t.inputBg, borderColor, color: t.text},
-        focusGlow,
         style,
       ]}
       onFocus={e => {

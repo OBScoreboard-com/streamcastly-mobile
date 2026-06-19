@@ -6,7 +6,7 @@ import Svg, {Path, Rect, Text as SvgText, Circle} from 'react-native-svg';
  * CourtBlue — blue/grey two-row template with two score columns.
  * 2 columns: games (left) + points (right). Sets are not displayed.
  */
-const VIEWBOX_W = 629.09;
+const VIEWBOX_W = 424.0;
 const VIEWBOX_H = 98.96;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
 // Roboto is Android's system default; iOS uses Helvetica. Without this split,

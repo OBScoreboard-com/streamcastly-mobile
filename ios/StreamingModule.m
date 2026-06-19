@@ -37,5 +37,6 @@ RCT_EXTERN_METHOD(setTorch:(BOOL)on)
 RCT_EXTERN_METHOD(switchCamera:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(focusAt:(nonnull NSNumber *)x y:(nonnull NSNumber *)y)
 RCT_EXTERN_METHOD(setZoom:(nonnull NSNumber *)factor)
+RCT_EXTERN_METHOD(lockOrientation:(NSString *)orientation)
 
 @end

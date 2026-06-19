@@ -135,11 +135,11 @@ export default function AppNavigator() {
     <Stack.Navigator screenOptions={{headerShown: false, orientation: 'portrait'}}>
       {user ? (
         <>
-          <Stack.Screen name="MainTabs" component={MainTabs} />
-          <Stack.Screen name="TemplateEditor" component={TemplateEditorScreen} />
-          <Stack.Screen name="StreamSetup" component={StreamSetupScreen} />
-          <Stack.Screen name="StreamDestinations" component={StreamDestinationsScreen} />
-          <Stack.Screen name="OverlaySelect" component={OverlaySelectScreen} />
+          <Stack.Screen name="MainTabs" component={MainTabs} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="TemplateEditor" component={TemplateEditorScreen} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="StreamSetup" component={StreamSetupScreen} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="StreamDestinations" component={StreamDestinationsScreen} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="OverlaySelect" component={OverlaySelectScreen} options={{orientation: 'portrait'}} />
           <Stack.Screen
             name="StreamPreview"
             component={StreamPreviewScreen}
@@ -152,12 +152,12 @@ export default function AppNavigator() {
             component={StreamScreen}
             options={{orientation: 'landscape', gestureEnabled: false}}
           />
-          <Stack.Screen name="TeamEditor" component={TeamEditorScreen} />
+          <Stack.Screen name="TeamEditor" component={TeamEditorScreen} options={{orientation: 'portrait'}} />
         </>
       ) : (
         <>
-          <Stack.Screen name="Login" component={LoginScreen} />
-          <Stack.Screen name="Register" component={RegisterScreen} />
+          <Stack.Screen name="Login" component={LoginScreen} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="Register" component={RegisterScreen} options={{orientation: 'portrait'}} />
         </>
       )}
     </Stack.Navigator>
