@@ -145,8 +145,8 @@ function DialogView({current, fade, scale, onDismiss}) {
               transform: [{scale}],
             },
           ]}>
-          {title ? <Text style={[styles.title, {color: t.text}]}>{title}</Text> : null}
-          {message ? <Text style={[styles.message, {color: t.textMuted}]}>{message}</Text> : null}
+          {title ? <Text style={[styles.title, {color: t.text, fontFamily: t.fontFamily}]}>{title}</Text> : null}
+          {message ? <Text style={[styles.message, {color: t.textMuted, fontFamily: t.fontFamily}]}>{message}</Text> : null}
           <View style={[styles.actions, isRow ? styles.actionsRow : styles.actionsCol]}>
             {buttons.map((b, i) => (
               <DialogButton key={i} button={b} t={t} row={isRow} onPress={() => press(b)} />
@@ -182,7 +182,7 @@ function DialogButton({button, t, row, onPress}) {
         row && styles.btnRow,
         {backgroundColor: bg, borderColor, borderWidth},
       ]}>
-      <Text style={[styles.btnText, {color}]} numberOfLines={1}>
+      <Text style={[styles.btnText, {color, fontFamily: t.fontFamily}]} numberOfLines={1}>
         {button.text}
       </Text>
     </TouchableOpacity>

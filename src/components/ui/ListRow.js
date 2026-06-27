@@ -34,12 +34,12 @@ export default function ListRow({icon, label, value, onPress, right, disabled, s
       ) : null}
       <View style={styles.textWrap}>
         {label != null ? (
-          <Text style={[styles.label, {color: t.textSubtle}]} numberOfLines={1}>
+          <Text style={[styles.label, {color: t.textSubtle, fontFamily: t.fontFamily}]} numberOfLines={1}>
             {label}
           </Text>
         ) : null}
         {typeof value === 'string' || typeof value === 'number' ? (
-          <Text style={[styles.value, {color: t.text}]} numberOfLines={1}>
+          <Text style={[styles.value, {color: t.text, fontFamily: t.fontFamily}]} numberOfLines={1}>
             {value}
           </Text>
         ) : (

@@ -28,7 +28,7 @@ export default function IconButton({icon, onPress, accessibilityLabel, size = 40
         style,
       ]}>
       {typeof icon === 'string' ? (
-        <Text style={[styles.glyph, {color: t.text}]}>{icon}</Text>
+        <Text style={[styles.glyph, {color: t.text, fontFamily: t.fontFamily}]}>{icon}</Text>
       ) : (
         icon
       )}

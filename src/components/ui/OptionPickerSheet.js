@@ -75,7 +75,7 @@ export default function OptionPickerSheet({visible, title, options = [], selecte
             },
           ]}>
           <View style={[styles.grabber, {backgroundColor: t.border}]} />
-          {title ? <Text style={[styles.title, {color: t.text}]}>{title}</Text> : null}
+          {title ? <Text style={[styles.title, {color: t.text, fontFamily: t.fontFamily}]}>{title}</Text> : null}
 
           {options.map(opt => {
             const active = opt.value === selectedValue;
@@ -87,11 +87,11 @@ export default function OptionPickerSheet({visible, title, options = [], selecte
                 style={[styles.option, {borderColor: t.hairline}]}>
                 {opt.icon ? <View style={styles.optionIcon}>{opt.icon}</View> : null}
                 <View style={styles.optionText}>
-                  <Text style={[styles.optionLabel, {color: active ? t.accent : t.text}]}>
+                  <Text style={[styles.optionLabel, {color: active ? t.accent : t.text, fontFamily: t.fontFamily}]}>
                     {opt.label}
                   </Text>
                   {opt.sublabel ? (
-                    <Text style={[styles.optionSub, {color: t.textSubtle}]}>{opt.sublabel}</Text>
+                    <Text style={[styles.optionSub, {color: t.textSubtle, fontFamily: t.fontFamily}]}>{opt.sublabel}</Text>
                   ) : null}
                 </View>
                 {active ? <CheckIcon size={18} color={t.accent} strokeWidth={2.5} /> : null}

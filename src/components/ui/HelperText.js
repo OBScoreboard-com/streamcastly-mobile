@@ -4,7 +4,7 @@ import {useTheme} from '../../theme/ThemeContext';
 
 export default function HelperText({children, style}) {
   const {palette: t} = useTheme();
-  return <Text style={[styles.text, {color: t.textFaint}, style]}>{children}</Text>;
+  return <Text style={[styles.text, {color: t.textFaint, fontFamily: t.fontFamily}, style]}>{children}</Text>;
 }
 
 const styles = StyleSheet.create({

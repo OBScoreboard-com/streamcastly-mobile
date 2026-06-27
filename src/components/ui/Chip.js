@@ -34,7 +34,7 @@ export function Chip({label, active, onPress, activeColor, disabled, style}) {
       <Text
         style={[
           styles.text,
-          {color: t.textMuted},
+          {color: t.textMuted, fontFamily: t.fontFamily},
           active && styles.textActive,
         ]}>
         {label}

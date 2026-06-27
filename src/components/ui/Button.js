@@ -77,6 +77,7 @@ export default function Button({
             style={[
               sizeStyle.text,
               variantStyle.text,
+              {fontFamily: t.fontFamily},
               textColor && {color: textColor},
             ]}>
             {content}

@@ -9,6 +9,8 @@ export const THEME_MODE_KEY = 'pref:themeMode';
 
 export const THEME_MODES = {SYSTEM: 'system', LIGHT: 'light', DARK: 'dark'};
 
+import {FONT_FAMILY} from './fonts';
+
 // Semantic palette tokens — screens reference these, not raw hex values.
 // Adding a new screen-level colour? Add the token here and update both
 // palettes so light/dark stay in sync.
@@ -19,6 +21,7 @@ export const THEME_MODES = {SYSTEM: 'system', LIGHT: 'light', DARK: 'dark'};
 // Keep light & dark in lockstep when adding tokens.
 const DARK = {
   mode: 'dark',
+  fontFamily: FONT_FAMILY,
   bg: '#0C1116',         // deep blue-black
   surface: '#151C24',    // panel
   surfaceAlt: '#151C24',
@@ -53,6 +56,7 @@ const DARK = {
 
 const LIGHT = {
   mode: 'light',
+  fontFamily: FONT_FAMILY,
   bg: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceAlt: '#FFFFFF',

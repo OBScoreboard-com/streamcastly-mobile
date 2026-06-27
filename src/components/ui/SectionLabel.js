@@ -10,7 +10,7 @@ export default function SectionLabel({children, tone = 'primary', style}) {
     <Text
       style={[
         tone === 'sub' ? styles.sub : styles.primary,
-        {color: t.textSubtle},
+        {color: t.textSubtle, fontFamily: t.fontFamily},
         style,
       ]}>
       {children}

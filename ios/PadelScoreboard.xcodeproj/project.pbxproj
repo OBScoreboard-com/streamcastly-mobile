@@ -9,9 +9,17 @@
 /* Begin PBXBuildFile section */
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		2958689763D52C751C5DF9B5 /* libPods-PadelScoreboard.a in Frameworks */ = {isa = PBXBuildFile; fileRef = D382E434C11DBC01566DC06F /* libPods-PadelScoreboard.a */; };
+		4AC2603450F54E02B76B125A /* Inter_18pt-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 6FE886853C9D405792DC894B /* Inter_18pt-Italic.ttf */; };
+		752436509E664BCF90A6F45D /* Inter_18pt-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0E3004CE1DD54A37AE5B5B63 /* Inter_18pt-Black.ttf */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
+		76457C3DBD9E432B9C3ACF72 /* Inter_18pt-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 68F5FEC745864373BC521306 /* Inter_18pt-Medium.ttf */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		91FEB68760BD60765DA319CC /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
+		B2325334BA8A4CE48939CC7C /* Inter_18pt-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E6D079640CD245B597E90527 /* Inter_18pt-SemiBold.ttf */; };
+		B894DC8A3EC84CDE874BB9E1 /* Inter_18pt-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E78016F636014F1A9B6F49BA /* Inter_18pt-BoldItalic.ttf */; };
+		C6B04EF7A1FE41CA814C39F8 /* Inter_18pt-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0CF4DE325DDB4830994FA6E1 /* Inter_18pt-ExtraBold.ttf */; };
+		E0FB998C5CA7404D8742DA2E /* Inter_18pt-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 35D5EDAF01464CE294DB2999 /* Inter_18pt-Bold.ttf */; };
+		E74CE3BFDE694001A63331B5 /* Inter_18pt-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D06E068E02E34474A84DBE81 /* Inter_18pt-Regular.ttf */; };
 		F2EB769C2F97D61900EE305A /* StreamingModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2EB769B2F97D61900EE305A /* StreamingModule.swift */; };
 		F2EB769E2F97D61F00EE305A /* StreamingModule.m in Sources */ = {isa = PBXBuildFile; fileRef = F2EB769D2F97D61F00EE305A /* StreamingModule.m */; };
 		F2EB76A22F97D64100EE305A /* CameraPreviewManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2EB76A12F97D64100EE305A /* CameraPreviewManager.swift */; };
@@ -19,15 +27,23 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0CF4DE325DDB4830994FA6E1 /* Inter_18pt-ExtraBold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-ExtraBold.ttf"; path = "../assets/fonts/Inter_18pt-ExtraBold.ttf"; sourceTree = "<group>"; };
+		0E3004CE1DD54A37AE5B5B63 /* Inter_18pt-Black.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-Black.ttf"; path = "../assets/fonts/Inter_18pt-Black.ttf"; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* PadelScoreboard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PadelScoreboard.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = PadelScoreboard/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = PadelScoreboard/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = PadelScoreboard/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		35D5EDAF01464CE294DB2999 /* Inter_18pt-Bold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-Bold.ttf"; path = "../assets/fonts/Inter_18pt-Bold.ttf"; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-PadelScoreboard.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-PadelScoreboard.debug.xcconfig"; path = "Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard.debug.xcconfig"; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-PadelScoreboard.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-PadelScoreboard.release.xcconfig"; path = "Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard.release.xcconfig"; sourceTree = "<group>"; };
+		68F5FEC745864373BC521306 /* Inter_18pt-Medium.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-Medium.ttf"; path = "../assets/fonts/Inter_18pt-Medium.ttf"; sourceTree = "<group>"; };
+		6FE886853C9D405792DC894B /* Inter_18pt-Italic.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-Italic.ttf"; path = "../assets/fonts/Inter_18pt-Italic.ttf"; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = PadelScoreboard/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = PadelScoreboard/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		D06E068E02E34474A84DBE81 /* Inter_18pt-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-Regular.ttf"; path = "../assets/fonts/Inter_18pt-Regular.ttf"; sourceTree = "<group>"; };
 		D382E434C11DBC01566DC06F /* libPods-PadelScoreboard.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-PadelScoreboard.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		E6D079640CD245B597E90527 /* Inter_18pt-SemiBold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-SemiBold.ttf"; path = "../assets/fonts/Inter_18pt-SemiBold.ttf"; sourceTree = "<group>"; };
+		E78016F636014F1A9B6F49BA /* Inter_18pt-BoldItalic.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-BoldItalic.ttf"; path = "../assets/fonts/Inter_18pt-BoldItalic.ttf"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F2EB769B2F97D61900EE305A /* StreamingModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingModule.swift; sourceTree = "<group>"; };
 		F2EB769D2F97D61F00EE305A /* StreamingModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StreamingModule.m; sourceTree = "<group>"; };
@@ -89,6 +105,7 @@
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				BBD78D7AC51CEA395F1C20DB /* Pods */,
+				A5BF196CEDE44EA48CB7D1E5 /* Resources */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -101,6 +118,21 @@
 				13B07F961A680F5B00A75B9A /* PadelScoreboard.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A5BF196CEDE44EA48CB7D1E5 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				0CF4DE325DDB4830994FA6E1 /* Inter_18pt-ExtraBold.ttf */,
+				E78016F636014F1A9B6F49BA /* Inter_18pt-BoldItalic.ttf */,
+				35D5EDAF01464CE294DB2999 /* Inter_18pt-Bold.ttf */,
+				68F5FEC745864373BC521306 /* Inter_18pt-Medium.ttf */,
+				0E3004CE1DD54A37AE5B5B63 /* Inter_18pt-Black.ttf */,
+				6FE886853C9D405792DC894B /* Inter_18pt-Italic.ttf */,
+				E6D079640CD245B597E90527 /* Inter_18pt-SemiBold.ttf */,
+				D06E068E02E34474A84DBE81 /* Inter_18pt-Regular.ttf */,
+			);
+			name = Resources;
 			sourceTree = "<group>";
 		};
 		BBD78D7AC51CEA395F1C20DB /* Pods */ = {
@@ -175,6 +207,14 @@
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				91FEB68760BD60765DA319CC /* PrivacyInfo.xcprivacy in Resources */,
+				C6B04EF7A1FE41CA814C39F8 /* Inter_18pt-ExtraBold.ttf in Resources */,
+				B894DC8A3EC84CDE874BB9E1 /* Inter_18pt-BoldItalic.ttf in Resources */,
+				E0FB998C5CA7404D8742DA2E /* Inter_18pt-Bold.ttf in Resources */,
+				76457C3DBD9E432B9C3ACF72 /* Inter_18pt-Medium.ttf in Resources */,
+				752436509E664BCF90A6F45D /* Inter_18pt-Black.ttf in Resources */,
+				4AC2603450F54E02B76B125A /* Inter_18pt-Italic.ttf in Resources */,
+				B2325334BA8A4CE48939CC7C /* Inter_18pt-SemiBold.ttf in Resources */,
+				E74CE3BFDE694001A63331B5 /* Inter_18pt-Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -205,9 +245,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -244,9 +288,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -277,7 +325,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = 57LG4B43KK;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = PadelScoreboard/Info.plist;
@@ -309,7 +357,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = 57LG4B43KK;
 				INFOPLIST_FILE = PadelScoreboard/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;

@@ -1,6 +1,7 @@
 import React, {forwardRef} from 'react';
-import {View, StyleSheet, Platform} from 'react-native';
+import {View, StyleSheet} from 'react-native';
 import Svg, {Rect, Text as SvgText, Circle} from 'react-native-svg';
+import {FONT_FAMILY} from '../../theme/fonts';
 
 /**
  * ClassicDark — ESPN-ticker style. Three columns: sets, games, points.
@@ -9,7 +10,7 @@ import Svg, {Rect, Text as SvgText, Circle} from 'react-native-svg';
 const VIEWBOX_W = 700;
 const VIEWBOX_H = 100;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
-const FONT = Platform.select({ios: 'Helvetica Neue', android: 'Roboto', default: 'sans-serif'});
+const FONT = FONT_FAMILY;
 
 const NAME_MAX_WIDTH = 410;
 const NAME_SQUEEZE_AT = 22;

@@ -36,7 +36,7 @@ export default function TextField({
         {leftIcon ? <View style={styles.leftIcon}>{leftIcon}</View> : null}
         <TextInput
           placeholderTextColor={placeholderTextColor ?? t.placeholder}
-          style={[styles.wrappedInput, {color: t.text}]}
+          style={[styles.wrappedInput, {color: t.text, fontFamily: t.fontFamily}]}
           onFocus={e => {
             setFocused(true);
             onFocus?.(e);
@@ -57,7 +57,7 @@ export default function TextField({
       placeholderTextColor={placeholderTextColor ?? t.placeholder}
       style={[
         styles.input,
-        {backgroundColor: t.inputBg, borderColor, color: t.text},
+        {backgroundColor: t.inputBg, borderColor, color: t.text, fontFamily: t.fontFamily},
         style,
       ]}
       onFocus={e => {

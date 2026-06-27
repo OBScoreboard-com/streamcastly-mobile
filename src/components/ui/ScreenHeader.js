@@ -35,12 +35,12 @@ export default function ScreenHeader({title, subtitle, onBack, right, align = 'c
       <View style={styles.rowLeft}>
         <View style={styles.leftBlock}>
           {onBack ? <View style={styles.backCircle}>{backButton}</View> : null}
-          <Text style={[styles.titleLeft, {color: t.text}]} numberOfLines={1}>
+          <Text style={[styles.titleLeft, {color: t.text, fontFamily: t.fontFamily}]} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
             <Text
-              style={[styles.subtitleLeft, {color: t.textSubtle}]}
+              style={[styles.subtitleLeft, {color: t.textSubtle, fontFamily: t.fontFamily}]}
               numberOfLines={1}>
               {subtitle}
             </Text>
@@ -56,11 +56,11 @@ export default function ScreenHeader({title, subtitle, onBack, right, align = 'c
       <View style={styles.side}>{onBack ? backButton : null}</View>
 
       <View style={styles.center}>
-        <Text style={[styles.title, {color: t.text}]} numberOfLines={1}>
+        <Text style={[styles.title, {color: t.text, fontFamily: t.fontFamily}]} numberOfLines={1}>
           {title}
         </Text>
         {subtitle ? (
-          <Text style={[styles.subtitle, {color: t.textSubtle}]} numberOfLines={1}>
+          <Text style={[styles.subtitle, {color: t.textSubtle, fontFamily: t.fontFamily}]} numberOfLines={1}>
             {subtitle}
           </Text>
         ) : null}

@@ -18,9 +18,9 @@ export default function EmptyState({icon, title, subtitle, children}) {
           {icon}
         </View>
       ) : null}
-      <Text style={[styles.title, {color: t.text}]}>{title}</Text>
+      <Text style={[styles.title, {color: t.text, fontFamily: t.fontFamily}]}>{title}</Text>
       {subtitle ? (
-        <Text style={[styles.subtitle, {color: t.textMuted}]}>{subtitle}</Text>
+        <Text style={[styles.subtitle, {color: t.textMuted, fontFamily: t.fontFamily}]}>{subtitle}</Text>
       ) : null}
       {children ? <View style={styles.actions}>{children}</View> : null}
     </View>
