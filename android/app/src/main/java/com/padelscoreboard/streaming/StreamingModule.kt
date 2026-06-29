@@ -211,8 +211,7 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
 
                 overlayFilter = ImageObjectFilterRender().also { filter ->
                     filter.setAlpha(1f)
-                    filter.setScale(35f, 12f)
-                    filter.setPosition(translateToFromAnchor(currentOverlayPosition))
+                    applyOverlayLayout(filter, currentOverlayPosition)
                     cam.glInterface.addFilter(filter)
                 }
 
@@ -310,7 +309,21 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun setOverlayPosition(anchor: String) {
         currentOverlayPosition = anchor
-        overlayFilter?.setPosition(translateToFromAnchor(anchor))
+        overlayFilter?.let { applyOverlayLayout(it, anchor) }
+    }
+
+    // Applies scale + position for the overlay filter. "fill" mode covers the
+    // whole frame (the overlay PNG is a full 16:9 stack canvas, same aspect as
+    // the encoded video, so 100% x 100% fills edge-to-edge without distortion);
+    // every other anchor uses the historical 35%-width scorebug layout.
+    private fun applyOverlayLayout(filter: ImageObjectFilterRender, anchor: String) {
+        if (anchor == "fill") {
+            filter.setScale(100f, 100f)
+            filter.setPosition(TranslateTo.CENTER)
+        } else {
+            filter.setScale(35f, 12f)
+            filter.setPosition(translateToFromAnchor(anchor))
+        }
     }
 
     // Maps the JS-side anchor string to RootEncoder's TranslateTo enum.

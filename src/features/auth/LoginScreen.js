@@ -103,7 +103,7 @@ export default function LoginScreen({navigation}) {
           <View style={styles.form}>
             <Reveal delay={0} style={styles.brandWrap}>
               <Image
-                source={require('../../assets/courtcast-logo.png')}
+                source={require('../../assets/images/streamcastly-logo.png')}
                 style={[styles.brandLogo, {shadowColor: t.accent}]}
                 resizeMode="cover"
               />

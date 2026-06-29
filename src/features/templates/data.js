@@ -1,10 +1,16 @@
 import {supabase} from '../auth/supabase';
 
 // Row shape (camelCase, what the app sees):
-//   { id, name, teamA, teamB, scoreboardId, overlayPosition, goldenPoint, setsToWin,
+//   { id, name, status, description, overlays, scoringConfig,
+//     teamA, teamB, scoreboardId, overlayPosition, goldenPoint, setsToWin,
 //     teamALogoUrl, teamBLogoUrl, teamAColor, teamBColor,
 //     streamPlatform, streamHandle, videoWidth, videoHeight, videoFps, videoBitrate,
 //     createdAt, updatedAt }
+//
+// `overlays` is the overlay STACK (0007): an array of instances
+//   { instanceId, catalogId, category, position, theme, visible, fields }.
+// `scoringConfig` is sport-driven scoring. The legacy scoreboardId /
+// overlayPosition / goldenPoint / setsToWin columns are kept and mirrored.
 //
 // Postgres columns are snake_case; map at the boundary.
 
@@ -13,6 +19,35 @@ function rowToTemplate(r) {
   return {
     id: r.id,
     name: r.name,
+    status: r.status ?? 'draft',
+    description: r.description ?? '',
+    streamType: r.stream_type ?? 'sports',
+    sport: r.sport ?? (r.stream_type === 'common' ? null : 'padel'),
+    commonConfig: r.common_config ?? {},
+    // Overlay STACK (0007). Falls back to a one-element stack synthesised from
+    // the legacy single-scoreboard columns if the row predates the backfill.
+    overlays: Array.isArray(r.overlays) && r.overlays.length
+      ? r.overlays
+      : r.scoreboard_id
+      ? [{
+          instanceId: `${r.scoreboard_id}-legacy`,
+          catalogId: r.scoreboard_id,
+          category: 'scoreboard',
+          position: r.overlay_position ?? 'bottom-left',
+          theme: null,
+          visible: true,
+          fields: {},
+        }]
+      : [],
+    scoringConfig: r.scoring_config ?? {
+      goldenPoint: !!r.golden_point,
+      setsToWin: r.sets_to_win ?? 2,
+    },
+    sponsorLogos: r.sponsor_logos ?? [],
+    flagA: r.flag_a ?? null,
+    flagB: r.flag_b ?? null,
+    seedA: r.seed_a ?? null,
+    seedB: r.seed_b ?? null,
     teamA: r.team_a ?? '',
     teamB: r.team_b ?? '',
     scoreboardId: r.scoreboard_id,
@@ -37,9 +72,21 @@ function rowToTemplate(r) {
 function templateToRow(t) {
   return {
     name: t.name ?? '',
+    status: t.status ?? 'draft',
+    description: t.description ?? null,
+    stream_type: t.streamType ?? 'sports',
+    sport: t.sport ?? (t.streamType === 'common' ? null : 'padel'),
+    common_config: t.commonConfig ?? {},
+    overlays: t.overlays ?? [],
+    scoring_config: t.scoringConfig ?? {},
+    sponsor_logos: t.sponsorLogos ?? [],
+    flag_a: t.flagA ?? null,
+    flag_b: t.flagB ?? null,
+    seed_a: t.seedA ?? null,
+    seed_b: t.seedB ?? null,
     team_a: t.teamA ?? '',
     team_b: t.teamB ?? '',
-    scoreboard_id: t.scoreboardId ?? 'classic-dark',
+    scoreboard_id: t.scoreboardId ?? 'court-blue',
     overlay_position: t.overlayPosition ?? 'bottom-left',
     golden_point: !!t.goldenPoint,
     sets_to_win: t.setsToWin ?? 2,

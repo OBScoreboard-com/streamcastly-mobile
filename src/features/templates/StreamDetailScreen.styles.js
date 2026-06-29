@@ -1,0 +1,49 @@
+import {StyleSheet} from 'react-native';
+
+// Layout only — colours from the theme at render time.
+export default StyleSheet.create({
+  scroll: {paddingHorizontal: 20, paddingTop: 4, paddingBottom: 40, gap: 16},
+  loadingWrap: {flex: 1, justifyContent: 'center'},
+
+  // Title / sport row
+  titleRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  sportBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 7,
+  },
+  sportBadgeText: {fontSize: 11, fontWeight: '800', letterSpacing: 0.5},
+
+  // Preview
+  preview: {
+    height: 150,
+    borderRadius: 14,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: '#0b0e16', // dark stage so overlays read like on camera
+  },
+  previewBg: {flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center'},
+  previewBgImage: {resizeMode: 'cover'},
+  previewEmpty: {fontSize: 13, fontWeight: '600'},
+
+  card: {gap: 14},
+  field: {gap: 6},
+
+  playersRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  playerName: {fontSize: 15, fontWeight: '700', flexShrink: 1},
+  vs: {fontSize: 12, fontWeight: '700', letterSpacing: 0.5, marginHorizontal: 2},
+
+  rallyNote: {fontSize: 13, lineHeight: 19},
+
+  footer: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerBtn: {flex: 1},
+});

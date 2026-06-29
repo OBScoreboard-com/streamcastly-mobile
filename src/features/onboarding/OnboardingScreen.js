@@ -176,7 +176,7 @@ export default function OnboardingScreen({onDone}) {
         {/* 0 — Welcome */}
         <Slide i={0} scrollX={scrollX} width={width}>
           <Image
-            source={require('../../assets/courtcast-logo.png')}
+            source={require('../../assets/images/streamcastly-logo.png')}
             style={[styles.brandLogo, {shadowColor: t.accent}]}
             resizeMode="cover"
           />

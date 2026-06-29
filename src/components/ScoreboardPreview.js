@@ -2,17 +2,49 @@ import React from 'react';
 import {View} from 'react-native';
 import {getTemplate} from './scoreboards';
 
-const SAMPLE = {
+// Two sample shapes — tennis-style boards show a point pill + game columns,
+// rally boards show per-game point columns. Chosen from the template's sports.
+const TENNIS_SAMPLE = {
   teamA: 'PLAYER A',
   teamB: 'PLAYER B',
-  pointsA: '30',
-  pointsB: '15',
+  pointsA: '40',
+  pointsB: '30',
   gamesA: 4,
   gamesB: 3,
   setsA: 1,
   setsB: 0,
+  sets: [
+    {a: 6, b: 4},
+    {a: 3, b: 2, current: true},
+  ],
+  clock: '06:24',
   servingTeam: 'A',
 };
+
+const RALLY_SAMPLE = {
+  teamA: 'PLAYER A',
+  teamB: 'PLAYER B',
+  pointsA: '11',
+  pointsB: '8',
+  gamesA: 0,
+  gamesB: 0,
+  setsA: 1,
+  setsB: 1,
+  sets: [
+    {a: 21, b: 19},
+    {a: 17, b: 21},
+    {a: 11, b: 8, current: true},
+  ],
+  servingTeam: 'A',
+};
+
+function sampleFor(tpl, sport) {
+  const sports = tpl.sports || [];
+  const rally = sport
+    ? !['padel', 'tennis'].includes(sport)
+    : !sports.some(s => s === 'padel' || s === 'tennis');
+  return rally ? RALLY_SAMPLE : TENNIS_SAMPLE;
+}
 
 /**
  * Renders a non-interactive preview of the given overlay using sample data.
@@ -24,17 +56,30 @@ export default function ScoreboardPreview({
   width = 320,
   teamA,
   teamB,
+  sport,
+  flagA,
+  flagB,
+  seedA,
+  seedB,
+  sponsors,
   style,
 }) {
   const tpl = getTemplate(scoreboardId);
   if (!tpl) return null;
   const Component = tpl.component;
+  const sample = sampleFor(tpl, sport);
   return (
     <View style={style}>
       <Component
-        {...SAMPLE}
-        teamA={teamA?.trim() || SAMPLE.teamA}
-        teamB={teamB?.trim() || SAMPLE.teamB}
+        {...sample}
+        {...(tpl.props || {})}
+        teamA={teamA?.trim() || sample.teamA}
+        teamB={teamB?.trim() || sample.teamB}
+        flagA={flagA ?? sample.flagA}
+        flagB={flagB ?? sample.flagB}
+        seedA={seedA ?? sample.seedA}
+        seedB={seedB ?? sample.seedB}
+        sponsors={sponsors ?? sample.sponsors}
         width={width}
       />
     </View>

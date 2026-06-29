@@ -1,0 +1,260 @@
+[
+  {
+    "id": "web-snow-blue-tier",
+    "name": "Snow Blue Tier",
+    "slug": "snow-blue-tier",
+    "category": "scoreboard"
+  },
+  {
+    "id": "web-aqua-slate",
+    "name": "Aqua Slate",
+    "slug": "aqua-slate",
+    "category": "scoreboard"
+  },
+  {
+    "id": "web-red-classic",
+    "name": "Red Classic",
+    "slug": "red-classic",
+    "category": "scoreboard"
+  },
+  {
+    "id": "web-padel-fullscreen",
+    "name": "Padel Fullscreen",
+    "slug": "padel-fullscreen",
+    "category": "scoreboard"
+  },
+  {
+    "id": "web-blue-announcement",
+    "name": "Blue Announcement",
+    "slug": "blue-announcement",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-black-pill",
+    "name": "Black Pill",
+    "slug": "black-pill",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-black-rect",
+    "name": "Black Rect",
+    "slug": "black-rect",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-blue-gray",
+    "name": "Blue Gray",
+    "slug": "blue-gray",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-blue-white",
+    "name": "Blue White",
+    "slug": "blue-white",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-colourful",
+    "name": "Colourful",
+    "slug": "colourful",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-green-light",
+    "name": "Green Light",
+    "slug": "green-light",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-light-dark",
+    "name": "Light Dark",
+    "slug": "light-dark",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-blue-red",
+    "name": "Blue Red",
+    "slug": "blue-red",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-blue-black-rect-announcement",
+    "name": "Blue Black Rect Announcement",
+    "slug": "blue-black-rect-announcement",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-sponsor-display",
+    "name": "Sponsor Display",
+    "slug": "sponsor-display",
+    "category": "sponsor"
+  },
+  {
+    "id": "web-title-fullscreen-black-gray",
+    "name": "Title Fullscreen Black Gray",
+    "slug": "title-fullscreen-black-gray",
+    "category": "title"
+  },
+  {
+    "id": "web-title-fullscreen-dark-blue",
+    "name": "Title Fullscreen Dark Blue",
+    "slug": "title-fullscreen-dark-blue",
+    "category": "title"
+  },
+  {
+    "id": "web-title-fullscreen-green-purple",
+    "name": "Title Fullscreen Green Purple",
+    "slug": "title-fullscreen-green-purple",
+    "category": "title"
+  },
+  {
+    "id": "web-title-fullscreen-pink-gray",
+    "name": "Title Fullscreen Pink Gray",
+    "slug": "title-fullscreen-pink-gray",
+    "category": "title"
+  },
+  {
+    "id": "web-title-fullscreen-blue-gray",
+    "name": "Title Fullscreen Blue Gray",
+    "slug": "title-fullscreen-blue-gray",
+    "category": "title"
+  },
+  {
+    "id": "web-rolling-text-1",
+    "name": "Rolling Text 1",
+    "slug": "rolling-text-1",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-rolling-text-2",
+    "name": "Rolling Text 2",
+    "slug": "rolling-text-2",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-youtube-subscribe-1",
+    "name": "YouTube Subscribe 1",
+    "slug": "youtube-subscribe-1",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-youtube-subscribe-2",
+    "name": "YouTube Subscribe 2",
+    "slug": "youtube-subscribe-2",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-youtube-subscribe-3",
+    "name": "YouTube Subscribe 3",
+    "slug": "youtube-subscribe-3",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-black-gray",
+    "name": "Black Gray",
+    "slug": "black-gray",
+    "category": "title"
+  },
+  {
+    "id": "web-dark-blue",
+    "name": "Dark Blue",
+    "slug": "dark-blue",
+    "category": "title"
+  },
+  {
+    "id": "web-green-purple",
+    "name": "Green Purple",
+    "slug": "green-purple",
+    "category": "title"
+  },
+  {
+    "id": "web-pink-gray",
+    "name": "Pink Gray",
+    "slug": "pink-gray",
+    "category": "title"
+  },
+  {
+    "id": "web-blue-black-rect",
+    "name": "Blue Black Rect",
+    "slug": "blue-black-rect",
+    "category": "title"
+  },
+  {
+    "id": "web-header-footer-dark-blue",
+    "name": "Header Footer Dark Blue",
+    "slug": "header-footer-dark-blue",
+    "category": "title"
+  },
+  {
+    "id": "web-header-footer-green-purple",
+    "name": "Header Footer Green Purple",
+    "slug": "header-footer-green-purple",
+    "category": "title"
+  },
+  {
+    "id": "web-header-footer-pink-gray",
+    "name": "Header Footer Pink Gray",
+    "slug": "header-footer-pink-gray",
+    "category": "title"
+  },
+  {
+    "id": "web-watch-along-channel-blue",
+    "name": "Watch-Along Channel (Blue)",
+    "slug": "watch-along-channel-blue",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-date-blue",
+    "name": "Watch-Along Date (Blue)",
+    "slug": "watch-along-date-blue",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-time-blue",
+    "name": "Watch-Along Time (Blue)",
+    "slug": "watch-along-time-blue",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-ticker-blue",
+    "name": "Watch-Along Ticker (Blue)",
+    "slug": "watch-along-ticker-blue",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-poll-blue",
+    "name": "Watch-Along Poll (Blue)",
+    "slug": "watch-along-poll-blue",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-channel-teal",
+    "name": "Watch-Along Channel (Teal)",
+    "slug": "watch-along-channel-teal",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-date-teal",
+    "name": "Watch-Along Date (Teal)",
+    "slug": "watch-along-date-teal",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-time-teal",
+    "name": "Watch-Along Time (Teal)",
+    "slug": "watch-along-time-teal",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-ticker-teal",
+    "name": "Watch-Along Ticker (Teal)",
+    "slug": "watch-along-ticker-teal",
+    "category": "lowerThird"
+  },
+  {
+    "id": "web-watch-along-poll-teal",
+    "name": "Watch-Along Poll (Teal)",
+    "slug": "watch-along-poll-teal",
+    "category": "lowerThird"
+  }
+]

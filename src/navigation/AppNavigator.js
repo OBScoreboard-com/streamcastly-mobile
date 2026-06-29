@@ -6,8 +6,10 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import TemplatesScreen from '../features/templates/TemplatesScreen';
 import TemplateEditorScreen from '../features/templates/TemplateEditorScreen';
+import StreamDetailScreen from '../features/templates/StreamDetailScreen';
+import StreamTypeScreen from '../features/streaming/StreamTypeScreen';
 import StreamSetupScreen from '../features/streaming/StreamSetupScreen';
-import OverlaySelectScreen from '../features/streaming/OverlaySelectScreen';
+import CommonOverlaysScreen from '../features/streaming/CommonOverlaysScreen';
 import StreamPreviewScreen from '../features/streaming/StreamPreviewScreen';
 import StreamScreen from '../features/streaming/StreamScreen';
 import StreamDestinationsScreen from '../features/streaming/StreamDestinationsScreen';
@@ -89,7 +91,7 @@ function Splash() {
   return (
     <View style={[styles.splash, {backgroundColor: t.bg}]}>
       <Image
-        source={require('../assets/courtcast-logo.png')}
+        source={require('../assets/images/streamcastly-logo.png')}
         style={styles.splashLogo}
         resizeMode="cover"
       />
@@ -137,9 +139,11 @@ export default function AppNavigator() {
         <>
           <Stack.Screen name="MainTabs" component={MainTabs} options={{orientation: 'portrait'}} />
           <Stack.Screen name="TemplateEditor" component={TemplateEditorScreen} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="StreamDetail" component={StreamDetailScreen} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="StreamType" component={StreamTypeScreen} options={{orientation: 'portrait'}} />
           <Stack.Screen name="StreamSetup" component={StreamSetupScreen} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="CommonOverlays" component={CommonOverlaysScreen} options={{orientation: 'portrait'}} />
           <Stack.Screen name="StreamDestinations" component={StreamDestinationsScreen} options={{orientation: 'portrait'}} />
-          <Stack.Screen name="OverlaySelect" component={OverlaySelectScreen} options={{orientation: 'portrait'}} />
           <Stack.Screen
             name="StreamPreview"
             component={StreamPreviewScreen}

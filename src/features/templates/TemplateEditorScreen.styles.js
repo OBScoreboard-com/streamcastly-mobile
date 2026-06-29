@@ -39,4 +39,15 @@ export default StyleSheet.create({
   swatchEmpty: {justifyContent: 'center', alignItems: 'center'},
   swatchSelected: {borderWidth: 2.5, transform: [{scale: 1.12}]},
   swatchSlash: {fontSize: 14},
+
+  // Sponsor logos
+  sponsorRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4},
+  sponsorThumb: {width: 64, height: 40, borderRadius: 8, borderWidth: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
+  sponsorImg: {width: '100%', height: '100%'},
+
+  // Common-overlay config list
+  commonList: {gap: 14},
+  commonHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  commonName: {fontSize: 15, fontWeight: '800'},
+  multiline: {minHeight: 72, textAlignVertical: 'top'},
 });

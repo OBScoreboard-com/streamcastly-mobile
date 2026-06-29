@@ -1,0 +1,7 @@
+// Overlay-stack feature barrel (streams redesign — see docs/streams-redesign.md).
+export {default as useOverlayStack} from './useOverlayStack';
+export {default as OverlayManager} from './OverlayManager';
+export {default as OverlayLibrarySheet} from './OverlayLibrarySheet';
+export {default as OverlayStackCanvas} from './OverlayStackCanvas';
+export {default as useStackCapture} from './useStackCapture';
+export {overlayStackHash} from './stackHash';

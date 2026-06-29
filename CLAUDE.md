@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Padel Scoreboard is a React Native app (RN 0.85, React 19, New Arch enabled) that streams a phone/tablet camera feed via RTMP to YouTube / Twitch / TikTok / custom endpoints, with an on-screen sports scoreboard (padel, pickleball, tennis) burned into the encoded video. The app launches in portrait and supports rotation everywhere except the live `StreamScreen`, which is locked to landscape (broadcasts always go out in landscape).
+Padel Scoreboard (product name "Stream Castly") is a React Native app (RN 0.85, React 19, New Arch enabled) that streams a phone/tablet camera feed via RTMP to YouTube / Twitch / TikTok / custom endpoints, with broadcast overlays burned into the encoded video. It is **multi-sport** — padel, tennis, badminton, pickleball, table tennis — and supports a **stack of overlays** (a scoreboard plus lower-thirds, sponsors, title cards) composited together, editable **live** during the broadcast via a Program/Preview/TAKE model. The app launches in portrait and supports rotation everywhere except the live `StreamScreen`, which is locked to landscape (broadcasts always go out in landscape).
+
+The overlay-stack / multi-sport / live-production redesign is documented in **`docs/streams-redesign.md`** — read it before touching scoring, overlays, the templates/streams model, or `StreamScreen`.
 
 ## Common commands
 
@@ -20,7 +22,7 @@ iOS native deps: `cd ios && bundle install && bundle exec pod install`. The Podf
 
 ## Architecture
 
-The app is a thin JS/React shell over per-platform native streaming pipelines. Two screens (`StreamSetupScreen` → `StreamScreen`) wired by `@react-navigation/native-stack` in `src/navigation/AppNavigator.js`. The interesting logic lives at the JS↔native boundary.
+The app is a thin JS/React shell over per-platform native streaming pipelines. Navigation (`src/navigation/AppNavigator.js`) is a bottom-tab shell (Home/Templates, Teams, History, Settings) with the streaming flow pushed on a root stack: Home → `StreamDetailScreen` (the stream hub) → `StreamSetupScreen` (destination/quality) → `OverlaySelectScreen`/`StreamPreviewScreen` → `StreamScreen` (live, landscape-locked). `StreamTypeScreen`/`CommonOverlaysScreen` cover the non-sport "common" stream path. The interesting logic lives at the JS↔native boundary and in the overlay-stack compositor.
 
 ### Folder layout — feature-based
 
@@ -32,12 +34,20 @@ src/
     auth/        AuthContext, supabase, LoginScreen+styles, RegisterScreen+styles
     history/     MatchHistoryScreen+styles, data.js
     settings/    SettingsScreen+styles
-    streaming/   StreamScreen, StreamSetupScreen, StreamingBridge, useStreaming,
-                 platforms, bandwidthCheck, AudioLevelMeter, StreamStatusIndicator,
-                 scoring/ (padel, usePadelScore)
-    templates/   TemplatesScreen+styles, TemplateEditorScreen+styles, data.js, logos.js
+    streaming/   StreamScreen, StreamSetupScreen, StreamTypeScreen, StreamPreviewScreen,
+                 CommonOverlaysScreen, StreamDestinationsScreen, OverlaySelectScreen,
+                 StreamingBridge, useStreaming, platforms, bandwidthCheck,
+                 AudioLevelMeter, StreamStatusIndicator,
+                 scoring/  (padel + tennisStyle + rallyPoint engines, registry index.js,
+                            useMatchScore)
+                 overlays/ (useOverlayStack, OverlayManager, OverlayLibrarySheet,
+                            OverlayStackCanvas, useStackCapture, stackHash)
+    teams/       TeamsScreen, TeamEditorScreen, TeamPicker, data.js
+    templates/   TemplatesScreen (Home), StreamDetailScreen (stream hub),
+                 TemplateEditorScreen, data.js, logos.js
 
-  components/    ui/ (cross-feature primitives), scoreboards/, ScoreboardPreview.js
+  components/    ui/ (cross-feature primitives), scoreboards/, overlays/ (+ catalog.js),
+                 ScoreboardPreview.js
   theme/         ThemeContext.js
   navigation/    AppNavigator.js
   utils/         preferences.js, secureStorage.js  (cross-feature key/value stores)
@@ -72,16 +82,25 @@ Both platforms now have a true preview-before-stream flow. The Android-only subt
 
 **Android runtime permissions** (CAMERA, RECORD_AUDIO) are dangerous and must be requested before any of the above. `src/features/streaming/permissions.js` exposes `ensureStreamPermissions()` (no-op on iOS); `StreamScreen` calls it on mount before `startPreview` and again in `handleStart` before `startStream`. Without the grant, `prepareVideo()` returns `false` and surfaces as "Failed to prepare encoder".
 
-### Scoreboard overlay flow (non-obvious)
+### Scoring engines (multi-sport)
 
-The visible on-screen scoreboard and the overlay burned into the stream are two separate React renders of the same `ScoreboardOverlay` component:
+Scoring lives in `src/features/streaming/scoring/`. Two pure-function engines share one contract (`createInitialState`, `defaultConfig`, `displayPoints`, `awardPoint`, `getMatchEvent`, `getCriticalPoint`):
+- `tennisStyle` (re-exports the canonical `padel` engine) — games/sets/deuce/tiebreak; used by **padel, tennis**.
+- `rallyPoint` — first-to-N win-by-2 best-of-games; used by **badminton, pickleball, table tennis**. (Note: its `setsA/setsB` mean "games won" and `gamesA/gamesB` stay 0, kept so the state shape matches tennis-style.)
 
-1. JS renders `ScoreboardOverlay` twice — visible on-screen, plus a hidden copy positioned offscreen (`top: -2000`).
-2. The hidden one is wrapped in `react-native-view-shot`'s `<ViewShot>`. Whenever score state changes, `viewShotRef.current.capture()` produces a base64 PNG.
-3. The PNG is sent to native via `StreamingModule.updateOverlay(base64)`. The base64 prefix `data:image/png;base64,` is stripped before passing — native expects raw base64.
-4. Native side composites that PNG onto every captured video frame **before** encoding (CISourceOverCompositing on iOS, GL filter on Android), so the overlay is part of the H.264 stream, not just on screen.
+`index.js` is the **sport registry** (`SPORTS` map → engine + config + display meta) plus `toBoard()`, which normalises any engine's state into one sport-neutral board model the scoreboards render. `useMatchScore({sport, ...configOverrides})` is the single hook (undo/redo, lastEvent, criticalPoint); there is no `usePadelScore` anymore. Tests mirror source paths: `__tests__/scoring/{padel,tennisStyle,rallyPoint}.test.js`.
 
-If you change the on-screen scoreboard component, the burned-in overlay updates automatically — they share the component. Don't try to keep separate "preview" and "stream" overlays in sync manually.
+### Overlay stack + compositor (non-obvious)
+
+A stream carries a **stack** of overlays, not a single scoreboard. The unified catalog `src/components/overlays/catalog.js` composes the scoreboard registry and the common-graphics registry (`COMMON_OVERLAYS`) into one list, each tagged `category` (scoreboard | lowerThird | sponsor | title), `sports[]`, and `widthFrac`.
+
+- `useOverlayStack({initialStack, staged})` is the store. `staged:false` (Stream Detail hub) edits apply immediately; `staged:true` (live `StreamScreen`) edits stage in **Preview** and `take()` commits to **Program**. Index 0 = front.
+- `OverlayManager` is the reusable editor (layer list + inspector + optional composited preview); `OverlayLibrarySheet` is the categorized Add-Overlay UI.
+- `OverlayStackCanvas` renders the whole **visible** stack into one full-frame 16:9 canvas (each layer positioned inside it), unifying scoreboards (fed live board/score via `context`) and common graphics. `useStackCapture` + `overlayStackHash` capture it once and push via `updateOverlay`.
+
+Burn-in flow: the canvas is rendered into a hidden `react-native-view-shot` `<ViewShot>` → base64 PNG (strip the `data:image/png;base64,` prefix — native wants raw base64) → `StreamingModule.updateOverlay(base64)` → native composites it onto every frame before H.264 encode (CISourceOverCompositing on iOS, GL `ImageObjectFilterRender` on Android). Because the stack canvas is a full 16:9 frame, native uses **"fill" mode** (`setOverlayPosition('fill')`): the legacy 6-point-anchor path scales the PNG to 35% width; `fill` scales it edge-to-edge. Score changes recapture instantly (instant-to-Program); structural/content edits wait for TAKE.
+
+Legacy single-scoreboard streams (no `overlays` in route params) still use the original one-board capture path in `StreamScreen` — both paths coexist, gated by `hasStack`.
 
 ### Adaptive bitrate / thermal handling
 
@@ -118,7 +137,7 @@ If a pattern repeats across **two screens**, it belongs in `src/components/ui/`.
 
 ### Theming
 
-All colour goes through `useTheme()` from `src/theme/ThemeContext.js`. The palette exposes semantic tokens (`bg`, `surface`, `surfaceAlt`, `surfaceMuted`, `border`, `borderStrong`, `text`, `textMuted`, `textSubtle`, `textFaint`, `accent`, `info`, `success`, `danger`, `inputBg`, `placeholder`, `overlay`).
+All colour goes through `useTheme()` from `src/theme/ThemeContext.js` (read `palette` off it: `const {palette: t} = useTheme()`). Semantic tokens: `bg`, `surface`, `surfaceAlt`, `surfaceMuted`, `border`, `borderStrong`, `text`, `textMuted`, `textSubtle`, `textFaint`, `accent`, `accentOn` (on-accent text, usually white), `accentDeep`, `accentBright`, `info`, `success`, `danger`, `inputBg`, `placeholder`, `overlay`, plus depth tokens `gradientFrom`, `gradientTo`, `glow`, `glowSoft`, `elevated`, `hairline`, `shadow`. Use `accentOn` instead of a literal `'#fff'` for text/icons on an accent fill (keeps `react-native/no-inline-styles` quiet and stays theme-correct).
 
 - **Never hardcode hex** in screens or stylesheets. If a new colour is needed, add a token in `ThemeContext.js` so light and dark stay in lockstep.
 - The UI primitives already consume `useTheme()`. Screens only need it for screen-specific elements (e.g. a winner-name colour set to `t.success`).
@@ -152,6 +171,7 @@ Most screens rotate freely; only `StreamScreen` is landscape-locked. RN Modal wo
 - **Supabase only.** Postgres tables with RLS for structured data, Supabase Storage for files, Supabase Realtime channels for cross-device sync. Never propose Firestore or Cloudflare R2, even if you find them mentioned in the spec PDF — they're aspirational, not the current truth.
 - Schema lives in `supabase/migrations/NNNN_*.sql`. Migrations are run by hand in the Supabase SQL Editor. Keep them idempotent (`create table if not exists`, `do $$ if not exists ... end $$`).
 - Data access wrappers live **inside their feature folder** as `data.js` (e.g. `src/features/templates/data.js`). Each file owns one table: `rowTo<Entity>` mapping, `list`/`get`/`save`/`delete`, and a `subscribe<Entity>(onChange)` realtime helper that returns an unsubscribe. The Supabase client itself lives in `src/features/auth/supabase.js` because auth owns the session.
+- The `templates` table doubles as the **stream** entity (no separate `streams` table). Migration `0007_overlay_stack.sql` added `status` (draft/live/previous), `description`, `overlays` jsonb (the overlay STACK: `{instanceId, catalogId, category, position, theme, visible, fields}[]`), and `scoring_config` jsonb (sport-driven). The legacy `scoreboard_id`/`overlay_position`/`golden_point`/`sets_to_win` columns are kept and mirrored for the legacy live path; `data.js` synthesises a one-element stack from them when a row predates the backfill.
 
 ### React patterns
 

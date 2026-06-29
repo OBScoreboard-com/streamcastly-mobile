@@ -12,11 +12,17 @@ import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import ScoreboardPreview from '../../components/ScoreboardPreview';
+import CommonOverlayLayer from '../../components/overlays/CommonOverlayLayer';
+import {COMMON_OVERLAYS} from '../../components/overlays';
+
+// Show every overlay (incl. triggered ones) in the static preview.
+const COMMON_TRIGGERS_ON = COMMON_OVERLAYS.reduce((m, o) => ({...m, [o.id]: true}), {});
 import { measureUploadBps, classifyBandwidth } from './bandwidthCheck';
 import useStreaming from './useStreaming';
 import { DEFAULT_OVERLAY_POSITION } from './overlayPosition';
 import { ensureStreamPermissions, showStreamPermissionAlert } from './permissions';
 import { updateTemplateOverlay } from '../templates/data';
+import { SCOREBOARD_WIDTH_FRAC } from '../../components/overlays/catalog';
 import { BackIcon, dialog } from '../../components/ui';
 import styles from './StreamPreviewScreen.styles';
 // Shared native view re-export. See CameraPreviewView.js for why both
@@ -69,6 +75,8 @@ export default function StreamPreviewScreen({ route, navigation }) {
   // Memoised so its identity stays stable across renders; the proceedToStream
   // useCallback below depends on the full bundle.
   const params = useMemo(() => route?.params || {}, [route?.params]);
+  // Common streams have no draggable scoreboard — overlays are fixed-anchor.
+  const isCommon = !!params.commonConfig;
   const { startPreview, stopStream } = useStreaming();
 
   const [position, setPosition] = useState(
@@ -113,7 +121,9 @@ export default function StreamPreviewScreen({ route, navigation }) {
   const frameW = Math.max(160, Math.min(availW, (availH * 16) / 9));
   const frameH = frameW * 9 / 16;
   const frame = { w: frameW, h: frameH };
-  const scoreboardWidth = Math.max(150, Math.round(frameW * 0.46));
+  // Same fraction the overlay compositor burns into the stream, so the dragged
+  // preview is exactly the size it'll be live.
+  const scoreboardWidth = Math.max(150, Math.round(frameW * SCOREBOARD_WIDTH_FRAC));
 
   // ── Drag state ───────────────────────────────────────────────────────────
   const frameRef = useRef(frame);
@@ -213,16 +223,25 @@ export default function StreamPreviewScreen({ route, navigation }) {
       teamA: params.teamA,
       teamB: params.teamB,
       sport: params.sport,
+      streamType: params.streamType,
+      commonConfig: params.commonConfig,
       platform: params.platform,
       templateId: params.scoreboardId,
       overlayPosition: position,
       goldenPoint: params.goldenPoint,
       setsToWin: params.setsToWin,
+      overlays: params.overlays,
+      scoringConfig: params.scoringConfig,
       sourceTemplateId: params.sourceTemplateId,
       teamALogoUrl: params.teamALogoUrl,
       teamBLogoUrl: params.teamBLogoUrl,
       teamAColor: params.teamAColor,
       teamBColor: params.teamBColor,
+      flagA: params.flagA,
+      flagB: params.flagB,
+      seedA: params.seedA,
+      seedB: params.seedB,
+      sponsors: params.sponsors,
       fromPreview: true,
     });
   }, [navigation, params, position, persistChoiceToTemplate]);
@@ -290,8 +309,9 @@ export default function StreamPreviewScreen({ route, navigation }) {
               <Rect x="0" y="0" width="100%" height="100%" fill="url(#vignette)" />
             </Svg>
 
-            {/* The 6 broadcast spots — glow rings; the active one fills blue. */}
-            {ALL_ANCHORS.map(a => {
+            {/* The 6 broadcast spots — glow rings; the active one fills blue.
+                Hidden for common streams (overlays are fixed-anchor). */}
+            {!isCommon && ALL_ANCHORS.map(a => {
               const dot = anchorToXY(a, frame, { w: 22, h: 22 });
               const active = a === position;
               return (
@@ -310,37 +330,57 @@ export default function StreamPreviewScreen({ route, navigation }) {
               );
             })}
 
-            {/* The draggable overlay — same component the stream burns in. */}
-            <Animated.View
-              {...responder.panHandlers}
-              onLayout={e => {
-                const { width: w, height: h } = e.nativeEvent.layout;
-                if (w && h && (w !== ovSize.w || h !== ovSize.h)) {
-                  setOvSize({ w, h });
-                }
-              }}
-              style={[
-                styles.overlayDrag,
-                { opacity: ready ? 1 : 0, left: pan.x, top: pan.y },
-              ]}>
-              <View style={styles.overlayHandle}>
-                <ScoreboardPreview
-                  scoreboardId={params.scoreboardId}
-                  teamA={params.teamA}
-                  teamB={params.teamB}
-                  width={scoreboardWidth}
+            {/* Common streams: fixed-anchor composited overlays, no drag. */}
+            {isCommon ? (
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <CommonOverlayLayer
+                  config={params.commonConfig}
+                  tick={5}
+                  triggers={COMMON_TRIGGERS_ON}
+                  width={frameW}
                 />
               </View>
-            </Animated.View>
+            ) : (
+              /* The draggable overlay — same component the stream burns in. */
+              <Animated.View
+                {...responder.panHandlers}
+                onLayout={e => {
+                  const { width: w, height: h } = e.nativeEvent.layout;
+                  if (w && h && (w !== ovSize.w || h !== ovSize.h)) {
+                    setOvSize({ w, h });
+                  }
+                }}
+                style={[
+                  styles.overlayDrag,
+                  { opacity: ready ? 1 : 0, left: pan.x, top: pan.y },
+                ]}>
+                <View style={styles.overlayHandle}>
+                  <ScoreboardPreview
+                    scoreboardId={params.scoreboardId}
+                    teamA={params.teamA}
+                    teamB={params.teamB}
+                    sport={params.sport}
+                    flagA={params.flagA}
+                    flagB={params.flagB}
+                    seedA={params.seedA}
+                    seedB={params.seedB}
+                    sponsors={params.sponsors}
+                    width={scoreboardWidth}
+                  />
+                </View>
+              </Animated.View>
+            )}
           </View>
         </View>
 
         {/* Right: a single cohesive control panel, matched to the frame height. */}
         <View style={[styles.panel, { width: CONTROL_COL_W, height: frameH }]}>
           <View>
-            <Text style={styles.title}>Place your scoreboard</Text>
+            <Text style={styles.title}>{isCommon ? 'Review overlays' : 'Place your scoreboard'}</Text>
             <Text style={styles.subtitle}>
-              Drag it onto the feed — it snaps to one of six broadcast positions.
+              {isCommon
+                ? 'Your broadcast graphics are positioned automatically. Go live when ready.'
+                : 'Drag it onto the feed — it snaps to one of six broadcast positions.'}
             </Text>
 
             <View style={styles.divider} />

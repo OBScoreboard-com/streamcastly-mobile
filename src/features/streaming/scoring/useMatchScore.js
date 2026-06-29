@@ -1,33 +1,37 @@
 import {useCallback, useMemo, useState} from 'react';
-import {
-  awardPoint as engineAwardPoint,
-  createInitialState,
-  defaultConfig,
-  displayPoints as engineDisplayPoints,
-  getMatchEvent,
-  getCriticalPoint,
-} from './padel';
+import {getSport, toBoard, DEFAULT_SPORT} from './index';
 
 /**
- * React hook around the padel engine. Manages an undo/redo history of states
- * by snapshotting before each awardPoint call.
+ * React hook around any sport's scoring engine. Selects the engine from the
+ * sport registry, then manages an undo/redo history by snapshotting before
+ * each awardPoint call. Generalizes the former usePadelScore hook.
  *
- *   const { state, display, awardPoint, undo, redo, reset, canUndo, canRedo }
- *     = usePadelScore({ goldenPoint, initialServer });
+ *   const { state, display, board, awardPoint, undo, redo, reset,
+ *           canUndo, canRedo, lastEvent, criticalPoint }
+ *     = useMatchScore({ sport: 'badminton', ...configOverrides });
+ *
+ * `board` is the sport-neutral model (columns / points pill / sets won) that
+ * the scoreboard components render — see scoring/index.js#toBoard.
  */
-export default function usePadelScore(configOverrides = {}) {
+export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides} = {}) {
+  const meta = getSport(sport);
+  const engine = meta.engine;
+
   const config = useMemo(
-    () => defaultConfig(configOverrides),
+    () => ({...engine.defaultConfig(meta.config), ...configOverrides}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      sport,
       configOverrides.goldenPoint,
       configOverrides.setsToWin,
+      configOverrides.gamesToWin,
+      configOverrides.pointsToWin,
       configOverrides.initialServer,
     ],
   );
 
   const [past, setPast] = useState([]);
-  const [present, setPresent] = useState(() => createInitialState(config));
+  const [present, setPresent] = useState(() => engine.createInitialState(config));
   const [future, setFuture] = useState([]);
   // Last point-award transition (game/set/match win). Carries a timestamp so
   // consumers can retrigger UI animations even when the same logical event
@@ -36,15 +40,15 @@ export default function usePadelScore(configOverrides = {}) {
 
   const awardPoint = useCallback(
     team => {
-      const next = engineAwardPoint(present, team, config);
+      const next = engine.awardPoint(present, team, config);
       if (next === present) return; // no-op (e.g. match already over)
       setPast(p => [...p, present]);
       setPresent(next);
       setFuture([]);
-      const evt = getMatchEvent(present, next);
+      const evt = engine.getMatchEvent(present, next);
       if (evt) setLastEvent({...evt, ts: Date.now()});
     },
-    [present, config],
+    [engine, present, config],
   );
 
   const undo = useCallback(() => {
@@ -70,23 +74,26 @@ export default function usePadelScore(configOverrides = {}) {
   const reset = useCallback(() => {
     setPast([]);
     setFuture([]);
-    setPresent(createInitialState(config));
+    setPresent(engine.createInitialState(config));
     setLastEvent(null);
-  }, [config]);
+  }, [engine, config]);
 
-  const display = useMemo(() => engineDisplayPoints(present, config), [
-    present,
-    config,
-  ]);
+  const display = useMemo(
+    () => engine.displayPoints(present, config),
+    [engine, present, config],
+  );
+
+  const board = useMemo(() => toBoard(sport, present, config), [sport, present, config]);
 
   const criticalPoint = useMemo(
-    () => getCriticalPoint(present, config),
-    [present, config],
+    () => engine.getCriticalPoint(present, config),
+    [engine, present, config],
   );
 
   return {
     state: present,
     display,
+    board,
     awardPoint,
     undo,
     redo,

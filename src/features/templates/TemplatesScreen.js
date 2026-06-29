@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {getTemplate as getScoreboardTemplate} from '../../components/scoreboards';
+import {getSport} from '../streaming/scoring';
 import {listTemplates, deleteTemplate, subscribeTemplates} from './data';
 import {PlatformGlyph} from '../streaming/platformIcons';
 import {useTheme} from '../../theme/ThemeContext';
@@ -17,6 +18,8 @@ import {
   Screen,
   ScreenHeader,
   Card,
+  Chip,
+  ChipRow,
   EmptyState,
   Button,
   IconButton,
@@ -30,11 +33,26 @@ import {
 } from '../../components/ui';
 import styles from './TemplatesScreen.styles';
 
+// Home status filter tabs -> templates.status (0007). 'all' shows everything.
+const STATUS_TABS = [
+  {id: 'all', label: 'All'},
+  {id: 'live', label: 'Live'},
+  {id: 'draft', label: 'Drafts'},
+  {id: 'previous', label: 'Previous'},
+];
+
+const STATUS_META = {
+  live: {label: 'LIVE', tone: 'danger'},
+  draft: {label: 'DRAFT', tone: 'muted'},
+  previous: {label: 'PREVIOUS', tone: 'subtle'},
+};
+
 export default function TemplatesScreen({navigation}) {
   const {palette: t} = useTheme();
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const load = useCallback(async () => {
     try {
@@ -55,34 +73,35 @@ export default function TemplatesScreen({navigation}) {
 
   const handleUseTemplate = useCallback(
     tpl => {
-      navigation.navigate('StreamSetup', {
-        prefill: {
-          name: tpl.name,
-          teamA: tpl.teamA,
-          teamB: tpl.teamB,
-          goldenPoint: tpl.goldenPoint,
-          setsToWin: tpl.setsToWin,
+      // Common (non-sport) templates skip team/scoring setup and go straight
+      // to the common-overlay configurator.
+      if (tpl.streamType === 'common') {
+        navigation.navigate('CommonOverlays', {
+          streamType: 'common',
           sourceTemplateId: tpl.id,
-          scoreboardId: tpl.scoreboardId,
-          overlayPosition: tpl.overlayPosition,
-          teamALogoUrl: tpl.teamALogoUrl,
-          teamBLogoUrl: tpl.teamBLogoUrl,
-          teamAColor: tpl.teamAColor,
-          teamBColor: tpl.teamBColor,
-          streamPlatform: tpl.streamPlatform,
-          streamHandle: tpl.streamHandle,
-          videoWidth: tpl.videoWidth,
-          videoHeight: tpl.videoHeight,
-          videoFps: tpl.videoFps,
-          videoBitrate: tpl.videoBitrate,
-        },
-      });
+          prefill: {
+            name: tpl.name,
+            commonConfig: tpl.commonConfig,
+            sponsors: tpl.sponsorLogos,
+            overlayPosition: tpl.overlayPosition,
+            streamPlatform: tpl.streamPlatform,
+            streamHandle: tpl.streamHandle,
+            videoWidth: tpl.videoWidth,
+            videoHeight: tpl.videoHeight,
+            videoFps: tpl.videoFps,
+            videoBitrate: tpl.videoBitrate,
+          },
+        });
+        return;
+      }
+      // Sports templates open the Stream Detail hub (overlays, scoring, Go Live).
+      navigation.navigate('StreamDetail', {templateId: tpl.id});
     },
     [navigation],
   );
 
   const handleQuickStart = useCallback(
-    () => navigation.navigate('StreamSetup', {}),
+    () => navigation.navigate('StreamType', {}),
     [navigation],
   );
 
@@ -109,6 +128,30 @@ export default function TemplatesScreen({navigation}) {
     ]);
   }, []);
 
+  // Counts per status drive the tab labels; `visible` is the filtered list.
+  const counts = useMemo(() => {
+    const c = {all: templates.length, live: 0, draft: 0, previous: 0};
+    for (const tpl of templates) {
+      const s = tpl.status || 'draft';
+      if (c[s] != null) c[s] += 1;
+    }
+    return c;
+  }, [templates]);
+
+  const visible = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? templates
+        : templates.filter(tpl => (tpl.status || 'draft') === statusFilter),
+    [templates, statusFilter],
+  );
+
+  const statusBadgeColor = useCallback(
+    tone =>
+      tone === 'danger' ? t.danger : tone === 'subtle' ? t.textFaint : t.info,
+    [t],
+  );
+
   const headerRight = (
     <IconButton
       icon={<PlusIcon color={t.text} />}
@@ -125,6 +168,21 @@ export default function TemplatesScreen({navigation}) {
         subtitle="Tap a preset to start streaming."
         right={headerRight}
       />
+
+      {!loading && templates.length > 0 ? (
+        <View style={styles.tabsWrap}>
+          <ChipRow style={styles.tabs}>
+            {STATUS_TABS.map(tab => (
+              <Chip
+                key={tab.id}
+                label={`${tab.label} (${counts[tab.id] ?? 0})`}
+                active={statusFilter === tab.id}
+                onPress={() => setStatusFilter(tab.id)}
+              />
+            ))}
+          </ChipRow>
+        </View>
+      ) : null}
 
       {loading ? (
         <View style={styles.loadingWrap}>
@@ -161,14 +219,27 @@ export default function TemplatesScreen({navigation}) {
               tintColor={t.accent}
             />
           }>
-          {templates.map((tpl, i) => {
+          {visible.length === 0 ? (
+            <View style={styles.emptyFilterWrap}>
+              <Text style={[styles.emptyFilterText, {color: t.textSubtle}]}>
+                No {statusFilter === 'all' ? '' : `${statusFilter} `}streams here yet.
+              </Text>
+            </View>
+          ) : null}
+          {visible.map((tpl, i) => {
             const overlay = getScoreboardTemplate(tpl.scoreboardId);
             const accent = overlay?.accent || t.accent;
-            const pills = [
-              overlay?.name || 'Default overlay',
-              tpl.goldenPoint ? 'Golden Point' : 'Advantage',
-              `Best of ${tpl.setsToWin * 2 - 1}`,
-            ];
+            // Surface the stream type so it's clear which streams open the
+            // Stream Detail hub (sports) vs. the Common Overlays flow (common).
+            const isCommonTpl = tpl.streamType === 'common';
+            const pills = isCommonTpl
+              ? ['Common stream']
+              : [
+                  getSport(tpl.sport)?.label,
+                  overlay?.name || 'Default overlay',
+                  tpl.goldenPoint ? 'Golden Point' : 'Advantage',
+                  `Best of ${tpl.setsToWin * 2 - 1}`,
+                ].filter(Boolean);
             return (
               <Reveal key={tpl.id} delay={Math.min(i, 6) * 55}>
                 <Card
@@ -187,6 +258,17 @@ export default function TemplatesScreen({navigation}) {
                     style={styles.cardBody}
                     onPress={() => handleUseTemplate(tpl)}>
                     <View style={styles.cardHeader}>
+                      {STATUS_META[tpl.status] ? (
+                        <View
+                          style={[
+                            styles.statusBadge,
+                            {backgroundColor: statusBadgeColor(STATUS_META[tpl.status].tone)},
+                          ]}>
+                          <Text style={[styles.statusText, {color: t.accentOn}]}>
+                            {STATUS_META[tpl.status].label}
+                          </Text>
+                        </View>
+                      ) : null}
                       <Text
                         style={[styles.cardName, {color: t.text}]}
                         numberOfLines={1}>

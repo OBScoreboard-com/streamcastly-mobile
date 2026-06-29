@@ -11,6 +11,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {saveStreamKey, loadStreamKey} from '../../utils/secureStorage';
 import {PLATFORMS, getPlatform} from './platforms';
+import {getSport} from './scoring';
 import PlatformPicker from './PlatformPicker';
 import StreamConfigSheet from './StreamConfigSheet';
 import TeamPicker from '../teams/TeamPicker';
@@ -101,6 +102,11 @@ export default function StreamSetupScreen({route, navigation}) {
   const {width, height} = useWindowDimensions();
   const isLandscape = width > height;
   const prefill = route?.params?.prefill;
+  // Common (non-sport) streams reuse this screen only for destination + quality;
+  // team/scoring fields are hidden and the flow skips the scoreboard picker.
+  const streamType = route?.params?.streamType || prefill?.streamType || 'sports';
+  const isCommon = streamType === 'common';
+  const commonConfig = route?.params?.commonConfig || prefill?.commonConfig || null;
   const [platformId, setPlatformId] = useState(prefill?.streamPlatform || 'youtube');
   const [inputValue, setInputValue] = useState('');
   // Pre-populate the channel handle from the template (if provided); the
@@ -127,9 +133,9 @@ export default function StreamSetupScreen({route, navigation}) {
   const [teamBLogoUrl, setTeamBLogoUrl] = useState(prefill?.teamBLogoUrl ?? null);
   // Which team's picker is open ('A' | 'B' | null).
   const [teamPicker, setTeamPicker] = useState(null);
-  // Padel-only for now — kept as a constant so it still flows through to the
-  // match record and live screen.
-  const sport = 'padel';
+  // Sport chosen on the StreamType screen (or carried by a sport template);
+  // flows through to the preview, the match record, and the live screen.
+  const sport = route?.params?.sport || prefill?.sport || 'padel';
   const [goldenPoint, setGoldenPoint] = useState(!!prefill?.goldenPoint);
   const [setsToWin] = useState(prefill?.setsToWin ?? 2);
   // Simulcast — additional RTMP URLs to fan out to (up to 2). Each adds its
@@ -229,9 +235,8 @@ export default function StreamSetupScreen({route, navigation}) {
   }, [platformId, supportsWatchUrl]);
 
   // Persists input + builds the stream params bundle, then forwards to the
-  // OverlaySelect step. The actual `Go Live` action (and its bandwidth probe)
-  // happens on the Preview screen, after the user has picked an overlay and
-  // anchor position.
+  // Preview screen. The actual `Go Live` action (and its bandwidth probe)
+  // happens there; overlays are managed live on the Stream screen.
   const handleNext = useCallback(async () => {
     let rtmpUrl;
     let watchUrl = null;
@@ -294,7 +299,7 @@ export default function StreamSetupScreen({route, navigation}) {
       u => u.startsWith('rtmp://') || u.startsWith('rtmps://'),
     );
 
-    navigation.navigate('OverlaySelect', {
+    const payload = {
       rtmpUrl,
       watchUrl,
       streamConfig: {
@@ -310,6 +315,7 @@ export default function StreamSetupScreen({route, navigation}) {
       teamA: teamA.trim() || 'TEAM A',
       teamB: teamB.trim() || 'TEAM B',
       sport,
+      streamType,
       platform: platformId,
       goldenPoint,
       setsToWin,
@@ -318,15 +324,32 @@ export default function StreamSetupScreen({route, navigation}) {
       teamBLogoUrl: teamBLogoUrl ?? null,
       teamAColor: prefill?.teamAColor ?? null,
       teamBColor: prefill?.teamBColor ?? null,
-      // Seed the next step with whatever the source template last used.
-      initialScoreboardId: prefill?.scoreboardId ?? null,
+      // Player flags/seeds + sponsor logos carried from the sport template.
+      flagA: prefill?.flagA ?? null,
+      flagB: prefill?.flagB ?? null,
+      seedA: prefill?.seedA ?? null,
+      seedB: prefill?.seedB ?? null,
+      sponsors: prefill?.sponsorLogos ?? [],
+      // Scoreboard for the legacy single-overlay path. The dedicated "Pick
+      // Overlay" step was removed (overlays are managed live on StreamScreen),
+      // so resolve the board here: the source template's choice, else the
+      // sport default.
+      scoreboardId: prefill?.scoreboardId ?? getSport(sport).defaultScoreboardId,
       initialOverlayPosition: prefill?.overlayPosition ?? null,
-    });
+      // Overlay STACK + sport-driven scoring (streams redesign). Flows through
+      // StreamPreview to StreamScreen, which composites the whole stack as one
+      // full-frame overlay when present.
+      overlays: prefill?.overlays ?? null,
+      scoringConfig: prefill?.scoringConfig ?? null,
+    };
+
+    // Straight to the preview/Go-Live step (common config for common streams).
+    navigation.navigate('StreamPreview', isCommon ? {...payload, commonConfig} : payload);
   }, [
     platform, platformId, inputValue, channelHandle, supportsWatchUrl,
     customUrl, customKey, customUser, customPass, connections,
     bitrate, resolution, fps, adaptive, teamA, teamB, teamALogoUrl, teamBLogoUrl,
-    sport, goldenPoint, setsToWin,
+    sport, goldenPoint, setsToWin, isCommon, streamType, commonConfig,
     prefill, navigation, simulcastUrl1, simulcastUrl2,
   ]);
 
@@ -481,7 +504,8 @@ export default function StreamSetupScreen({route, navigation}) {
         </Card>
         </Reveal>
 
-        {/* Match — who's playing and how it looks on the overlay. */}
+        {/* Match — who's playing and the scoring rule. Sports streams only. */}
+        {!isCommon && (
         <Reveal delay={70}>
         <Card style={styles.cardGroup}>
           <View style={styles.teamsRow}>
@@ -534,6 +558,7 @@ export default function StreamSetupScreen({route, navigation}) {
           </View>
         </Card>
         </Reveal>
+        )}
 
         {/* Quality — resolution, bitrate, simulcast fan-out. */}
         <Reveal delay={140}>

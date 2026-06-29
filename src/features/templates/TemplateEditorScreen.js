@@ -7,8 +7,11 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
+import {Switch} from 'react-native';
 import {launchImageLibrary} from 'react-native-image-picker';
-import {DEFAULT_TEMPLATE_ID} from '../../components/scoreboards';
+import {templatesForSport} from '../../components/scoreboards';
+import {SPORT_LIST, getSport} from '../streaming/scoring';
+import {COMMON_OVERLAYS, defaultCommonConfig} from '../../components/overlays';
 import {createTemplate, updateTemplate, getTemplate} from './data';
 import {uploadLogo, deleteLogo} from './logos';
 import TeamPicker from '../teams/TeamPicker';
@@ -19,6 +22,8 @@ import {
   Screen,
   ScreenHeader,
   Card,
+  Chip,
+  ChipRow,
   TextField,
   SectionLabel,
   HelperText,
@@ -83,11 +88,24 @@ export default function TemplateEditorScreen({route, navigation}) {
   const [loading, setLoading] = useState(isEdit);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
+  const [streamType, setStreamType] = useState('sports');
+  const [sport, setSport] = useState('padel');
   const [teamA, setTeamA] = useState('');
   const [teamB, setTeamB] = useState('');
-  const [scoreboardId, setScoreboardId] = useState(DEFAULT_TEMPLATE_ID);
+  const [scoreboardId, setScoreboardId] = useState(getSport('padel').defaultScoreboardId);
   const [goldenPoint, setGoldenPoint] = useState(false);
   const [setsToWin, setSetsToWin] = useState(2);
+  // Sport extras + common-overlay config.
+  const [flagA, setFlagA] = useState('');
+  const [flagB, setFlagB] = useState('');
+  const [seedA, setSeedA] = useState('');
+  const [seedB, setSeedB] = useState('');
+  const [sponsorLogos, setSponsorLogos] = useState([]);
+  const [uploadingSponsor, setUploadingSponsor] = useState(false);
+  const [commonConfig, setCommonConfig] = useState(() => defaultCommonConfig());
+
+  const isCommon = streamType === 'common';
+  const scoreboardOptions = templatesForSport(sport).map(s => ({label: s.name, value: s.id}));
 
   // Which team column's picker is open ('A' | 'B' | null).
   const [teamPicker, setTeamPicker] = useState(null);
@@ -113,11 +131,27 @@ export default function TemplateEditorScreen({route, navigation}) {
       .then(tpl => {
         if (cancelled || !tpl) return;
         setName(tpl.name);
+        setStreamType(tpl.streamType ?? 'sports');
+        setSport(tpl.sport ?? 'padel');
         setTeamA(tpl.teamA);
         setTeamB(tpl.teamB);
         setScoreboardId(tpl.scoreboardId);
         setGoldenPoint(tpl.goldenPoint);
         setSetsToWin(tpl.setsToWin);
+        setFlagA(tpl.flagA ?? '');
+        setFlagB(tpl.flagB ?? '');
+        setSeedA(tpl.seedA ?? '');
+        setSeedB(tpl.seedB ?? '');
+        setSponsorLogos(Array.isArray(tpl.sponsorLogos) ? tpl.sponsorLogos : []);
+        if (tpl.commonConfig && Object.keys(tpl.commonConfig).length) {
+          setCommonConfig(prev => {
+            const base = defaultCommonConfig();
+            for (const id of Object.keys(base)) {
+              if (tpl.commonConfig[id]) base[id] = {...base[id], ...tpl.commonConfig[id]};
+            }
+            return base;
+          });
+        }
         setTeamALogoUrl(tpl.teamALogoUrl);
         setTeamBLogoUrl(tpl.teamBLogoUrl);
         setTeamAColor(tpl.teamAColor);
@@ -185,6 +219,44 @@ export default function TemplateEditorScreen({route, navigation}) {
     if (oldUrl) deleteLogo(oldUrl);
   }, [teamALogoUrl, teamBLogoUrl]);
 
+  // Changing sport resets the scoreboard to that sport's default (the old one
+  // may not be valid for the new sport).
+  const changeSport = useCallback(s => {
+    setSport(s);
+    setScoreboardId(getSport(s).defaultScoreboardId);
+  }, []);
+
+  const setCommonField = useCallback((id, key, value) => {
+    setCommonConfig(prev => ({...prev, [id]: {...prev[id], [key]: value}}));
+  }, []);
+
+  const addSponsorLogo = useCallback(async () => {
+    let res;
+    try {
+      res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1, includeBase64: true});
+    } catch (e) {
+      dialog.alert('Picker failed', e?.message || 'Could not open photo library.');
+      return;
+    }
+    if (res?.didCancel) return;
+    const asset = res?.assets?.[0];
+    if (!asset?.uri && !asset?.base64) return;
+    setUploadingSponsor(true);
+    try {
+      const url = await uploadLogo({base64: asset.base64, uri: asset.uri, type: asset.type});
+      setSponsorLogos(prev => [...prev, url]);
+    } catch (e) {
+      dialog.alert('Upload failed', e?.message || 'Could not upload sponsor logo.');
+    } finally {
+      setUploadingSponsor(false);
+    }
+  }, []);
+
+  const removeSponsorLogo = useCallback(url => {
+    setSponsorLogos(prev => prev.filter(u => u !== url));
+    deleteLogo(url);
+  }, []);
+
   const handleSave = useCallback(async () => {
     if (!name.trim()) {
       dialog.alert('Missing name', 'Give your template a name.');
@@ -195,15 +267,23 @@ export default function TemplateEditorScreen({route, navigation}) {
       const resolution = RESOLUTION_OPTIONS.find(r => r.label === resolutionLabel);
       const payload = {
         name: name.trim(),
+        streamType,
+        sport: isCommon ? null : sport,
         teamA: teamA.trim(),
         teamB: teamB.trim(),
-        scoreboardId,
+        scoreboardId: isCommon ? null : scoreboardId,
         goldenPoint,
         setsToWin,
         teamALogoUrl,
         teamBLogoUrl,
         teamAColor,
         teamBColor,
+        flagA: isCommon ? null : flagA.trim() || null,
+        flagB: isCommon ? null : flagB.trim() || null,
+        seedA: isCommon ? null : seedA.trim() || null,
+        seedB: isCommon ? null : seedB.trim() || null,
+        sponsorLogos: isCommon ? [] : sponsorLogos,
+        commonConfig: isCommon ? commonConfig : {},
         streamPlatform: streamPlatform ?? null,
         streamHandle: streamHandle.trim() || null,
         videoWidth: resolution?.width ?? null,
@@ -220,7 +300,8 @@ export default function TemplateEditorScreen({route, navigation}) {
       setBusy(false);
     }
   }, [
-    isEdit, templateId, name, teamA, teamB, scoreboardId, goldenPoint, setsToWin,
+    isEdit, templateId, name, streamType, sport, isCommon, teamA, teamB, scoreboardId,
+    goldenPoint, setsToWin, flagA, flagB, seedA, seedB, sponsorLogos, commonConfig,
     teamALogoUrl, teamBLogoUrl, teamAColor, teamBColor,
     streamPlatform, streamHandle, resolutionLabel, bitrate,
     navigation,
@@ -259,6 +340,36 @@ export default function TemplateEditorScreen({route, navigation}) {
         </Card>
         </Reveal>
 
+        <Reveal delay={30}>
+        <Card>
+          <SectionLabel>STREAM TYPE</SectionLabel>
+          <ChipRow>
+            <Chip label="Sport" active={!isCommon} onPress={() => setStreamType('sports')} />
+            <Chip label="Common" active={isCommon} onPress={() => setStreamType('common')} />
+          </ChipRow>
+          {!isCommon ? (
+            <>
+              <SectionLabel tone="sub">Sport</SectionLabel>
+              <ChipRow>
+                {SPORT_LIST.map(s => (
+                  <Chip key={s.id} label={s.label} active={sport === s.id} onPress={() => changeSport(s.id)} />
+                ))}
+              </ChipRow>
+              <ListRow
+                icon={<LayersIcon size={19} color={t.accent} />}
+                label="Scoreboard"
+                value={scoreboardOptions.find(o => o.value === scoreboardId)?.label ?? 'Default'}
+                onPress={() => setEditorPicker('scoreboard')}
+              />
+            </>
+          ) : (
+            <HelperText>Common streams skip teams and scoring — pick the broadcast graphics below.</HelperText>
+          )}
+        </Card>
+        </Reveal>
+
+        {!isCommon && (
+        <>
         <Reveal delay={60}>
         <Card style={styles.row}>
           <TeamColumn
@@ -305,6 +416,91 @@ export default function TemplateEditorScreen({route, navigation}) {
           />
         </Card>
         </Reveal>
+        </>
+        )}
+
+        {/* Player flags/seeds + sponsor logos — sports only. */}
+        {!isCommon && (
+        <Reveal delay={150}>
+        <Card>
+          <SectionLabel>PLAYER DETAILS (OPTIONAL)</SectionLabel>
+          <View style={styles.row}>
+            <View style={styles.col}>
+              <SectionLabel tone="sub">A flag</SectionLabel>
+              <TextField placeholder="Country flag" value={flagA} onChangeText={setFlagA} />
+              <SectionLabel tone="sub">A seed</SectionLabel>
+              <TextField placeholder="1" value={seedA} onChangeText={setSeedA} />
+            </View>
+            <View style={styles.col}>
+              <SectionLabel tone="sub">B flag</SectionLabel>
+              <TextField placeholder="Country flag" value={flagB} onChangeText={setFlagB} />
+              <SectionLabel tone="sub">B seed</SectionLabel>
+              <TextField placeholder="2" value={seedB} onChangeText={setSeedB} />
+            </View>
+          </View>
+
+          <SectionLabel tone="sub">Sponsor logos</SectionLabel>
+          <HelperText>Shown on the sponsor bar of boards that support it (Padel Premium).</HelperText>
+          <View style={styles.sponsorRow}>
+            {sponsorLogos.map(url => (
+              <TouchableOpacity key={url} onPress={() => removeSponsorLogo(url)} style={[styles.sponsorThumb, {borderColor: t.hairline, backgroundColor: t.surfaceMuted}]}>
+                <Image source={{uri: url}} style={styles.sponsorImg} resizeMode="contain" />
+              </TouchableOpacity>
+            ))}
+            <Button variant="secondary" size="sm" label={uploadingSponsor ? 'Uploading…' : '+ Sponsor'} onPress={addSponsorLogo} disabled={uploadingSponsor} />
+          </View>
+        </Card>
+        </Reveal>
+        )}
+
+        {/* Common-overlay configuration — common streams only. */}
+        {isCommon && (
+        <Reveal delay={90}>
+        <View style={styles.commonList}>
+          {COMMON_OVERLAYS.map(o => {
+            const c = commonConfig[o.id] || {};
+            return (
+              <Card key={o.id}>
+                <View style={styles.commonHeader}>
+                  <Text style={[styles.commonName, {color: t.text}]}>{o.name}</Text>
+                  <Switch
+                    value={!!c.enabled}
+                    onValueChange={v => setCommonField(o.id, 'enabled', v)}
+                    trackColor={{true: t.accent, false: t.surfaceMuted}}
+                  />
+                </View>
+                {c.enabled ? (
+                  <>
+                    {o.themes.length ? (
+                      <>
+                        <SectionLabel tone="sub">Theme</SectionLabel>
+                        <ChipRow>
+                          {o.themes.map(th => (
+                            <Chip key={th} label={th} active={c.theme === th} onPress={() => setCommonField(o.id, 'theme', th)} />
+                          ))}
+                        </ChipRow>
+                      </>
+                    ) : null}
+                    {o.fields.map(f => (
+                      <View key={f.key}>
+                        <SectionLabel tone="sub">{f.label}</SectionLabel>
+                        <TextField
+                          value={String(c[f.key] ?? '')}
+                          onChangeText={v => setCommonField(o.id, f.key, f.type === 'number' ? v.replace(/[^0-9]/g, '') : v)}
+                          keyboardType={f.type === 'number' ? 'number-pad' : 'default'}
+                          multiline={f.type === 'multiline'}
+                          style={f.type === 'multiline' ? styles.multiline : null}
+                        />
+                      </View>
+                    ))}
+                  </>
+                ) : null}
+              </Card>
+            );
+          })}
+        </View>
+        </Reveal>
+        )}
 
         {/* Stream preset — optional; when set, it pre-fills StreamSetup */}
         <Reveal delay={180}>
@@ -362,6 +558,17 @@ export default function TemplateEditorScreen({route, navigation}) {
         />
       </View>
 
+      <OptionPickerSheet
+        visible={editorPicker === 'scoreboard'}
+        title="Scoreboard"
+        options={scoreboardOptions}
+        selectedValue={scoreboardId}
+        onSelect={v => {
+          setScoreboardId(v);
+          setEditorPicker(null);
+        }}
+        onClose={() => setEditorPicker(null)}
+      />
       <OptionPickerSheet
         visible={editorPicker === 'scoring'}
         title="Scoring"

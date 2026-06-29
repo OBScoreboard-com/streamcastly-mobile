@@ -32,7 +32,7 @@ export function showStreamPermissionAlert(neverAskAgain) {
     'Camera & Microphone Required',
     neverAskAgain
       ? 'Permissions are blocked. Enable Camera and Microphone in Settings to broadcast.'
-      : 'Padel Scoreboard needs camera and microphone access to broadcast your match.',
+      : 'Stream Castly needs camera and microphone access to broadcast your match.',
     neverAskAgain
       ? [
           {text: 'Cancel', style: 'cancel'},

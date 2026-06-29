@@ -6,6 +6,21 @@ export default StyleSheet.create({
   loadingWrap: {flex: 1, justifyContent: 'center'},
   list: {paddingHorizontal: 20, paddingTop: 4, paddingBottom: 48, gap: 14},
 
+  // Status filter row (All / Live / Drafts / Previous)
+  tabsWrap: {paddingHorizontal: 20, paddingBottom: 10},
+  tabs: {gap: 8},
+  emptyFilterWrap: {paddingTop: 40, alignItems: 'center', paddingHorizontal: 24},
+  emptyFilterText: {fontSize: 14, textAlign: 'center'},
+
+  // Status badge on a card
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginRight: 8,
+  },
+  statusText: {fontSize: 10, fontWeight: '800', letterSpacing: 0.5},
+
   card: {
     borderRadius: 16,
     overflow: 'hidden',

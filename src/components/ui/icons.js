@@ -39,6 +39,8 @@ import {
   MicOff,
   Flashlight,
   ArrowUpDown,
+  ChevronUp,
+  GripVertical,
 } from 'lucide-react-native';
 
 // Single source of truth for line icons across the app. Every glyph comes
@@ -75,6 +77,8 @@ export const BackIcon = make(ArrowLeft);
 export const CheckIcon = make(Check);
 export const ChevronDownIcon = make(ChevronDown);
 export const ChevronRightIcon = make(ChevronRight);
+export const ChevronUpIcon = make(ChevronUp);
+export const GripIcon = make(GripVertical);
 export const PlayIcon = make(Play);
 export const EditIcon = make(Pencil);
 export const TrashIcon = make(Trash2);

@@ -3,6 +3,7 @@ import React, {
   useRef,
   useCallback,
   useEffect,
+  useMemo,
 } from 'react';
 import {
   View,
@@ -16,6 +17,7 @@ import {
   Modal,
   ActivityIndicator,
   Linking,
+  useWindowDimensions,
 } from 'react-native';
 import StreamingBridge from './StreamingBridge';
 import { ensureStreamPermissions, showStreamPermissionAlert } from './permissions';
@@ -26,10 +28,20 @@ import ViewShot from 'react-native-view-shot';
 import StreamStatusIndicator from './StreamStatusIndicator';
 import AudioLevelMeter from './AudioLevelMeter';
 import { getTemplate } from '../../components/scoreboards';
+import CommonOverlayLayer from '../../components/overlays/CommonOverlayLayer';
+import { COMMON_OVERLAYS } from '../../components/overlays';
 import useStreaming, { STREAM_STATUS } from './useStreaming';
-import usePadelScore from './scoring/usePadelScore';
+import useMatchScore from './scoring/useMatchScore';
 import { saveMatch } from '../history/data';
 import { anchorStyle } from './overlayPosition';
+import {
+  useOverlayStack,
+  useStackCapture,
+  overlayStackHash,
+  OverlayStackCanvas,
+  OverlayManager,
+  OverlayLibrarySheet,
+} from './overlays';
 import ScoringToast from './ScoringToast';
 import ReconnectNotice from './ReconnectNotice';
 import { scorePointHaptic } from './haptics';
@@ -51,6 +63,7 @@ import {
   FlashlightIcon,
   WifiOffIcon,
   SwapIcon,
+  LayersIcon,
   dialog,
 } from '../../components/ui';
 
@@ -75,9 +88,36 @@ export default function StreamScreen({ route, navigation }) {
     setsToWin,
     sourceTemplateId,
     fromPreview,
+    flagA = null,
+    flagB = null,
+    seedA = null,
+    seedB = null,
+    sponsors = [],
+    streamType,
+    commonConfig = null,
+    overlays = null,
+    scoringConfig = null,
   } = route.params || {};
+  const isCommon = streamType === 'common' || !!commonConfig;
+  // Overlay STACK path (streams redesign): when a stack is supplied we composite
+  // the whole stack as one full-frame overlay (native "fill" mode) and expose
+  // live Program/Preview editing, instead of the legacy single scoreboard.
+  const hasStack = Array.isArray(overlays) && overlays.length > 0;
+  const {width: winW} = useWindowDimensions();
   const template = getTemplate(templateId);
   const Scoreboard = template.component;
+  const scoreboardProps = template.props || {};
+
+  // Common-stream live state: a 1 Hz tick drives countdowns / ticker cycling,
+  // and per-overlay triggers toggle the "triggered" graphics (subscribe,
+  // matchup) on demand.
+  const [commonTick, setCommonTick] = useState(0);
+  const [commonTriggers, setCommonTriggers] = useState({});
+  useEffect(() => {
+    if (!isCommon && !hasStack) return undefined;
+    const id = setInterval(() => setCommonTick(t => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [isCommon, hasStack]);
 
   const {
     status, bitrate, duration, error, fatalError, thermalThrottle, health, audioLevel,
@@ -88,6 +128,7 @@ export default function StreamScreen({ route, navigation }) {
   const {
     state: score,
     display,
+    board,
     awardPoint: awardPointRaw,
     undo,
     redo,
@@ -96,7 +137,32 @@ export default function StreamScreen({ route, navigation }) {
     canRedo,
     lastEvent,
     criticalPoint,
-  } = usePadelScore({ goldenPoint: !!goldenPoint, setsToWin: setsToWin ?? 2 });
+  } = useMatchScore({
+    sport: sport ?? 'padel',
+    goldenPoint: scoringConfig?.goldenPoint ?? !!goldenPoint,
+    setsToWin: scoringConfig?.setsToWin ?? setsToWin ?? 2,
+    // Rally sports (badminton/pickleball/table tennis) carry their config here.
+    ...(scoringConfig?.pointsToWin ? {pointsToWin: scoringConfig.pointsToWin} : {}),
+    ...(scoringConfig?.gamesToWin ? {gamesToWin: scoringConfig.gamesToWin} : {}),
+  });
+
+  // Live overlay-stack store (Program/Preview). Edits stage in preview; TAKE
+  // commits to program. Score actions feed the canvas context directly, so
+  // scoring is always instant-to-program regardless of staged structural edits.
+  const overlayStore = useOverlayStack({initialStack: overlays || [], staged: true});
+  const [overlayPanelOpen, setOverlayPanelOpen] = useState(false);
+  const [overlayLibraryOpen, setOverlayLibraryOpen] = useState(false);
+  // Closing the panel commits any staged PREVIEW edits to PROGRAM (on air) so
+  // the changes actually show on the live screen — otherwise Done looked like a
+  // no-op (edits stayed in preview behind the Program/Preview/TAKE split). The
+  // explicit TAKE button still commits without leaving the panel; Revert (shown
+  // when dirty) is the way to discard before closing. Also dismisses the nested
+  // library so it can't reappear already-open next time.
+  const closeOverlayPanel = useCallback(() => {
+    overlayStore.take();
+    setOverlayLibraryOpen(false);
+    setOverlayPanelOpen(false);
+  }, [overlayStore]);
 
   const awardPoint = useCallback(
     team => {
@@ -232,6 +298,7 @@ export default function StreamScreen({ route, navigation }) {
   // prompt); ScoringToast already announces the result on screen.
   useEffect(() => {
     if (!streamEnded) return;
+    if (isCommon) return; // common streams have no match to save
     if (matchSavePromptedRef.current) return;
     const anyPoints =
       !!matchStartRef.current ||
@@ -244,7 +311,7 @@ export default function StreamScreen({ route, navigation }) {
       { text: 'Skip', style: 'cancel' },
       { text: 'Save', onPress: () => handleSaveMatch(score) },
     ]);
-  }, [streamEnded, score, handleSaveMatch]);
+  }, [streamEnded, score, handleSaveMatch, isCommon]);
 
   // Own the camera only while this screen is focused. React Navigation keeps
   // the previous screen (StreamPreview) mounted on push, so unmount-driven
@@ -284,9 +351,10 @@ export default function StreamScreen({ route, navigation }) {
   // idempotent so cheap to re-run on mount/change).
   useEffect(() => {
     if (StreamingBridge.setOverlayPosition) {
-      StreamingBridge.setOverlayPosition(overlayPosition);
+      // A stack composites as one full-frame canvas -> native "fill" mode.
+      StreamingBridge.setOverlayPosition(hasStack ? 'fill' : overlayPosition);
     }
-  }, [overlayPosition]);
+  }, [overlayPosition, hasStack]);
 
   // ── Camera controls: switch, tap-to-focus, pinch-to-zoom ──
   const [previewLayout, setPreviewLayout] = useState({ width: 0, height: 0 });
@@ -408,9 +476,61 @@ export default function StreamScreen({ route, navigation }) {
   // Build a tiny hash of the values the scoreboard component actually renders.
   // If the hash didn't change, the captured PNG would be byte-identical, so we
   // skip the entire view-shot → base64 → native-decode round trip.
-  const overlayHash =
-    `${overlayVisible ? 1 : 0}|${isCourtSwapped ? 1 : 0}|${teamA}|${teamB}|${display.pointsA}|${display.pointsB}|` +
-    `${score.gamesA}|${score.gamesB}|${score.setsA}|${score.setsB}|${score.servingTeam || ''}`;
+  const overlayHash = isCommon
+    ? `common|${overlayVisible ? 1 : 0}|${commonTick}|${Object.keys(commonTriggers).filter(k => commonTriggers[k]).join(',')}`
+    : `${overlayVisible ? 1 : 0}|${isCourtSwapped ? 1 : 0}|${teamA}|${teamB}|${display.pointsA}|${display.pointsB}|` +
+      `${score.gamesA}|${score.gamesB}|${score.setsA}|${score.setsB}|${score.servingTeam || ''}`;
+
+  // Sport-neutral board props (sets columns, flags, seeds, sponsors), honouring
+  // the same court-swap as the flat props. Spread into both scoreboard copies.
+  const sbBoardProps = useMemo(() => {
+    const cols = isCourtSwapped
+      ? board.columns.map(c => ({a: c.b, b: c.a, current: c.current}))
+      : board.columns;
+    return {
+      ...scoreboardProps,
+      sets: cols,
+      showPoints: board.points != null,
+      flagA: isCourtSwapped ? flagB : flagA,
+      flagB: isCourtSwapped ? flagA : flagB,
+      seedA: isCourtSwapped ? seedB : seedA,
+      seedB: isCourtSwapped ? seedA : seedB,
+      sponsors,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board, isCourtSwapped, flagA, flagB, seedA, seedB, sponsors]);
+
+  // Live match clock (MM:SS) — counts from the first point (matchStartRef) and
+  // is re-derived every commonTick (1 Hz). Boards that show a clock (e.g. the
+  // full-screen padel board) read ctx.clock; others ignore it. Recomputed via
+  // the commonTick dep so it advances each second.
+  const matchClock = useMemo(
+    () => formatClock(matchStartRef.current ? Math.floor((Date.now() - matchStartRef.current) / 1000) : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commonTick],
+  );
+
+  // Shared render context for the overlay-stack compositor: live score data for
+  // scoreboard layers + tick/triggers for timed/triggered graphics.
+  const stackContext = useMemo(
+    () => ({
+      board,
+      display,
+      score,
+      teamA,
+      teamB,
+      flagA,
+      flagB,
+      seedA,
+      seedB,
+      sponsors,
+      isCourtSwapped,
+      tick: commonTick,
+      triggers: commonTriggers,
+      clock: matchClock,
+    }),
+    [board, display, score, teamA, teamB, flagA, flagB, seedA, seedB, sponsors, isCourtSwapped, commonTick, commonTriggers, matchClock],
+  );
 
   // Throttle window. Padel scoring is sparse but undo/reset can fire fast, and
   // serving rotation flips with every game. 250ms keeps the overlay
@@ -428,11 +548,27 @@ export default function StreamScreen({ route, navigation }) {
       .catch(e => console.warn('Overlay capture failed:', e));
   }, [overlayVisible, updateOverlay]);
 
+  // Stack capture path. Drives the same ViewShot ref off the PROGRAM stack +
+  // live score, so a TAKE (program change) or a scored point recomposites and
+  // pushes one full-frame PNG. Enabled only when a stack is present; the legacy
+  // capture effect below is gated off in that case.
+  const stackHashStr = hasStack
+    ? `${overlayVisible ? 1 : 0}|${overlayStackHash(overlayStore.program, stackContext)}`
+    : '';
+  const {captureNow: captureStackNow} = useStackCapture({
+    viewShotRef,
+    hash: stackHashStr,
+    enabled: hasStack && overlayVisible,
+    updateOverlay,
+    minIntervalMs: OVERLAY_MIN_INTERVAL_MS,
+  });
+
   // Re-capture only when the rendered overlay would actually change, and
   // never more than once per OVERLAY_MIN_INTERVAL_MS. If a change arrives
   // inside the cooldown, defer it to a trailing-edge timer so the final
   // state always reaches the wire.
   useEffect(() => {
+    if (hasStack) return; // stack path handles its own capture above
     if (overlayHash === lastOverlayHashRef.current) return;
     lastOverlayHashRef.current = overlayHash;
     const now = Date.now();
@@ -457,7 +593,7 @@ export default function StreamScreen({ route, navigation }) {
         pendingCaptureRef.current = null;
       }
     };
-  }, [overlayHash, captureAndPushOverlay]);
+  }, [overlayHash, captureAndPushOverlay, hasStack]);
 
   const handleStart = useCallback(async () => {
     if (!rtmpUrl) {
@@ -489,8 +625,12 @@ export default function StreamScreen({ route, navigation }) {
     setFinalDuration(0);
     await startStream(rtmpUrl, streamConfig);
     // Push initial overlay
-    captureAndPushOverlay();
-  }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay]);
+    if (hasStack) {
+      captureStackNow();
+    } else {
+      captureAndPushOverlay();
+    }
+  }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay, hasStack, captureStackNow]);
 
   const handleStop = useCallback(async () => {
     dialog.alert('End Stream', 'Stop the live stream?', [
@@ -602,8 +742,9 @@ export default function StreamScreen({ route, navigation }) {
           )}
         </View>
 
-        {/* Spacer keeps the status indicator optically centred now that the
-            camera-flip button has moved to the bottom-left corner. */}
+        {/* Spacer keeps the status indicator optically centred. The Overlays
+            control lives in the right sidebar (the top-right corner is covered
+            by the sidebar, so a button here wouldn't be tappable). */}
         <View style={styles.topBarSpacer} />
       </View>
 
@@ -658,7 +799,30 @@ export default function StreamScreen({ route, navigation }) {
       {/* ── SCOREBOARD OVERLAY — positioned at the user-chosen anchor.
             Native compositing uses the same anchor (see setOverlayPosition
             effect above), so the burned-in stream and on-screen layout match. */}
-      {overlayVisible && (
+      {overlayVisible && hasStack && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <OverlayStackCanvas
+            stack={overlayStore.program}
+            context={stackContext}
+            width={winW}
+            fillParent
+            animated
+          />
+        </View>
+      )}
+      {overlayVisible && !hasStack && isCommon && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <CommonOverlayLayer
+            ref={scoreBoardRef}
+            config={commonConfig}
+            tick={commonTick}
+            triggers={commonTriggers}
+            width={winW}
+            fillParent
+          />
+        </View>
+      )}
+      {overlayVisible && !hasStack && !isCommon && (
         <View style={anchorStyle(overlayPosition, insets)} pointerEvents="none">
           <Scoreboard
             ref={scoreBoardRef}
@@ -671,6 +835,7 @@ export default function StreamScreen({ route, navigation }) {
             setsA={isCourtSwapped ? score.setsB : score.setsA}
             setsB={isCourtSwapped ? score.setsA : score.setsB}
             servingTeam={score.servingTeam ? (score.servingTeam === 'A' ? (isCourtSwapped ? 'B' : 'A') : (isCourtSwapped ? 'A' : 'B')) : null}
+            {...sbBoardProps}
             width={400}
           />
         </View>
@@ -684,7 +849,24 @@ export default function StreamScreen({ route, navigation }) {
         <ViewShot
           ref={viewShotRef}
           options={{ format: 'png', quality: 1.0, result: 'base64' }}>
+          {hasStack ? (
+            <OverlayStackCanvas
+              stack={overlayStore.program}
+              context={stackContext}
+              width={960}
+              animated={false}
+            />
+          ) : isCommon ? (
+            <CommonOverlayLayer
+              config={commonConfig}
+              tick={commonTick}
+              triggers={commonTriggers}
+              width={960}
+              animated={false}
+            />
+          ) : (
           <Scoreboard
+            animated={false}
             teamA={isCourtSwapped ? teamB : teamA}
             teamB={isCourtSwapped ? teamA : teamB}
             pointsA={isCourtSwapped ? display.pointsB : display.pointsA}
@@ -694,8 +876,10 @@ export default function StreamScreen({ route, navigation }) {
             setsA={isCourtSwapped ? score.setsB : score.setsA}
             setsB={isCourtSwapped ? score.setsA : score.setsB}
             servingTeam={score.servingTeam ? (score.servingTeam === 'A' ? (isCourtSwapped ? 'B' : 'A') : (isCourtSwapped ? 'A' : 'B')) : null}
+            {...sbBoardProps}
             width={720}
           />
+          )}
         </ViewShot>
       </View>
 
@@ -715,7 +899,7 @@ export default function StreamScreen({ route, navigation }) {
         {/* Critical-point badge slots above the team cards. Reserves space
             even when empty so the cards don't reflow as state changes. */}
         <View style={styles.criticalSlot}>
-          {criticalPoint && !score.matchOver ? (
+          {isCommon ? null : criticalPoint && !score.matchOver ? (
             <View style={[styles.criticalBadge, criticalStyle(criticalPoint.type)]}>
               <Text style={styles.criticalBadgeText} numberOfLines={1}>
                 {criticalLabel(criticalPoint, teamA, teamB)}
@@ -734,7 +918,33 @@ export default function StreamScreen({ route, navigation }) {
           style={styles.sidebarScroll}
           contentContainerStyle={styles.sidebarScrollContent}
           showsVerticalScrollIndicator={false}>
-          {isCourtSwapped ? (
+          {isCommon ? (
+            <View style={{gap: 8}}>
+              {COMMON_OVERLAYS.filter(
+                o => o.behaviour === 'triggered' && commonConfig?.[o.id]?.enabled,
+              ).map(o => {
+                const on = !!commonTriggers[o.id];
+                return (
+                  <TouchableOpacity
+                    key={o.id}
+                    onPress={() => setCommonTriggers(p => ({...p, [o.id]: !p[o.id]}))}
+                    style={{
+                      paddingVertical: 12,
+                      paddingHorizontal: 12,
+                      borderRadius: 10,
+                      backgroundColor: on ? '#1c6ccb' : 'rgba(255,255,255,0.08)',
+                    }}>
+                    <Text style={{color: '#F4F2EE', fontWeight: '700', fontSize: 13}}>
+                      {on ? 'Hide' : 'Show'} {o.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              <Text style={{color: '#9aa3b2', fontSize: 11, marginTop: 4}}>
+                Timed graphics (countdown, ticker) run automatically.
+              </Text>
+            </View>
+          ) : isCourtSwapped ? (
             <>
               <TeamScoreCard
                 label={(teamB || 'Team B').toUpperCase()}
@@ -782,9 +992,25 @@ export default function StreamScreen({ route, navigation }) {
             </>
           )}
 
+          {hasStack ? (
+            <TouchableOpacity
+              style={styles.overlaysSidebarBtn}
+              onPress={() => setOverlayPanelOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Manage overlays">
+              <LayersIcon size={17} color="#F4F2EE" />
+              <Text style={styles.overlaysSidebarText}>OVERLAYS</Text>
+              {overlayStore.dirty ? <View style={styles.overlaysSidebarDot} /> : null}
+            </TouchableOpacity>
+          ) : null}
+
           <View style={styles.actionRow}>
-            <SquareIconBtn Icon={UndoIcon} caption="Undo" onPress={undo} disabled={!canUndo} />
-            <SquareIconBtn Icon={RedoIcon} caption="Redo" onPress={redo} disabled={!canRedo} />
+            {!isCommon ? (
+              <>
+                <SquareIconBtn Icon={UndoIcon} caption="Undo" onPress={undo} disabled={!canUndo} />
+                <SquareIconBtn Icon={RedoIcon} caption="Redo" onPress={redo} disabled={!canRedo} />
+              </>
+            ) : null}
             <SquareIconBtn Icon={MoreIcon} caption="More" onPress={() => setMoreOpen(true)} />
           </View>
         </ScrollView>
@@ -840,6 +1066,59 @@ export default function StreamScreen({ route, navigation }) {
           handleShareWatchUrl();
         }}
       />
+
+      {/* ── Live Overlay Manager (stack mode) ──
+           Slide-in panel: edit the overlay stack in PREVIEW, then TAKE to push
+           it to PROGRAM (the live feed). Scoring stays instant via the sidebar;
+           only structural/content edits stage behind TAKE. */}
+      {hasStack ? (
+        <Modal
+          visible={overlayPanelOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={closeOverlayPanel}
+          supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}>
+          <View style={overlayPanelStyles.root}>
+            <TouchableOpacity
+              activeOpacity={1}
+              style={overlayPanelStyles.backdrop}
+              onPress={closeOverlayPanel}
+            />
+            <View style={[overlayPanelStyles.panel, { paddingRight: insets.right + 12 }]}>
+              <View style={overlayPanelStyles.header}>
+                <Text style={overlayPanelStyles.title}>OVERLAYS</Text>
+                <TouchableOpacity onPress={closeOverlayPanel}>
+                  <Text style={overlayPanelStyles.done}>Done</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <OverlayManager
+                  overlay={overlayStore}
+                  sport={sport}
+                  onAddPress={() => setOverlayLibraryOpen(true)}
+                  previewContext={stackContext}
+                  previewWidth={300}
+                />
+              </ScrollView>
+            </View>
+
+            {/* Nested INSIDE the panel modal on purpose: iOS won't present a
+                second Modal above an already-visible one unless it lives in the
+                first modal's view tree. As a sibling it silently no-ops, which
+                is why "+ Add" appeared to do nothing. */}
+            <OverlayLibrarySheet
+              visible={overlayLibraryOpen}
+              onClose={() => setOverlayLibraryOpen(false)}
+              sport={sport}
+              addedIds={overlayStore.stack.map(o => o.catalogId)}
+              // Keep the library open so the user can add several overlays in
+              // one go; they dismiss it themselves via Done. The per-tile
+              // "Added" pill confirms each add.
+              onAdd={id => overlayStore.addOverlay(id)}
+            />
+          </View>
+        </Modal>
+      ) : null}
 
       {/* Error Banner */}
       {error && (
@@ -960,6 +1239,13 @@ function formatDuration(seconds) {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${m}m ${String(s).padStart(2, '0')}s`;
+}
+
+// MM:SS match clock for overlay boards (minutes padded to 2; grows past 60).
+function formatClock(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 // Operator-facing team card. The explicit "+" button to the left of the team
@@ -1283,6 +1569,31 @@ const sheetStyles = StyleSheet.create({
   cancelText: { color: '#F4F2EE', fontSize: 13, fontWeight: '700', letterSpacing: 1 },
 });
 
+// Live overlay-manager panel — slides in from the right over the dark feed.
+// Themed surfaces would clash with the intentionally-dark live screen, so this
+// uses fixed dark chrome (the OverlayManager content inside is theme-aware).
+const overlayPanelStyles = StyleSheet.create({
+  root: { flex: 1, flexDirection: 'row' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  panel: {
+    width: 360,
+    maxWidth: '85%',
+    backgroundColor: '#10161C',
+    borderLeftWidth: 1,
+    borderLeftColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  title: { color: '#F4F2EE', fontSize: 13, fontWeight: '800', letterSpacing: 2 },
+  done: { color: '#4DABF7', fontSize: 15, fontWeight: '700' },
+});
+
 // Critical-point badge formatters. Match point is colour-coded red (highest
 // stakes), set point orange, break point grey-blue.
 function criticalLabel(cp, teamA, teamB) {
@@ -1333,6 +1644,32 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   topBarSpacer: { width: 40 },
+  // "Overlays" control lives in the right sidebar (the top-right corner is
+  // covered by the sidebar, so a top-bar button there isn't tappable).
+  overlaysSidebarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    borderRadius: 10,
+    marginBottom: 10,
+    backgroundColor: 'rgba(28,126,214,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(77,171,247,0.5)',
+  },
+  overlaysSidebarText: {
+    color: '#F4F2EE',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  overlaysSidebarDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#4DABF7',
+  },
   // Quick-control cluster — floats bottom-left over the feed (left/bottom set
   // inline from the safe-area insets): flash · mic · flip.
   leftControls: {

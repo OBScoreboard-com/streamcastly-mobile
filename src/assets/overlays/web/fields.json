@@ -1,0 +1,549 @@
+{
+  "snow-blue-tier": [],
+  "aqua-slate": [],
+  "red-classic": [],
+  "padel-fullscreen": [],
+  "blue-announcement": [
+    {
+      "key": "f1",
+      "default": "Announcement text goes here",
+      "size": 60
+    },
+    {
+      "key": "f2",
+      "default": "Title",
+      "size": 60
+    }
+  ],
+  "black-pill": [
+    {
+      "key": "f1",
+      "default": "announcement line one two three",
+      "size": 28.42
+    },
+    {
+      "key": "f2",
+      "default": "Main Announcement part",
+      "size": 54
+    }
+  ],
+  "black-rect": [
+    {
+      "key": "f1",
+      "default": "Announcement text goes here",
+      "size": 54
+    },
+    {
+      "key": "f2",
+      "default": "Title",
+      "size": 54
+    }
+  ],
+  "blue-gray": [
+    {
+      "key": "f1",
+      "default": "Title",
+      "size": 37.06
+    },
+    {
+      "key": "f2",
+      "default": "Announcement text goes here",
+      "size": 44
+    }
+  ],
+  "blue-white": [
+    {
+      "key": "f1",
+      "default": "Announcement line two",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "Announcement line one",
+      "size": 43
+    }
+  ],
+  "colourful": [
+    {
+      "key": "f1",
+      "default": "Title",
+      "size": 0
+    },
+    {
+      "key": "f2",
+      "default": "Description text goes here",
+      "size": 0
+    }
+  ],
+  "green-light": [
+    {
+      "key": "f1",
+      "default": "Title",
+      "size": 35.24
+    },
+    {
+      "key": "f2",
+      "default": "Announcement text goes here",
+      "size": 58.72
+    }
+  ],
+  "light-dark": [
+    {
+      "key": "f1",
+      "default": "Title",
+      "size": 35.24
+    },
+    {
+      "key": "f2",
+      "default": "Announcement text goes here",
+      "size": 58.72
+    }
+  ],
+  "blue-red": [
+    {
+      "key": "f1",
+      "default": "Title",
+      "size": 31
+    },
+    {
+      "key": "f2",
+      "default": "Announcement text goes here",
+      "size": 44
+    }
+  ],
+  "blue-black-rect-announcement": [
+    {
+      "key": "f1",
+      "default": "Announcement text goes here",
+      "size": 25.39
+    },
+    {
+      "key": "f2",
+      "default": "Title",
+      "size": 25.39
+    }
+  ],
+  "sponsor-display": [
+    {
+      "key": "f1",
+      "default": "Sponsor",
+      "size": 40
+    },
+    {
+      "key": "f2",
+      "default": "logo here",
+      "size": 40
+    }
+  ],
+  "title-fullscreen-black-gray": [
+    {
+      "key": "f1",
+      "default": "Player A",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "Player B",
+      "size": 30
+    },
+    {
+      "key": "f3",
+      "default": "VS",
+      "size": 85
+    },
+    {
+      "key": "f4",
+      "default": "LAKERS CUP PLAYOFFS",
+      "size": 45
+    },
+    {
+      "key": "f5",
+      "default": "American Airlines Center - Dallas, TX",
+      "size": 30
+    },
+    {
+      "key": "f6",
+      "default": "Tomorrow, 8PM EST",
+      "size": 35
+    }
+  ],
+  "title-fullscreen-dark-blue": [
+    {
+      "key": "f1",
+      "default": "Player A",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "Player B",
+      "size": 30
+    },
+    {
+      "key": "f3",
+      "default": "LAKERS CUP PLAYOFFS",
+      "size": 35
+    },
+    {
+      "key": "f4",
+      "default": "American Airlines Center - Dallas, TX",
+      "size": 25
+    },
+    {
+      "key": "f5",
+      "default": "Tomorrow, 8PM EST",
+      "size": 30
+    }
+  ],
+  "title-fullscreen-green-purple": [
+    {
+      "key": "f1",
+      "default": "Player A",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "Player B",
+      "size": 30
+    },
+    {
+      "key": "f3",
+      "default": "LAKERS CUP PLAYOFFS",
+      "size": 35
+    },
+    {
+      "key": "f4",
+      "default": "American Airlines Center - Dallas, TX",
+      "size": 25
+    },
+    {
+      "key": "f5",
+      "default": "Tomorrow, 8PM EST",
+      "size": 30
+    }
+  ],
+  "title-fullscreen-pink-gray": [
+    {
+      "key": "f1",
+      "default": "Player A",
+      "size": 25
+    },
+    {
+      "key": "f2",
+      "default": "Player B",
+      "size": 25
+    },
+    {
+      "key": "f3",
+      "default": "NBA PLAYOFFS",
+      "size": 40
+    },
+    {
+      "key": "f4",
+      "default": "Western Conference Finals",
+      "size": 25
+    },
+    {
+      "key": "f5",
+      "default": "Paycom Center - Oklahoma City",
+      "size": 25
+    }
+  ],
+  "title-fullscreen-blue-gray": [
+    {
+      "key": "f1",
+      "default": "VS",
+      "size": 166
+    },
+    {
+      "key": "f2",
+      "default": "Player A",
+      "size": 41
+    },
+    {
+      "key": "f3",
+      "default": "Player B",
+      "size": 41
+    },
+    {
+      "key": "f4",
+      "default": "World Cup Final",
+      "size": 29
+    },
+    {
+      "key": "f5",
+      "default": "Aviva Stadium, Dublin, Ireland - 2PM",
+      "size": 29
+    }
+  ],
+  "rolling-text-1": [
+    {
+      "key": "f1",
+      "default": "Team A 2–1 Team B • 78’ | Team A Holding Possession Well As They Look To Close Out The Game While Team B Pushes Forward In Search Of A Late Equalizer",
+      "size": 35
+    },
+    {
+      "key": "f2",
+      "default": "LIVE",
+      "size": 60
+    }
+  ],
+  "rolling-text-2": [
+    {
+      "key": "f1",
+      "default": "Team A 2–1 Team B • 78’ | Team A Holding Possession Well As They Look To Close Out The Game While Team B Pushes Forward In Search Of A Late Equalizer",
+      "size": 45
+    },
+    {
+      "key": "f2",
+      "default": "LIVE",
+      "size": 60
+    }
+  ],
+  "youtube-subscribe-1": [
+    {
+      "key": "f1",
+      "default": "OBSCOREBOARD.COM",
+      "size": 40
+    },
+    {
+      "key": "f2",
+      "default": "SUBSCRIBE",
+      "size": 40
+    }
+  ],
+  "youtube-subscribe-2": [
+    {
+      "key": "f1",
+      "default": "SUBSCRIBE",
+      "size": 40
+    },
+    {
+      "key": "f2",
+      "default": "OBSCOREBOARD.COM",
+      "size": 30
+    }
+  ],
+  "youtube-subscribe-3": [
+    {
+      "key": "f1",
+      "default": "SUBSCRIBE",
+      "size": 35
+    },
+    {
+      "key": "f2",
+      "default": "OBSCOREBOARD.COM",
+      "size": 20
+    }
+  ],
+  "black-gray": [
+    {
+      "key": "f1",
+      "default": "PLAYER A VS PLAYER B",
+      "size": 50
+    },
+    {
+      "key": "f2",
+      "default": "Tomorrow 8pm ET",
+      "size": 35
+    }
+  ],
+  "dark-blue": [
+    {
+      "key": "f1",
+      "default": "PLAYER A VS PLAYER B",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "Tomorrow 8pm ET",
+      "size": 20
+    }
+  ],
+  "green-purple": [
+    {
+      "key": "f1",
+      "default": "PLAYER A VS PLAYER B",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "Tomorrow 8pm ET",
+      "size": 20
+    }
+  ],
+  "pink-gray": [
+    {
+      "key": "f1",
+      "default": "PLAYER A VS PLAYER B",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "Tomorrow 8pm ET",
+      "size": 30
+    }
+  ],
+  "blue-black-rect": [
+    {
+      "key": "f1",
+      "default": "Tomorrow 8pm ET",
+      "size": 22
+    },
+    {
+      "key": "f2",
+      "default": "PLAYER A VS PLAYER B",
+      "size": 30
+    }
+  ],
+  "header-footer-dark-blue": [
+    {
+      "key": "f1",
+      "default": "ANNOUNCEMENT LINE ONE TWO THREE",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "MAIN ANNOUNCEMENT PART",
+      "size": 50
+    }
+  ],
+  "header-footer-green-purple": [
+    {
+      "key": "f1",
+      "default": "Title",
+      "size": 45
+    },
+    {
+      "key": "f2",
+      "default": "Announcement Title Goes Here",
+      "size": 50
+    }
+  ],
+  "header-footer-pink-gray": [
+    {
+      "key": "f1",
+      "default": "ANNOUNCEMENT LINE ONE TWO THREE",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "MAIN ANNOUNCEMENT PART",
+      "size": 50
+    }
+  ],
+  "watch-along-channel-blue": [
+    {
+      "key": "f1",
+      "default": "CHANNEL NAME",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "1.4M",
+      "size": 50
+    }
+  ],
+  "watch-along-date-blue": [
+    {
+      "key": "f1",
+      "default": "29",
+      "size": 80
+    },
+    {
+      "key": "f2",
+      "default": "JUN",
+      "size": 35
+    }
+  ],
+  "watch-along-time-blue": [
+    {
+      "key": "f1",
+      "default": "12:33 AM",
+      "size": 35
+    }
+  ],
+  "watch-along-ticker-blue": [
+    {
+      "key": "f1",
+      "default": "LIVE • Team A 2–1 Team B • 78’ | Team A Holding Possession Well As",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "LATEST",
+      "size": 40
+    }
+  ],
+  "watch-along-poll-blue": [
+    {
+      "key": "f1",
+      "default": "WHO WILL WIN THIS",
+      "size": 40
+    },
+    {
+      "key": "f2",
+      "default": "CHAMPION LEAGUE?",
+      "size": 40
+    }
+  ],
+  "watch-along-channel-teal": [
+    {
+      "key": "f1",
+      "default": "CHANNEL NAME",
+      "size": 25
+    },
+    {
+      "key": "f2",
+      "default": "1.4M",
+      "size": 40
+    }
+  ],
+  "watch-along-date-teal": [
+    {
+      "key": "f1",
+      "default": "29",
+      "size": 60
+    },
+    {
+      "key": "f2",
+      "default": "JUN",
+      "size": 35
+    }
+  ],
+  "watch-along-time-teal": [
+    {
+      "key": "f1",
+      "default": "12:33 AM",
+      "size": 25
+    }
+  ],
+  "watch-along-ticker-teal": [
+    {
+      "key": "f1",
+      "default": "LIVE • Team A 2–1 Team B • 78’ | Team A Holding Pos",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "LATEST",
+      "size": 30
+    }
+  ],
+  "watch-along-poll-teal": [
+    {
+      "key": "f1",
+      "default": "WHO WILL WIN",
+      "size": 30
+    },
+    {
+      "key": "f2",
+      "default": "THIS CHAMPION",
+      "size": 30
+    },
+    {
+      "key": "f3",
+      "default": "LEAGUE?",
+      "size": 30
+    }
+  ]
+}

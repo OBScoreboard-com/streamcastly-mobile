@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Padel Scoreboard</string>
+	<string>Stream Castly</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -59,11 +59,11 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Padel Scoreboard needs camera access to stream live sports video.</string>
+	<string>Stream Castly needs camera access to stream live sports video.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Padel Scoreboard needs microphone access to include audio in your stream.</string>
+	<string>Stream Castly needs microphone access to include audio in your stream.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Padel Scoreboard needs photo library access so you can pick team logos for your scoreboard.</string>
+	<string>Stream Castly needs photo library access so you can pick team logos for your scoreboard.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

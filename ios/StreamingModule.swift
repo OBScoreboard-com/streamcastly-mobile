@@ -614,6 +614,24 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     guard overlayVisible, let overlay = overlayImage else { return sampleBuffer }
     let frameImage = CIImage(cvPixelBuffer: pixelBuffer)
     let extent = frameImage.extent
+
+    // Full-frame ("fill") mode: the overlay PNG is a complete 16:9 canvas with
+    // every layer already positioned inside it (the overlay STACK compositor),
+    // so scale it to cover the frame edge-to-edge rather than the 35%+anchor
+    // model below. Aspect matches the encoded frame, so width-fill fills height.
+    if overlayPosition == "fill" {
+      let s = extent.width / overlay.extent.width
+      let scaledOverlay = overlay
+        .transformed(by: CGAffineTransform(scaleX: s, y: s))
+        .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+      guard let fillFilter = CIFilter(name: "CISourceOverCompositing") else { return sampleBuffer }
+      fillFilter.setValue(scaledOverlay, forKey: kCIInputImageKey)
+      fillFilter.setValue(frameImage, forKey: kCIInputBackgroundImageKey)
+      guard let fillOutput = fillFilter.outputImage else { return sampleBuffer }
+      ciContext.render(fillOutput, to: pixelBuffer, bounds: extent, colorSpace: CGColorSpaceCreateDeviceRGB())
+      return sampleBuffer
+    }
+
     let scale = (extent.width * 0.35) / overlay.extent.width
     let oW = overlay.extent.width * scale
     let oH = overlay.extent.height * scale
