@@ -17,6 +17,7 @@ import WatchAlongLower from './WatchAlongLower';
 import SponsorPanel from './SponsorPanel';
 import PlayerIntro from './PlayerIntro';
 import MatchCard from './MatchCard';
+import MatchupBold from './MatchupBold';
 import {TickerTeal, TickerMono} from './ScrollingTicker';
 import {StartingSoonCounter, LiveInCounter} from './CounterOverlays';
 import makeSvgOverlay from './SvgGraphic';
@@ -25,7 +26,6 @@ import makeSvgOverlay from './SvgGraphic';
 // editable <text> nodes), so the editable web lower thirds (web-* in
 // webCatalog.js) cover lower thirds instead.
 import matchup1 from '../../assets/overlays/matchup/matchup1';
-import matchup3 from '../../assets/overlays/matchup/matchup3';
 import matchup4 from '../../assets/overlays/matchup/matchup4';
 
 export const COMMON_OVERLAYS = [
@@ -106,12 +106,20 @@ export const COMMON_OVERLAYS = [
   {
     id: 'matchup-bold',
     name: 'Matchup — Bold',
-    component: makeSvgOverlay(matchup3),
+    component: MatchupBold,
     anchor: 'center',
     full: true,
     behaviour: 'triggered',
     themes: [],
-    fields: [],
+    fields: [
+      {key: 'header', label: 'Header', type: 'text', default: 'TODAY’S MATCHUP'},
+      {key: 'subtitle', label: 'Subtitle', type: 'text', default: 'CHAMPIONSHIP SERIES'},
+      {key: 'imageA', label: 'Left image', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'labelA', label: 'Left label', type: 'text', default: 'TEAM A'},
+      {key: 'imageB', label: 'Right image', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'labelB', label: 'Right label', type: 'text', default: 'TEAM B'},
+      {key: 'footer', label: 'Footer', type: 'text', default: 'TOURNAMENT FINALS'},
+    ],
   },
   {
     id: 'matchup-pro',
