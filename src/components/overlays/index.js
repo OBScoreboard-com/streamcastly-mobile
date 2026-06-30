@@ -9,7 +9,6 @@
  *   cycling   — rotates through `messages` lines every few seconds
  *   triggered — hidden until the user taps it live, then auto-hides
  */
-import StreamStartingCard from './StreamStartingCard';
 import LiveInBadge from './LiveInBadge';
 import RollingTicker from './RollingTicker';
 import SubscribePopup from './SubscribePopup';
@@ -18,6 +17,8 @@ import WatchAlongLower from './WatchAlongLower';
 import SponsorPanel from './SponsorPanel';
 import PlayerIntro from './PlayerIntro';
 import MatchCard from './MatchCard';
+import {TickerTeal, TickerMono} from './ScrollingTicker';
+import {StartingSoonCounter, LiveInCounter} from './CounterOverlays';
 import makeSvgOverlay from './SvgGraphic';
 // Figma-exported static graphics (full-screen matchup cards). The flattened
 // lower-third exports were dropped: their text is baked into vector paths (no
@@ -28,20 +29,6 @@ import matchup3 from '../../assets/overlays/matchup/matchup3';
 import matchup4 from '../../assets/overlays/matchup/matchup4';
 
 export const COMMON_OVERLAYS = [
-  {
-    id: 'stream-starting',
-    name: 'Stream Starting',
-    component: StreamStartingCard,
-    anchor: 'center',
-    full: true,
-    behaviour: 'timed',
-    themes: ['dark', 'red'],
-    fields: [
-      {key: 'title', label: 'Title', type: 'text', default: 'STREAM STARTING IN'},
-      {key: 'note', label: 'Wait message', type: 'text', default: 'Please wait — we’ll be live shortly'},
-      {key: 'countdownSeconds', label: 'Countdown (seconds)', type: 'number', default: 180},
-    ],
-  },
   {
     id: 'live-in',
     name: 'Live-In Badge',
@@ -135,6 +122,66 @@ export const COMMON_OVERLAYS = [
     behaviour: 'triggered',
     themes: [],
     fields: [],
+  },
+
+  // Scrolling tickers — full-width lower-thirds whose status line scrolls
+  // (marquee). Their own "Tickers" section in the Add-Overlay library.
+  {
+    id: 'ticker-teal',
+    name: 'Scrolling Ticker — Teal',
+    component: TickerTeal,
+    anchor: 'bottom',
+    full: false,
+    behaviour: 'static',
+    marquee: true,
+    themes: [],
+    fields: [
+      {key: 'badge', label: 'Badge', type: 'text', default: 'LIVE'},
+      {key: 'message', label: 'Scrolling text', type: 'multiline', default: 'LIVE • Team A 2–1 Team B • 78’ | Team A Holding Possession Well As They Look To Close Out The Game While Team B Pushes Forward In Search Of A Late Equalizer'},
+    ],
+  },
+  {
+    id: 'ticker-mono',
+    name: 'Scrolling Ticker — Mono',
+    component: TickerMono,
+    anchor: 'bottom',
+    full: false,
+    behaviour: 'static',
+    marquee: true,
+    themes: [],
+    fields: [
+      {key: 'badge', label: 'Badge', type: 'text', default: 'LIVE'},
+      {key: 'message', label: 'Scrolling text', type: 'multiline', default: 'LIVE • Team A 2–1 Team B • 78’ | Team A Holding Possession Well As They Look To Close Out The Game While Team B Pushes Forward In Search Of A Late Equalizer'},
+    ],
+  },
+
+  // Countdown counters — dynamic MM:SS via the 'timed' behaviour. Their own
+  // "Counters" section. Starting-Soon is full-screen; Live-In sits top-right.
+  {
+    id: 'counter-starting',
+    name: 'Stream Starting Soon',
+    component: StartingSoonCounter,
+    anchor: 'center',
+    full: true,
+    behaviour: 'timed',
+    themes: [],
+    fields: [
+      {key: 'title', label: 'Title', type: 'text', default: 'STREAM STARTING SOON'},
+      {key: 'countdownSeconds', label: 'Countdown (seconds)', type: 'number', default: 300},
+    ],
+  },
+  {
+    id: 'counter-livein',
+    name: 'Live In (top-right)',
+    component: LiveInCounter,
+    anchor: 'top-right',
+    full: false,
+    behaviour: 'timed',
+    themes: [],
+    fields: [
+      {key: 'label', label: 'Label', type: 'text', default: 'LIVE IN:'},
+      {key: 'countdownSeconds', label: 'Countdown (seconds)', type: 'number', default: 300},
+    ],
   },
 
   // Phase-2 live graphics with real, bindable image slots (sample fallback).

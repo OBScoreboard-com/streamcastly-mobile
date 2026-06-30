@@ -1,5 +1,5 @@
-import React, {forwardRef} from 'react';
-import {View, StyleSheet} from 'react-native';
+import React, { forwardRef } from 'react';
+import { View, StyleSheet } from 'react-native';
 import Svg, {
   Rect,
   Text as SvgText,
@@ -11,8 +11,8 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import FlagMark from './FlagMark';
-import {FONT_FAMILY} from '../../theme/fonts';
-import {AnimatedEntrance, Pulse} from '../overlays/anim';
+import { FONT_FAMILY } from '../../theme/fonts';
+import { AnimatedEntrance, Pulse } from '../overlays/anim';
 
 /**
  * BadmintonBoard — two-row broadcast scorebug rebuilt from the six "Badminton
@@ -86,7 +86,7 @@ const THEMES = {
     name: '#f2ecae', seed: '#cfd29a', serve: 'shuttle', serveColor: '#ffffff',
     cellShape: 'pill', cell: '#f2ecae', cellText: '#143a36',
     finalShape: 'circle', finalFill: '#143a36', finalText: '#f2ecae',
-    border: {color: '#f2ecae', width: 4, rx: 16}, divider: '#f2ecae',
+    border: { color: '#f2ecae', width: 4, rx: 16 }, divider: '#f2ecae',
   },
 };
 
@@ -104,7 +104,7 @@ const BadmintonBoard = forwardRef(function BadmintonBoard(
   {
     teamA = 'PLAYER A',
     teamB = 'PLAYER B',
-    sets = [{a: 0, b: 0, current: true}],
+    sets = [{ a: 0, b: 0, current: true }],
     servingTeam = null,
     flagA = null,
     flagB = null,
@@ -120,10 +120,10 @@ const BadmintonBoard = forwardRef(function BadmintonBoard(
   const t = THEMES[theme] || THEMES.mono;
 
   // Split columns into the two completed game cells (front-padded) + current.
-  const all = sets && sets.length ? sets : [{a: '', b: '', current: true}];
+  const all = sets && sets.length ? sets : [{ a: '', b: '', current: true }];
   const current = all[all.length - 1];
   const completed = all.slice(0, -1).slice(-2);
-  while (completed.length < 2) completed.unshift({a: '', b: ''});
+  while (completed.length < 2) completed.unshift({ a: '', b: '' });
 
   const rowY = i => i * (ROW_H + ROW_GAP);
   const midY = i => rowY(i) + ROW_H / 2;
@@ -190,8 +190,8 @@ const BadmintonBoard = forwardRef(function BadmintonBoard(
   );
 
   return (
-    <AnimatedEntrance enabled={animated} from="bottom" style={{width, height}}>
-      <View ref={ref} style={{width, height}} collapsable={false}>
+    <AnimatedEntrance enabled={animated} from="bottom" style={{ width, height }}>
+      <View ref={ref} style={{ width, height }} collapsable={false}>
         <Svg width={width} height={height} viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}>
           <Defs>
             <LinearGradient id={`bb-${theme}`} x1="0" y1="0" x2="0" y2="1">
@@ -253,7 +253,7 @@ const BadmintonBoard = forwardRef(function BadmintonBoard(
 });
 
 const styles = StyleSheet.create({
-  servePulse: {position: 'absolute', borderWidth: 2},
+  servePulse: { position: 'absolute', borderWidth: 2 },
 });
 
 export default BadmintonBoard;

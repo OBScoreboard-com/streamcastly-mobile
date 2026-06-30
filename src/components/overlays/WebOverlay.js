@@ -16,7 +16,7 @@ function escapeXml(s) {
  * is no tspan. Targeted by marker, so numeric placeholders like "0" are safe
  * (unlike a blind literal replace).
  */
-function setField(key, value) {
+export function setField(key, value) {
   const v = escapeXml(value);
   const re = new RegExp(`<text([^>]*\\bdata-f="${key}"[^>]*)>([\\s\\S]*?)</text>`, 'g');
   return s =>

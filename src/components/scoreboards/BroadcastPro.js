@@ -1,5 +1,5 @@
-import React, {forwardRef} from 'react';
-import {View, StyleSheet} from 'react-native';
+import React, { forwardRef } from 'react';
+import { View, StyleSheet } from 'react-native';
 import Svg, {
   Rect,
   Path,
@@ -11,8 +11,8 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import FlagMark from './FlagMark';
-import {FONT_FAMILY} from '../../theme/fonts';
-import {AnimatedEntrance, Pulse} from '../overlays/anim';
+import { FONT_FAMILY } from '../../theme/fonts';
+import { AnimatedEntrance, Pulse } from '../overlays/anim';
 
 /**
  * BroadcastPro — live rebuilds of three supplied premium scoreboard SVGs whose
@@ -62,7 +62,7 @@ const THEMES = {
   },
   teal: {
     outer: '#0a2421', rows: ['#04282b', '#093336'], gradient: true,
-    leftStripe: null, border: {color: '#FFF4B7', width: 4, rx: 18}, divider: '#FFF4B7',
+    leftStripe: null, border: { color: '#FFF4B7', width: 4, rx: 18 }, divider: '#FFF4B7',
     name: '#FFF4B7', seed: '#cfd29a', serve: 'shuttle', serveColor: '#ffffff',
     cellShape: 'pill', cell: '#FFF4B7', cellText: '#093336',
     finalShape: 'circle', finalFill: '#093336', finalText: '#EBD8A2',
@@ -78,7 +78,7 @@ const BroadcastPro = forwardRef(function BroadcastPro(
   {
     teamA = 'PLAYER A',
     teamB = 'PLAYER B',
-    sets = [{a: 0, b: 0, current: true}],
+    sets = [{ a: 0, b: 0, current: true }],
     servingTeam = null,
     flagA = null,
     flagB = null,
@@ -93,10 +93,10 @@ const BroadcastPro = forwardRef(function BroadcastPro(
   const height = width / ASPECT;
   const t = THEMES[theme] || THEMES.green;
 
-  const all = sets && sets.length ? sets : [{a: '', b: '', current: true}];
+  const all = sets && sets.length ? sets : [{ a: '', b: '', current: true }];
   const current = all[all.length - 1];
   const completed = all.slice(0, -1).slice(-2);
-  while (completed.length < 2) completed.unshift({a: '', b: ''});
+  while (completed.length < 2) completed.unshift({ a: '', b: '' });
 
   const val = (col, side) =>
     col && col[side] != null && col[side] !== '' ? String(col[side]) : '';
@@ -160,8 +160,8 @@ const BroadcastPro = forwardRef(function BroadcastPro(
   };
 
   return (
-    <AnimatedEntrance enabled={animated} from="bottom" style={{width, height}}>
-      <View ref={ref} style={{width, height}} collapsable={false}>
+    <AnimatedEntrance enabled={animated} from="bottom" style={{ width, height }}>
+      <View ref={ref} style={{ width, height }} collapsable={false}>
         <Svg width={width} height={height} viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}>
           <Defs>
             <LinearGradient id={`bp-${theme}`} x1="0" y1="0" x2="0" y2="1">
@@ -224,7 +224,7 @@ const BroadcastPro = forwardRef(function BroadcastPro(
 });
 
 const styles = StyleSheet.create({
-  servePulse: {position: 'absolute', borderWidth: 2},
+  servePulse: { position: 'absolute', borderWidth: 2 },
 });
 
 export default BroadcastPro;

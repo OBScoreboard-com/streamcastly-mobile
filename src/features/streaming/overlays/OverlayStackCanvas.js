@@ -102,19 +102,27 @@ function renderInstance(item, inst, ctx, frameWidth, animated) {
   }
 
   // Common graphic — mirror CommonOverlayLayer's config -> props mapping.
+  // Resolve default values for fields that are missing or undefined in the instance.
+  const resolvedFields = {};
+  for (const f of item.fields || []) {
+    resolvedFields[f.key] = inst.fields && inst.fields[f.key] !== undefined ? inst.fields[f.key] : f.default;
+  }
+
   const props = {
-    ...(inst.fields || {}),
+    ...resolvedFields,
     theme: inst.theme,
     width: w,
     animated,
     fullBleed: item.full,
   };
+  // Marquee tickers scroll by `tick` on the burned copy (animated=false).
+  if (item.marquee) props.tick = ctx.tick || 0;
   if (item.behaviour === 'timed') {
-    const remaining = (Number(inst.fields?.countdownSeconds) || 0) - (ctx.tick || 0);
+    const remaining = (Number(resolvedFields.countdownSeconds) || 0) - (ctx.tick || 0);
     if (remaining <= 0) return null; // countdown finished -> drop it
     props.time = fmtClock(remaining);
   } else if (item.behaviour === 'cycling') {
-    const lines = String(inst.fields?.messages || '')
+    const lines = String(resolvedFields.messages || '')
       .split('\n')
       .map(l => l.trim())
       .filter(Boolean);
@@ -164,8 +172,14 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
       : 'B'
     : null;
 
+  const resolvedFields = {};
+  for (const f of item.fields || []) {
+    resolvedFields[f.key] = inst.fields && inst.fields[f.key] !== undefined ? inst.fields[f.key] : f.default;
+  }
+
   return {
     ...(item.props || {}),
+    ...resolvedFields,
     animated,
     teamA: swap ? teamB : teamA,
     teamB: swap ? teamA : teamB,

@@ -1,5 +1,5 @@
 import React, {useRef, useEffect} from 'react';
-import {Animated, Easing, StyleSheet} from 'react-native';
+import {Animated, Easing, StyleSheet, Text as RNText, View as RNView} from 'react-native';
 
 /**
  * Shared premium-motion helpers for scoreboards + overlays.
@@ -136,3 +136,61 @@ export function PopIn({enabled = true, duration = 480, delay = 0, style, childre
     </Animated.View>
   );
 }
+
+// Horizontal marquee — a single line of `text` scrolling right→left, clipped to
+// `visibleWidth`. Two copies + a gap give a seamless loop. On the on-screen copy
+// (`enabled`) it animates smoothly; on the burned/capture copy (enabled=false)
+// it falls back to a deterministic offset driven by `tick` (one step per second)
+// so the stream still advances when the stack re-captures each tick. Content
+// width is estimated from the text length (avoids layout-timing races at
+// capture). `Text` is injected so the caller controls font/colour/size.
+export function Marquee({
+  text = '',
+  textStyle,
+  fontSize = 32,
+  visibleWidth = 600,
+  height = 60,
+  speed = 90, // px per second
+  gap = 140,
+  tick = 0,
+  enabled = true,
+}) {
+  const x = useRef(new Animated.Value(0)).current;
+  const estWidth = Math.max(visibleWidth, Math.round(text.length * fontSize * 0.55));
+  const travel = estWidth + gap; // one copy + gap → seamless wrap distance
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    x.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(x, {
+        toValue: 1,
+        duration: Math.max(2000, (travel / speed) * 1000),
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [enabled, travel, speed, x]);
+
+  const translateX = enabled
+    ? x.interpolate({inputRange: [0, 1], outputRange: [0, -travel]})
+    : -(((tick * speed) % travel) || 0);
+
+  return (
+    <RNView style={[marqueeStyles.clip, {width: visibleWidth, height}]}>
+      <Animated.View style={[marqueeStyles.row, {transform: [{translateX}]}]}>
+        <RNText numberOfLines={1} style={[textStyle, {flexShrink: 0}]}>{text}</RNText>
+        <RNView style={{width: gap}} />
+        <RNText numberOfLines={1} style={[textStyle, {flexShrink: 0}]}>{text}</RNText>
+        <RNView style={{width: gap}} />
+      </Animated.View>
+    </RNView>
+  );
+}
+
+const marqueeStyles = StyleSheet.create({
+  clip: {overflow: 'hidden', justifyContent: 'center'},
+  row: {flexDirection: 'row', position: 'absolute'},
+});

@@ -33,7 +33,8 @@ export function overlayStackHash(stack = [], ctx = {}) {
       (item.behaviour === 'timed' ||
         item.behaviour === 'cycling' ||
         item.behaviour === 'triggered' ||
-        item.liveClock)
+        item.liveClock ||
+        item.marquee)
     );
   });
   // liveClock boards advance a match clock every second; fold the clock in so

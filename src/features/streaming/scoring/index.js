@@ -25,7 +25,7 @@ export const SPORTS = {
     currentField: 'games',
     hasPointsPill: true,
     columnLabel: 'Set',
-    defaultScoreboardId: 'court-blue',
+    defaultScoreboardId: 'broadcast-pro-dark',
   },
   tennis: {
     label: 'Tennis',
@@ -35,7 +35,7 @@ export const SPORTS = {
     currentField: 'games',
     hasPointsPill: true,
     columnLabel: 'Set',
-    defaultScoreboardId: 'court-blue',
+    defaultScoreboardId: 'broadcast-pro-dark',
   },
   badminton: {
     label: 'Badminton',
@@ -45,7 +45,7 @@ export const SPORTS = {
     currentField: 'points',
     hasPointsPill: false,
     columnLabel: 'Game',
-    defaultScoreboardId: 'racket-bug-purple',
+    defaultScoreboardId: 'broadcast-pro-dark',
   },
   pickleball: {
     label: 'Pickleball',
@@ -55,7 +55,7 @@ export const SPORTS = {
     currentField: 'points',
     hasPointsPill: false,
     columnLabel: 'Game',
-    defaultScoreboardId: 'racket-bug-green',
+    defaultScoreboardId: 'broadcast-pro-dark',
   },
   tabletennis: {
     label: 'Table Tennis',
@@ -72,7 +72,7 @@ export const SPORTS = {
     currentField: 'points',
     hasPointsPill: false,
     columnLabel: 'Game',
-    defaultScoreboardId: 'racket-bug-dark',
+    defaultScoreboardId: 'broadcast-pro-dark',
   },
 };
 

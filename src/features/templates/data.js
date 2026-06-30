@@ -86,7 +86,7 @@ function templateToRow(t) {
     seed_b: t.seedB ?? null,
     team_a: t.teamA ?? '',
     team_b: t.teamB ?? '',
-    scoreboard_id: t.scoreboardId ?? 'court-blue',
+    scoreboard_id: t.scoreboardId ?? 'broadcast-pro-dark',
     overlay_position: t.overlayPosition ?? 'bottom-left',
     golden_point: !!t.goldenPoint,
     sets_to_win: t.setsToWin ?? 2,

@@ -22,16 +22,18 @@
  * `sports` tags which sports a template is offered for; `props` are fixed props
  * merged in by callers (e.g. a RacketBug colourway).
  */
-import CourtBlue from './CourtBlue';
-import ClassicDark from './ClassicDark';
-import BroadcastRed from './BroadcastRed';
-import ClubMinimal from './ClubMinimal';
-import RacketBug from './RacketBug';
-import BadmintonBoard from './BadmintonBoard';
+// Only the five Broadcast boards are active for now. The rest are commented out
+// (kept for easy re-enable) — uncomment the import + its TEMPLATES entry below.
+// import CourtBlue from './CourtBlue';
+// import ClassicDark from './ClassicDark';
+// import BroadcastRed from './BroadcastRed';
+// import ClubMinimal from './ClubMinimal';
+// import RacketBug from './RacketBug';
+// import BadmintonBoard from './BadmintonBoard';
 import BroadcastDark from './BroadcastDark';
 import BroadcastViolet from './BroadcastViolet';
 import BroadcastPro from './BroadcastPro';
-import TierBoard from './TierBoard';
+// import WebTierBoard from './WebTierBoard';
 
 // RacketBug has no point pill (its live score is the last column), so it suits
 // the rally sports only. Tennis keeps the point pill → it uses the tennis-style
@@ -41,27 +43,28 @@ const TENNIS_STYLE = ['padel', 'tennis'];
 // Boards that read the generic columns model and suit every sport.
 const ALL_SPORTS = [...TENNIS_STYLE, ...RACKET_SPORTS];
 
-// The six rebuilt "Badminton Scoreboard" looks — one BadmintonBoard component,
-// six colourways. Offered for every sport (columns come from toBoard).
-const BADMINTON_BOARDS = [
-  {id: 'bb-mono', name: 'Mono Dark', accent: '#2a2a31'},
-  {id: 'bb-violet', name: 'Violet', accent: '#6a5bd4'},
-  {id: 'bb-royal', name: 'Royal Blue', accent: '#2f9bff'},
-  {id: 'bb-green', name: 'Court Green', accent: '#1f8a3b'},
-  {id: 'bb-bronze', name: 'Bronze Gold', accent: '#c8a25a'},
-  {id: 'bb-teal', name: 'Teal Cream', accent: '#0f3a36'},
-].map(b => ({
-  id: b.id,
-  name: b.name,
-  description: 'Two-row scorebug: flag, name, serve, game columns.',
-  columns: 3,
-  accent: b.accent,
-  sports: ALL_SPORTS,
-  component: BadmintonBoard,
-  props: {theme: b.id.replace('bb-', '')},
-}));
+// The six rebuilt "Badminton Scoreboard" looks — DISABLED for now (see top note).
+// const BADMINTON_BOARDS = [
+//   {id: 'bb-mono', name: 'Mono Dark', accent: '#2a2a31'},
+//   {id: 'bb-violet', name: 'Violet', accent: '#6a5bd4'},
+//   {id: 'bb-royal', name: 'Royal Blue', accent: '#2f9bff'},
+//   {id: 'bb-green', name: 'Court Green', accent: '#1f8a3b'},
+//   {id: 'bb-bronze', name: 'Bronze Gold', accent: '#c8a25a'},
+//   {id: 'bb-teal', name: 'Teal Cream', accent: '#0f3a36'},
+// ].map(b => ({
+//   id: b.id,
+//   name: b.name,
+//   description: 'Two-row scorebug: flag, name, serve, game columns.',
+//   columns: 3,
+//   accent: b.accent,
+//   sports: ALL_SPORTS,
+//   component: BadmintonBoard,
+//   props: {theme: b.id.replace('bb-', '')},
+// }));
 
 export const TEMPLATES = [
+  /* ── Disabled for now (keep only the Broadcast boards). Re-enable an entry by
+     uncommenting it AND its import at the top. ────────────────────────────────
   {
     id: 'racket-bug-dark',
     name: 'Bug — Dark',
@@ -159,6 +162,7 @@ export const TEMPLATES = [
     component: ClubMinimal,
   },
   ...BADMINTON_BOARDS,
+  ──────────────────────────────────────────────────────────────────────────── */
   {
     id: 'broadcast-pro-dark',
     name: 'Broadcast Pro',
@@ -208,26 +212,26 @@ export const TEMPLATES = [
     props: {theme: 'teal'},
   },
 
-  // Live rebuilds of the three web "tier" bugs — compact two-row board with
-  // flag, serve mark and highlighted points, slide-in + sheen intro.
+  /* ── Disabled for now — the three live web "tier" boards. Re-enable by
+     uncommenting these AND the WebTierBoard import at the top. ───────────────
   {
     id: 'snow-blue-tier',
     name: 'Snow Blue Tier',
-    description: 'Compact blue bug, white score cells, serve dot.',
+    description: 'Blue bug, white score cells, serve dot.',
     columns: 2,
     accent: '#0062a2',
     sports: ALL_SPORTS,
-    component: TierBoard,
+    component: WebTierBoard,
     props: {theme: 'blue-tier'},
   },
   {
     id: 'aqua-slate',
     name: 'Aqua Slate',
-    description: 'Solid teal bug, inline scores, lime serve accent.',
+    description: 'Solid teal bug, lime serve accent.',
     columns: 2,
     accent: '#117980',
     sports: ALL_SPORTS,
-    component: TierBoard,
+    component: WebTierBoard,
     props: {theme: 'aqua-slate'},
   },
   {
@@ -237,12 +241,14 @@ export const TEMPLATES = [
     columns: 2,
     accent: '#ed1c24',
     sports: ALL_SPORTS,
-    component: TierBoard,
+    component: WebTierBoard,
     props: {theme: 'red-classic'},
   },
+  ──────────────────────────────────────────────────────────────────────────── */
 ];
 
-export const DEFAULT_TEMPLATE_ID = 'court-blue';
+// Default points at a kept board (court-blue is disabled for now).
+export const DEFAULT_TEMPLATE_ID = 'broadcast-pro-dark';
 
 export function getTemplate(id) {
   return (

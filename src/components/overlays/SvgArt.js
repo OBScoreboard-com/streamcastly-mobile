@@ -41,7 +41,7 @@ export function setLiteral(find, value) {
   return s => s.split(find).join(v);
 }
 
-export default function SvgArt({xml, width, transforms, style}) {
+const SvgArt = React.memo(function SvgArt({xml, width, transforms, style}) {
   const out = useMemo(() => {
     let s = xml;
     for (const t of transforms || []) s = t(s);
@@ -53,4 +53,6 @@ export default function SvgArt({xml, width, transforms, style}) {
   const height = Math.round(width * ratio);
 
   return <SvgXml xml={out} width={width} height={height} style={style} />;
-}
+});
+
+export default SvgArt;

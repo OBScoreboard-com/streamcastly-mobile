@@ -33,6 +33,9 @@ import {TEMPLATES as SCOREBOARDS} from '../scoreboards';
 import {COMMON_OVERLAYS} from './index';
 import {WEB_OVERLAYS} from './webCatalog';
 import PadelFullScreen from './PadelFullScreen';
+import WebTierBoard from '../scoreboards/WebTierBoard';
+import { WatchAlongDate, WatchAlongTime } from './WatchAlongDateTime';
+import { WatchAlongTickerBlue, WatchAlongTickerTeal } from './WatchAlongTicker';
 
 // Full-screen scoreboards: appear in the Scoreboard tab, fill the whole frame
 // (full:true, widthFrac 1) and are LIVE-driven — names, games-per-set, points
@@ -49,7 +52,12 @@ const FULLSCREEN_BOARDS = [
     sports: ['padel'],
     component: PadelFullScreen,
     themes: [],
-    fields: [],
+    fields: [
+      {key: 'flagAOverride', label: 'Team A Flag override', type: 'image', imageCategory: 'flag', default: ''},
+      {key: 'flagBOverride', label: 'Team B Flag override', type: 'image', imageCategory: 'flag', default: ''},
+      {key: 'sponsorLeftOverride', label: 'Sponsor Left logo override', type: 'image', imageCategory: 'sponsor', default: ''},
+      {key: 'sponsorRightOverride', label: 'Sponsor Right logo override', type: 'image', imageCategory: 'sponsor', default: ''},
+    ],
     defaultPosition: 'center',
     widthFrac: 1,
     accent: null,
@@ -66,6 +74,8 @@ const FULLSCREEN_BOARDS = [
 export const OVERLAY_CATEGORIES = [
   {id: 'scoreboard', label: 'Scoreboard'},
   {id: 'lowerThird', label: 'Lower Third'},
+  {id: 'ticker', label: 'Tickers'},
+  {id: 'counter', label: 'Counters'},
   {id: 'sponsor', label: 'Sponsor'},
   {id: 'title', label: 'Titles'},
 ];
@@ -86,6 +96,13 @@ const COMMON_CATEGORY = {
   'sponsor-panel': 'sponsor',
   'player-intro': 'title',
   'match-card': 'title',
+  // Scrolling tickers — their own section
+  'ticker-teal': 'ticker',
+  'ticker-mono': 'ticker',
+  // Countdown counters — their own section
+  'counter-starting': 'counter',
+  'counter-livein': 'counter',
+  'stream-starting-minimal': 'counter',
 };
 
 // Per-overlay width as a fraction of the 16:9 frame, used by the compositor
@@ -108,6 +125,13 @@ const COMMON_WIDTH_FRAC = {
   'sponsor-panel': 0.34,
   'player-intro': 0.9,
   'match-card': 0.9,
+  // Scrolling tickers — full-width bars.
+  'ticker-teal': 0.96,
+  'ticker-mono': 0.96,
+  // Counters: starting-soon is full-frame; live-in is a small top-right badge.
+  'counter-starting': 1.0,
+  'counter-livein': 0.2,
+  'stream-starting-minimal': 1.0,
 };
 // Tuned to match the legacy single-scoreboard sizing (StreamPreviewScreen's
 // drag preview and the ~400px/35%-burn live board) so a scoreboard is the same
@@ -153,6 +177,8 @@ function fromCommon(o) {
     props: null,
     behaviour: o.behaviour ?? 'static',
     full: !!o.full,
+    // Marquee overlays re-capture each tick so the burned stream scrolls.
+    marquee: !!o.marquee,
     description: '',
   };
 }
@@ -180,6 +206,10 @@ const WATCH_ALONG_LAYOUT = {
   poll: {x: 0.711, y: 0.721, w: 0.269},
 };
 const WA = part => ({layout: WATCH_ALONG_LAYOUT[part]});
+const WatchAlongDateBlue = props => <WatchAlongDate variant="blue" {...props} />;
+const WatchAlongDateTeal = props => <WatchAlongDate variant="teal" {...props} />;
+const WatchAlongTimeBlue = props => <WatchAlongTime variant="blue" {...props} />;
+const WatchAlongTimeTeal = props => <WatchAlongTime variant="teal" {...props} />;
 
 const WEB_LAYOUT_OVERRIDES = {
   // Subscribe CTAs — small button, lower-left.
@@ -189,18 +219,56 @@ const WEB_LAYOUT_OVERRIDES = {
   // Watch-Along set — coordinated layout (see WATCH_ALONG_LAYOUT above).
   'web-watch-along-channel-blue': WA('channel'),
   'web-watch-along-channel-teal': WA('channel'),
-  'web-watch-along-date-blue': WA('date'),
-  'web-watch-along-date-teal': WA('date'),
-  'web-watch-along-time-blue': WA('time'),
-  'web-watch-along-time-teal': WA('time'),
-  'web-watch-along-ticker-blue': WA('ticker'),
-  'web-watch-along-ticker-teal': WA('ticker'),
+  'web-watch-along-date-blue': {
+    ...WA('date'),
+    component: WatchAlongDateBlue,
+    fields: [],
+    liveClock: true,
+  },
+  'web-watch-along-date-teal': {
+    ...WA('date'),
+    component: WatchAlongDateTeal,
+    fields: [],
+    liveClock: true,
+  },
+  'web-watch-along-time-blue': {
+    ...WA('time'),
+    component: WatchAlongTimeBlue,
+    fields: [],
+    liveClock: true,
+  },
+  'web-watch-along-time-teal': {
+    ...WA('time'),
+    component: WatchAlongTimeTeal,
+    fields: [],
+    liveClock: true,
+  },
+  'web-watch-along-ticker-blue': {
+    ...WA('ticker'),
+    component: WatchAlongTickerBlue,
+    marquee: true,
+  },
+  'web-watch-along-ticker-teal': {
+    ...WA('ticker'),
+    component: WatchAlongTickerTeal,
+    marquee: true,
+  },
   'web-watch-along-poll-blue': WA('poll'),
   'web-watch-along-poll-teal': WA('poll'),
   // Square sponsor logo bug — small top-right.
   'web-sponsor-display': {widthFrac: 0.12, defaultPosition: 'top-right'},
   // Tall announcement lower third — trim so it doesn't eat a third of the frame.
-  'web-blue-announcement': {widthFrac: 0.72, defaultPosition: 'bottom'},
+  'web-blue-announcement': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-black-pill': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-black-rect': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-blue-gray': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-blue-white': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-colourful': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-green-light': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-light-dark': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-blue-red': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-blue-black-rect-announcement': {widthFrac: 0.68, defaultPosition: 'bottom'},
+  'web-blue-black-rect': {widthFrac: 0.68, defaultPosition: 'bottom'},
 };
 
 // Web overlays hidden from the library PICKER but kept in the catalog so any
@@ -209,8 +277,8 @@ const WEB_LAYOUT_OVERRIDES = {
 // the Phase-2 live components with real image slots:
 //   sponsor-display → SponsorPanel,  title/VS cards → PlayerIntro / MatchCard.
 const LIBRARY_HIDDEN = new Set([
-  // Baked web scoreboards superseded by the live TierBoard rebuilds
-  // (snow-blue-tier / aqua-slate / red-classic) — flags + live scores + intro.
+  // Baked web scoreboards now driven live by WebTierBoard (same original art)
+  // — see WEB_SCOREBOARD_REBUILD below; hidden so the clean registry ids show.
   'web-snow-blue-tier',
   'web-aqua-slate',
   'web-red-classic',
@@ -230,9 +298,28 @@ const LIBRARY_HIDDEN = new Set([
   'web-header-footer-pink-gray',
 ]);
 
+// The three web "tier" scoreboards shipped as baked SVG (static art that
+// ignores live score/name props). They're now backed by the live WebTierBoard
+// (which drives the SAME original art with live data), so ANY reference to the
+// old web-* id — including saved templates and overlay stacks created before the
+// rebuild — renders live, like court-blue. (New picks use the registry ids
+// snow-blue-tier / aqua-slate / red-classic; these web-* entries stay hidden
+// from the library but resolve via getCatalogItem.)
+const WEB_SCOREBOARD_REBUILD = {
+  'web-snow-blue-tier': {theme: 'blue-tier'},
+  'web-aqua-slate': {theme: 'aqua-slate'},
+  'web-red-classic': {theme: 'red-classic'},
+};
+
 function withLayoutOverride(o) {
   const ov = WEB_LAYOUT_OVERRIDES[o.id];
-  const merged = ov ? {...o, ...ov} : o;
+  let merged = ov ? {...o, ...ov} : o;
+  const rebuild = WEB_SCOREBOARD_REBUILD[o.id];
+  if (rebuild) {
+    // Swap the static art component for the live one; keep category 'scoreboard'
+    // so the compositor feeds it live data via buildScoreboardProps.
+    merged = {...merged, component: WebTierBoard, props: {theme: rebuild.theme}, themes: [], fields: []};
+  }
   return LIBRARY_HIDDEN.has(o.id) ? {...merged, hidden: true} : merged;
 }
 

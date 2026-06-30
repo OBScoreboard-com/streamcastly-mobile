@@ -66,12 +66,12 @@ const StreamStartingCard = forwardRef(function StreamStartingCard(
           <Grid />
           <Rect x="0" y="0" width={VB_W} height={VB_H} rx="20" fill="url(#ssc-glow)" />
           {red ? (
-            <>
+            <G>
               <Polygon points={`${VB_W - 360},0 ${VB_W},0 ${VB_W},260`} fill="#b51d1d" />
               <Polygon points={`${VB_W - 250},0 ${VB_W},0 ${VB_W},180`} fill="#e02a2a" />
               <Polygon points={`0,${VB_H} 0,${VB_H - 260} 360,${VB_H}`} fill="#b51d1d" />
               <Polygon points={`0,${VB_H} 0,${VB_H - 180} 250,${VB_H}`} fill="#e02a2a" />
-            </>
+            </G>
           ) : null}
         </Svg>
 
