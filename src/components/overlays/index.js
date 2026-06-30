@@ -18,15 +18,12 @@ import SponsorPanel from './SponsorPanel';
 import PlayerIntro from './PlayerIntro';
 import MatchCard from './MatchCard';
 import MatchupBold from './MatchupBold';
+import MatchupClassic from './MatchupClassic';
+import MatchupPro from './MatchupPro';
+import MatchupSpotlight from './MatchupSpotlight';
 import {TickerTeal, TickerMono} from './ScrollingTicker';
-import {StartingSoonCounter, LiveInCounter} from './CounterOverlays';
-import makeSvgOverlay from './SvgGraphic';
-// Figma-exported static graphics (full-screen matchup cards). The flattened
-// lower-third exports were dropped: their text is baked into vector paths (no
-// editable <text> nodes), so the editable web lower thirds (web-* in
-// webCatalog.js) cover lower thirds instead.
-import matchup1 from '../../assets/overlays/matchup/matchup1';
-import matchup4 from '../../assets/overlays/matchup/matchup4';
+import {LiveInCounter} from './CounterOverlays';
+import StreamStartingCounter from './StreamStartingCounter';
 
 export const COMMON_OVERLAYS = [
   {
@@ -96,12 +93,19 @@ export const COMMON_OVERLAYS = [
   {
     id: 'matchup-classic',
     name: 'Matchup — Classic',
-    component: makeSvgOverlay(matchup1),
+    component: MatchupClassic,
     anchor: 'center',
     full: true,
-    behaviour: 'triggered',
+    behaviour: 'static',
     themes: [],
-    fields: [],
+    fields: [
+      {key: 'header', label: 'Header', type: 'text', default: 'TODAY’S MATCHUP'},
+      {key: 'imageA', label: 'Left image', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'labelA', label: 'Left label', type: 'text', default: 'TEAM A'},
+      {key: 'imageB', label: 'Right image', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'labelB', label: 'Right label', type: 'text', default: 'TEAM B'},
+      {key: 'footer', label: 'Footer', type: 'text', default: 'TOURNAMENT FINALS'},
+    ],
   },
   {
     id: 'matchup-bold',
@@ -109,7 +113,7 @@ export const COMMON_OVERLAYS = [
     component: MatchupBold,
     anchor: 'center',
     full: true,
-    behaviour: 'triggered',
+    behaviour: 'static',
     themes: [],
     fields: [
       {key: 'header', label: 'Header', type: 'text', default: 'TODAY’S MATCHUP'},
@@ -124,12 +128,38 @@ export const COMMON_OVERLAYS = [
   {
     id: 'matchup-pro',
     name: 'Matchup — Pro',
-    component: makeSvgOverlay(matchup4),
+    component: MatchupPro,
     anchor: 'center',
     full: true,
-    behaviour: 'triggered',
+    behaviour: 'static',
     themes: [],
-    fields: [],
+    fields: [
+      {key: 'header', label: 'Header', type: 'text', default: 'TODAY’S MATCHUP'},
+      {key: 'subtitle', label: 'Subtitle', type: 'text', default: 'CHAMPIONSHIP SERIES'},
+      {key: 'imageA', label: 'Left image', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'labelA', label: 'Left label', type: 'text', default: 'TEAM A'},
+      {key: 'imageB', label: 'Right image', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'labelB', label: 'Right label', type: 'text', default: 'TEAM B'},
+      {key: 'footer', label: 'Footer', type: 'text', default: 'TOURNAMENT FINAL'},
+    ],
+  },
+  {
+    id: 'matchup-spotlight',
+    name: 'Matchup — Spotlight',
+    component: MatchupSpotlight,
+    anchor: 'center',
+    full: true,
+    behaviour: 'static',
+    themes: [],
+    fields: [
+      {key: 'header', label: 'Header', type: 'text', default: 'TODAY’S MATCHUP'},
+      {key: 'subtitle', label: 'Subtitle', type: 'text', default: 'CHAMPIONSHIP SERIES'},
+      {key: 'imageA', label: 'Left photo', type: 'image', imageCategory: 'player', default: ''},
+      {key: 'labelA', label: 'Left label', type: 'text', default: 'TEAM A'},
+      {key: 'imageB', label: 'Right photo', type: 'image', imageCategory: 'player', default: ''},
+      {key: 'labelB', label: 'Right label', type: 'text', default: 'TEAM B'},
+      {key: 'footer', label: 'Footer', type: 'text', default: 'TOURNAMENT FINAL'},
+    ],
   },
 
   // Scrolling tickers — full-width lower-thirds whose status line scrolls
@@ -167,14 +197,14 @@ export const COMMON_OVERLAYS = [
   // "Counters" section. Starting-Soon is full-screen; Live-In sits top-right.
   {
     id: 'counter-starting',
-    name: 'Stream Starting Soon',
-    component: StartingSoonCounter,
+    name: 'Stream Starting',
+    component: StreamStartingCounter,
     anchor: 'center',
     full: true,
     behaviour: 'timed',
     themes: [],
     fields: [
-      {key: 'title', label: 'Title', type: 'text', default: 'STREAM STARTING SOON'},
+      {key: 'title', label: 'Title', type: 'text', default: 'STREAM STARTING'},
       {key: 'countdownSeconds', label: 'Countdown (seconds)', type: 'number', default: 300},
     ],
   },

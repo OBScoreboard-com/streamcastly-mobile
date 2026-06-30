@@ -1,15 +1,6 @@
 import React, {forwardRef} from 'react';
-import {View, StyleSheet} from 'react-native';
-import Svg, {
-  Rect,
-  Line,
-  G,
-  Defs,
-  LinearGradient,
-  RadialGradient,
-  Stop,
-  Text as SvgText,
-} from 'react-native-svg';
+import {View} from 'react-native';
+import Svg, {Rect, Defs, LinearGradient, Stop, Text as SvgText} from 'react-native-svg';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance} from './anim';
 
@@ -17,77 +8,12 @@ import {AnimatedEntrance} from './anim';
  * Countdown counters. The number is the live `time` (MM:SS) the 'timed'
  * behaviour feeds in (renderInstance computes countdownSeconds − tick and
  * re-captures each second), so the count is dynamic in preview AND the burned
- * stream. Two designs:
- *   StartingSoonCounter — full-screen black grid + blue glow "STREAM STARTING
- *                         SOON" with a big centred countdown.
- *   LiveInCounter       — small top-right "LIVE IN:" badge with a blue number
- *                         bar (positioned top-right by its catalog anchor).
+ * stream.
+ *   LiveInCounter — small top-right "LIVE IN:" badge with a blue number bar
+ *                   (positioned top-right by its catalog anchor).
+ *
+ * The full-screen "stream starting" countdown lives in StreamStartingCounter.js.
  */
-
-// ── Full-screen "Stream Starting Soon" ───────────────────────────────────────
-const VB1_W = 1920;
-const VB1_H = 1080;
-const CELL_W = 92;
-const CELL_H = 83;
-
-function Grid() {
-  const lines = [];
-  for (let x = CELL_W; x < VB1_W; x += CELL_W) {
-    lines.push(<Line key={`v${x}`} x1={x} y1={0} x2={x} y2={VB1_H} stroke="#fff" strokeOpacity={0.06} strokeWidth={2} />);
-  }
-  for (let y = CELL_H; y < VB1_H; y += CELL_H) {
-    lines.push(<Line key={`h${y}`} x1={0} y1={y} x2={VB1_W} y2={y} stroke="#fff" strokeOpacity={0.06} strokeWidth={2} />);
-  }
-  // A few faintly-lit cells, like the source art.
-  const lit = [[2, 1], [8, 1], [4, 2], [11, 3]];
-  for (const [cx, cy] of lit) {
-    lines.push(<Rect key={`c${cx}-${cy}`} x={cx * CELL_W} y={cy * CELL_H} width={CELL_W} height={CELL_H} fill="#fff" fillOpacity={0.05} />);
-  }
-  return <G>{lines}</G>;
-}
-
-const StartingSoonCounter = forwardRef(function StartingSoonCounter(
-  {title = 'STREAM STARTING SOON', time = '02:43', width = 640, animated = true, fullBleed = false},
-  ref,
-) {
-  const height = Math.round((width * VB1_H) / VB1_W);
-  const sizeStyle = fullBleed ? StyleSheet.absoluteFill : {width, height};
-  return (
-    <AnimatedEntrance enabled={animated} from="bottom" distance={24} style={fullBleed ? styles.fill : {width, height}}>
-      <View ref={ref} collapsable={false} style={[styles.frame, sizeStyle]}>
-        <Svg
-          style={fullBleed ? StyleSheet.absoluteFill : null}
-          width={fullBleed ? '100%' : width}
-          height={fullBleed ? '100%' : height}
-          preserveAspectRatio={fullBleed ? 'xMidYMid slice' : 'xMidYMid meet'}
-          viewBox={`0 0 ${VB1_W} ${VB1_H}`}>
-          <Defs>
-            {/* objectBoundingBox % (the rx/ry extension only works in this mode —
-                userSpaceOnUse + numeric rx/ry throws and the overlay renders blank). */}
-            <RadialGradient id="ssc-glow" cx="50%" cy="4%" rx="58%" ry="64%">
-              <Stop offset={0} stopColor="#4D76F4" stopOpacity={0.5} />
-              <Stop offset={0.55} stopColor="#4D76F4" stopOpacity={0.12} />
-              <Stop offset={1} stopColor="#4D76F4" stopOpacity={0} />
-            </RadialGradient>
-            <LinearGradient id="ssc-title" x1={960} y1={365} x2={960} y2={470} gradientUnits="userSpaceOnUse">
-              <Stop offset={0} stopColor="#ffffff" />
-              <Stop offset={1} stopColor="#999999" />
-            </LinearGradient>
-          </Defs>
-          <Rect x={0} y={0} width={VB1_W} height={VB1_H} fill="#000000" />
-          <Grid />
-          <Rect x={0} y={0} width={VB1_W} height={VB1_H} fill="url(#ssc-glow)" />
-          <SvgText x={960} y={448} fill="url(#ssc-title)" fontFamily={FONT_FAMILY} fontWeight="800" fontSize={90} letterSpacing={2} textAnchor="middle">
-            {title}
-          </SvgText>
-          <SvgText x={960} y={650} fill="#ffffff" fontFamily={FONT_FAMILY} fontWeight="800" fontSize={150} textAnchor="middle">
-            {time}
-          </SvgText>
-        </Svg>
-      </View>
-    </AnimatedEntrance>
-  );
-});
 
 // ── Top-right "LIVE IN" badge ────────────────────────────────────────────────
 const VB2_W = 380;
@@ -136,9 +62,4 @@ const LiveInCounter = forwardRef(function LiveInCounter(
   );
 });
 
-const styles = StyleSheet.create({
-  fill: {...StyleSheet.absoluteFillObject},
-  frame: {overflow: 'hidden', backgroundColor: '#000000'},
-});
-
-export {StartingSoonCounter, LiveInCounter};
+export {LiveInCounter};

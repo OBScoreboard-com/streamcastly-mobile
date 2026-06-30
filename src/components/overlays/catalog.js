@@ -92,6 +92,7 @@ const COMMON_CATEGORY = {
   'matchup-classic': 'title',
   'matchup-bold': 'title',
   'matchup-pro': 'title',
+  'matchup-spotlight': 'title',
   // Phase-2 live graphics
   'sponsor-panel': 'sponsor',
   'player-intro': 'title',
@@ -120,6 +121,7 @@ const COMMON_WIDTH_FRAC = {
   'matchup-classic': 0.72,
   'matchup-bold': 0.72,
   'matchup-pro': 0.72,
+  'matchup-spotlight': 0.72,
   // Phase-2 live graphics: full-frame intro/match cards; sponsor panel is a
   // medium corner panel.
   'sponsor-panel': 0.34,
