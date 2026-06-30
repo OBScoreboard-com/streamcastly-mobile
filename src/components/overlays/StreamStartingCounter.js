@@ -22,7 +22,10 @@ import {AnimatedEntrance} from './anim';
  *
  * Driven by the 'timed' behaviour: `time` is recomputed from countdownSeconds
  * every second so it counts down in preview AND in the burned stream. The art is
- * a true 16:9 (1920×1080), so `fullBleed` slices it edge-to-edge with no crop.
+ * a true 16:9 (1920×1080); rendered at full frame `width` (widthFrac 1.0) so it
+ * fills the frame — the same width-based sizing the other full-screen overlay
+ * (PadelFullScreen) uses, since absoluteFill collapses inside the canvas's
+ * centering wrapper.
  */
 const VB_W = 1920;
 const VB_H = 1080;
@@ -66,21 +69,15 @@ const SCRATCHES = [
 ];
 
 const StreamStartingCounter = forwardRef(function StreamStartingCounter(
-  {title = 'STREAM STARTING', time = '02:43', width = 640, animated = true, fullBleed = false},
+  {title = 'STREAM STARTING', time = '02:43', width = 640, animated = true},
   ref,
 ) {
   const height = Math.round((width * VB_H) / VB_W);
-  const sizeStyle = fullBleed ? StyleSheet.absoluteFill : {width, height};
 
   return (
-    <AnimatedEntrance enabled={animated} from="bottom" distance={24} style={fullBleed ? styles.fill : {width, height}}>
-      <View ref={ref} collapsable={false} style={[styles.frame, sizeStyle]}>
-        <Svg
-          style={fullBleed ? StyleSheet.absoluteFill : null}
-          width={fullBleed ? '100%' : width}
-          height={fullBleed ? '100%' : height}
-          preserveAspectRatio={fullBleed ? 'xMidYMid slice' : 'xMidYMid meet'}
-          viewBox={`0 0 ${VB_W} ${VB_H}`}>
+    <AnimatedEntrance enabled={animated} from="bottom" distance={24} style={{width}}>
+      <View ref={ref} collapsable={false} style={[styles.frame, {width, height}]}>
+        <Svg width={width} height={height} viewBox={`0 0 ${VB_W} ${VB_H}`}>
           <Defs>
             <LinearGradient id="sc-bg" x1={0} y1={0} x2={0} y2={VB_H} gradientUnits="userSpaceOnUse">
               <Stop stopColor="#0b1020" />
@@ -125,7 +122,6 @@ const StreamStartingCounter = forwardRef(function StreamStartingCounter(
 });
 
 const styles = StyleSheet.create({
-  fill: {...StyleSheet.absoluteFillObject},
   frame: {overflow: 'hidden', backgroundColor: '#05070e'},
 });
 
