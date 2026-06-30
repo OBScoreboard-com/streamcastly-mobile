@@ -82,6 +82,10 @@ const COMMON_CATEGORY = {
   'matchup-classic': 'title',
   'matchup-bold': 'title',
   'matchup-pro': 'title',
+  // Phase-2 live graphics
+  'sponsor-panel': 'sponsor',
+  'player-intro': 'title',
+  'match-card': 'title',
 };
 
 // Per-overlay width as a fraction of the 16:9 frame, used by the compositor
@@ -99,6 +103,11 @@ const COMMON_WIDTH_FRAC = {
   'matchup-classic': 0.72,
   'matchup-bold': 0.72,
   'matchup-pro': 0.72,
+  // Phase-2 live graphics: full-frame intro/match cards; sponsor panel is a
+  // medium corner panel.
+  'sponsor-panel': 0.34,
+  'player-intro': 0.9,
+  'match-card': 0.9,
 };
 // Tuned to match the legacy single-scoreboard sizing (StreamPreviewScreen's
 // drag preview and the ~400px/35%-burn live board) so a scoreboard is the same
@@ -194,13 +203,40 @@ const WEB_LAYOUT_OVERRIDES = {
   'web-blue-announcement': {widthFrac: 0.72, defaultPosition: 'bottom'},
 };
 
+// Web overlays hidden from the library PICKER but kept in the catalog so any
+// already-saved stream referencing them still renders (unlike WEB_EXCLUDE,
+// which removes them entirely). These baked, text-only cards are superseded by
+// the Phase-2 live components with real image slots:
+//   sponsor-display → SponsorPanel,  title/VS cards → PlayerIntro / MatchCard.
+const LIBRARY_HIDDEN = new Set([
+  // Baked web scoreboards superseded by the live TierBoard rebuilds
+  // (snow-blue-tier / aqua-slate / red-classic) — flags + live scores + intro.
+  'web-snow-blue-tier',
+  'web-aqua-slate',
+  'web-red-classic',
+  'web-sponsor-display',
+  'web-title-fullscreen-black-gray',
+  'web-title-fullscreen-dark-blue',
+  'web-title-fullscreen-green-purple',
+  'web-title-fullscreen-pink-gray',
+  'web-title-fullscreen-blue-gray',
+  'web-black-gray',
+  'web-dark-blue',
+  'web-green-purple',
+  'web-pink-gray',
+  'web-blue-black-rect',
+  'web-header-footer-dark-blue',
+  'web-header-footer-green-purple',
+  'web-header-footer-pink-gray',
+]);
+
 function withLayoutOverride(o) {
   const ov = WEB_LAYOUT_OVERRIDES[o.id];
-  return ov ? {...o, ...ov} : o;
+  const merged = ov ? {...o, ...ov} : o;
+  return LIBRARY_HIDDEN.has(o.id) ? {...merged, hidden: true} : merged;
 }
 
-// Web overlays we hide from the library. Filtered here (not by hand-editing the
-// generated webCatalog) so the choice survives regeneration.
+// Web overlays we drop from the catalog ENTIRELY (not just the picker).
 const WEB_EXCLUDE = new Set([
   // Superseded by the editable full-screen 'padel-fullscreen' board above — this
   // web export was a fixed, non-editable variant pinned to 42% bottom-left and
@@ -227,18 +263,20 @@ function appliesToSport(item, sport) {
 }
 
 export function catalogForSport(sport) {
-  return CATALOG.filter(o => appliesToSport(o, sport));
+  return CATALOG.filter(o => !o.hidden && appliesToSport(o, sport));
 }
 
 export function catalogForCategory(category) {
-  if (!category || category === 'all') return CATALOG;
-  return CATALOG.filter(o => o.category === category);
+  if (!category || category === 'all') return CATALOG.filter(o => !o.hidden);
+  return CATALOG.filter(o => !o.hidden && o.category === category);
 }
 
-// Library query: optionally filter by sport and/or category.
+// Library query: optionally filter by sport and/or category. Hidden items are
+// kept out of the picker but stay in CATALOG so saved instances still resolve.
 export function catalogFor({sport, category} = {}) {
   return CATALOG.filter(
     o =>
+      !o.hidden &&
       appliesToSport(o, sport) &&
       (!category || category === 'all' || o.category === category),
   );

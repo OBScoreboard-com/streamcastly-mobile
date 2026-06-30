@@ -8,6 +8,7 @@ import Svg, {
   LinearGradient,
   Stop,
 } from 'react-native-svg';
+import FlagMark from './FlagMark';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
 
@@ -85,7 +86,7 @@ const BroadcastDark = forwardRef(function BroadcastDark(
 
   const renderRow = (name, seed, flag, i, serving) => (
     <React.Fragment key={i}>
-      {flag ? <SvgText x={24} y={nameY(i)} fontSize="34">{flag}</SvgText> : null}
+      {flag ? <FlagMark flag={flag} x={24} y={nameY(i)} fontSize={34} /> : null}
       <SvgText x={flag ? NAME_X : 30} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
         {fitName(name)}
         {seed ? <SvgText fill="#bdbdbd" fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}

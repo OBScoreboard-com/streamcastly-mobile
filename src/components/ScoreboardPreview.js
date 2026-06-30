@@ -1,12 +1,19 @@
 import React from 'react';
 import {View} from 'react-native';
 import {getTemplate} from './scoreboards';
+import {SAMPLE_FLAG_A, SAMPLE_FLAG_B} from '../assets/sample';
 
 // Two sample shapes — tennis-style boards show a point pill + game columns,
 // rally boards show per-game point columns. Chosen from the template's sports.
+// Sample flags/seeds keep the preview tiles broadcast-complete (never empty).
 const TENNIS_SAMPLE = {
   teamA: 'PLAYER A',
   teamB: 'PLAYER B',
+  flagA: SAMPLE_FLAG_A,
+  flagB: SAMPLE_FLAG_B,
+  seedA: '1',
+  seedB: '2',
+  showPoints: true,
   pointsA: '40',
   pointsB: '30',
   gamesA: 4,
@@ -24,6 +31,11 @@ const TENNIS_SAMPLE = {
 const RALLY_SAMPLE = {
   teamA: 'PLAYER A',
   teamB: 'PLAYER B',
+  flagA: SAMPLE_FLAG_A,
+  flagB: SAMPLE_FLAG_B,
+  seedA: '1',
+  seedB: '2',
+  showPoints: false,
   pointsA: '11',
   pointsB: '8',
   gamesA: 0,

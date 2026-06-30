@@ -1,0 +1,52 @@
+import {StyleSheet} from 'react-native';
+
+// Layout only — colours come from the theme at render time.
+export default StyleSheet.create({
+  backdrop: {flex: 1, justifyContent: 'flex-end'},
+  sheet: {
+    maxHeight: '88%',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+  },
+  grabber: {alignSelf: 'center', width: 40, height: 4, borderRadius: 2, marginBottom: 10},
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  title: {fontSize: 18, fontWeight: '800'},
+  closeBtn: {padding: 6},
+  done: {fontSize: 15, fontWeight: '700'},
+  tabs: {marginBottom: 10},
+  uploadBtn: {marginBottom: 12},
+  uploadInner: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  uploadLabel: {fontSize: 15, fontWeight: '700'},
+  loading: {paddingVertical: 40, alignItems: 'center'},
+  list: {alignSelf: 'stretch'},
+  gridContent: {gap: 10, paddingBottom: 8},
+  column: {gap: 10},
+  tile: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+    padding: 8,
+  },
+  tileSpacer: {flex: 1},
+  thumb: {width: '100%', height: 70},
+  checkBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  name: {fontSize: 11, fontWeight: '600', marginTop: 6},
+});

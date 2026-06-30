@@ -2,6 +2,7 @@ import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import {getCatalogItem} from '../../../components/overlays/catalog';
 import OverlayBoundary from '../../../components/overlays/OverlayBoundary';
+import {SAMPLE_FLAG_A, SAMPLE_FLAG_B} from '../../../assets/sample';
 
 /**
  * OverlayStackCanvas — composites a whole overlay STACK into one 16:9 frame so
@@ -140,6 +141,12 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
     clock = null,
   } = ctx;
 
+  // Never-empty rule: a board with no flag set falls back to a sample nation
+  // flag (Team A → India, Team B → Indonesia) so it looks broadcast-complete on
+  // add. Real template/match flags override these. See assets/sample.
+  const effFlagA = flagA || SAMPLE_FLAG_A;
+  const effFlagB = flagB || SAMPLE_FLAG_B;
+
   const swap = isCourtSwapped;
   const cols = board?.columns
     ? swap
@@ -171,8 +178,8 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
     servingTeam,
     sets: cols,
     showPoints: board?.points != null,
-    flagA: swap ? flagB : flagA,
-    flagB: swap ? flagA : flagB,
+    flagA: swap ? effFlagB : effFlagA,
+    flagB: swap ? effFlagA : effFlagB,
     seedA: swap ? seedB : seedA,
     seedB: swap ? seedA : seedB,
     sponsors,

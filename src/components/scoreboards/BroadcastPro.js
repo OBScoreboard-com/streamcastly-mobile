@@ -10,6 +10,7 @@ import Svg, {
   LinearGradient,
   Stop,
 } from 'react-native-svg';
+import FlagMark from './FlagMark';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
 
@@ -145,7 +146,7 @@ const BroadcastPro = forwardRef(function BroadcastPro(
     const side = i === 0 ? 'a' : 'b';
     return (
       <React.Fragment key={i}>
-        {flag ? <SvgText x={t.leftStripe ? 20 : 14} y={center(i) + 12} fontSize="34">{flag}</SvgText> : null}
+        {flag ? <FlagMark flag={flag} x={t.leftStripe ? 20 : 14} y={center(i) + 12} fontSize={34} /> : null}
         <SvgText x={flag ? NAME_X : 24} y={nameY(i)} fill={t.name} fontFamily={FONT} fontWeight="800" fontSize="30">
           {fitName(name)}
           {seed ? <SvgText fill={t.seed} fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}

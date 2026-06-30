@@ -24,6 +24,7 @@ export default StyleSheet.create({
   },
   logoImage: {width: '100%', height: '100%', resizeMode: 'contain'},
   logoPlaceholder: {fontSize: 10},
+  flagEmoji: {fontSize: 30},
   logoActions: {flex: 1, gap: 6},
 
   // Colour swatches

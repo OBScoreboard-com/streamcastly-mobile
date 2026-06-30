@@ -41,6 +41,9 @@ import {
   ArrowUpDown,
   ChevronUp,
   GripVertical,
+  Image as ImageLucide,
+  UploadCloud,
+  Search,
 } from 'lucide-react-native';
 
 // Single source of truth for line icons across the app. Every glyph comes
@@ -82,6 +85,9 @@ export const GripIcon = make(GripVertical);
 export const PlayIcon = make(Play);
 export const EditIcon = make(Pencil);
 export const TrashIcon = make(Trash2);
+export const ImageIcon = make(ImageLucide);
+export const UploadIcon = make(UploadCloud);
+export const SearchIcon = make(Search);
 export const LiveIcon = make(Radio);
 export const CameraIcon = make(Camera);
 export const MicIcon = make(Mic);

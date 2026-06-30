@@ -8,12 +8,12 @@ import {
   Image,
 } from 'react-native';
 import {Switch} from 'react-native';
-import {launchImageLibrary} from 'react-native-image-picker';
 import {templatesForSport} from '../../components/scoreboards';
+import {isImageFlag} from '../../components/scoreboards/FlagMark';
 import {SPORT_LIST, getSport} from '../streaming/scoring';
 import {COMMON_OVERLAYS, defaultCommonConfig} from '../../components/overlays';
 import {createTemplate, updateTemplate, getTemplate} from './data';
-import {uploadLogo, deleteLogo} from './logos';
+import MediaPickerSheet from '../media/MediaPickerSheet';
 import TeamPicker from '../teams/TeamPicker';
 import {PLATFORMS} from '../streaming/platforms';
 import {PlatformGlyph} from '../streaming/platformIcons';
@@ -101,7 +101,7 @@ export default function TemplateEditorScreen({route, navigation}) {
   const [seedA, setSeedA] = useState('');
   const [seedB, setSeedB] = useState('');
   const [sponsorLogos, setSponsorLogos] = useState([]);
-  const [uploadingSponsor, setUploadingSponsor] = useState(false);
+  const [sponsorPickerOpen, setSponsorPickerOpen] = useState(false);
   const [commonConfig, setCommonConfig] = useState(() => defaultCommonConfig());
 
   const isCommon = streamType === 'common';
@@ -113,8 +113,8 @@ export default function TemplateEditorScreen({route, navigation}) {
   const [teamBLogoUrl, setTeamBLogoUrl] = useState(null);
   const [teamAColor, setTeamAColor] = useState(null);
   const [teamBColor, setTeamBColor] = useState(null);
-  const [uploadingA, setUploadingA] = useState(false);
-  const [uploadingB, setUploadingB] = useState(false);
+  const [logoPicker, setLogoPicker] = useState(null); // 'A' | 'B' | null
+  const [flagPicker, setFlagPicker] = useState(null); // 'A' | 'B' | null
 
   const [streamPlatform, setStreamPlatform] = useState(null);
   const [streamHandle, setStreamHandle] = useState('');
@@ -169,55 +169,22 @@ export default function TemplateEditorScreen({route, navigation}) {
     return () => { cancelled = true; };
   }, [isEdit, templateId]);
 
-  const pickLogo = useCallback(
-    async side => {
-      const setUploading = side === 'A' ? setUploadingA : setUploadingB;
-      const setUrl = side === 'A' ? setTeamALogoUrl : setTeamBLogoUrl;
-      const oldUrl = side === 'A' ? teamALogoUrl : teamBLogoUrl;
-
-      let res;
-      try {
-        res = await launchImageLibrary({
-          mediaType: 'photo',
-          selectionLimit: 1,
-          // Ask for base64 directly — RN's fetch.blob() is unreliable for
-          // local file URIs and the Supabase upload path needs the bytes.
-          includeBase64: true,
-        });
-      } catch (e) {
-        dialog.alert('Picker failed', e?.message || 'Could not open photo library.');
-        return;
-      }
-      if (res?.didCancel) return;
-      if (res?.errorCode) {
-        dialog.alert('Picker error', res.errorMessage || `Photo picker returned: ${res.errorCode}`);
-        return;
-      }
-      const asset = res?.assets?.[0];
-      if (!asset?.uri && !asset?.base64) {
-        dialog.alert('No image', 'The picker returned no image. Check Photos access in iOS Settings.');
-        return;
-      }
-
-      setUploading(true);
-      try {
-        const url = await uploadLogo({base64: asset.base64, uri: asset.uri, type: asset.type});
-        setUrl(url);
-        if (oldUrl && oldUrl !== url) deleteLogo(oldUrl);
-      } catch (e) {
-        dialog.alert('Upload failed', e?.message || 'Could not upload logo.');
-      } finally {
-        setUploading(false);
-      }
-    },
-    [teamALogoUrl, teamBLogoUrl],
-  );
+  // Team logos + sponsors now come from the central Media Library (pick existing
+  // or upload). Removing only clears this template's reference — the asset stays
+  // in the library for reuse (delete it from the Media tab). See MediaPickerSheet.
+  const onPickLogo = useCallback(item => {
+    if (logoPicker === 'A') setTeamALogoUrl(item.url);
+    else if (logoPicker === 'B') setTeamBLogoUrl(item.url);
+  }, [logoPicker]);
 
   const clearLogo = useCallback(side => {
-    const oldUrl = side === 'A' ? teamALogoUrl : teamBLogoUrl;
     (side === 'A' ? setTeamALogoUrl : setTeamBLogoUrl)(null);
-    if (oldUrl) deleteLogo(oldUrl);
-  }, [teamALogoUrl, teamBLogoUrl]);
+  }, []);
+
+  const onPickFlag = useCallback(item => {
+    if (flagPicker === 'A') setFlagA(item.url);
+    else if (flagPicker === 'B') setFlagB(item.url);
+  }, [flagPicker]);
 
   // Changing sport resets the scoreboard to that sport's default (the old one
   // may not be valid for the new sport).
@@ -230,31 +197,13 @@ export default function TemplateEditorScreen({route, navigation}) {
     setCommonConfig(prev => ({...prev, [id]: {...prev[id], [key]: value}}));
   }, []);
 
-  const addSponsorLogo = useCallback(async () => {
-    let res;
-    try {
-      res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1, includeBase64: true});
-    } catch (e) {
-      dialog.alert('Picker failed', e?.message || 'Could not open photo library.');
-      return;
-    }
-    if (res?.didCancel) return;
-    const asset = res?.assets?.[0];
-    if (!asset?.uri && !asset?.base64) return;
-    setUploadingSponsor(true);
-    try {
-      const url = await uploadLogo({base64: asset.base64, uri: asset.uri, type: asset.type});
-      setSponsorLogos(prev => [...prev, url]);
-    } catch (e) {
-      dialog.alert('Upload failed', e?.message || 'Could not upload sponsor logo.');
-    } finally {
-      setUploadingSponsor(false);
-    }
+  const onPickSponsor = useCallback(item => {
+    // Append without duplicates; keep the picker open so several can be added.
+    setSponsorLogos(prev => (prev.includes(item.url) ? prev : [...prev, item.url]));
   }, []);
 
   const removeSponsorLogo = useCallback(url => {
     setSponsorLogos(prev => prev.filter(u => u !== url));
-    deleteLogo(url);
   }, []);
 
   const handleSave = useCallback(async () => {
@@ -378,8 +327,7 @@ export default function TemplateEditorScreen({route, navigation}) {
             onChangeName={setTeamA}
             logoUrl={teamALogoUrl}
             color={teamAColor}
-            uploading={uploadingA}
-            onPickLogo={() => pickLogo('A')}
+            onPickLogo={() => setLogoPicker('A')}
             onClearLogo={() => clearLogo('A')}
             onColor={setTeamAColor}
             onPickTeam={() => setTeamPicker('A')}
@@ -390,8 +338,7 @@ export default function TemplateEditorScreen({route, navigation}) {
             onChangeName={setTeamB}
             logoUrl={teamBLogoUrl}
             color={teamBColor}
-            uploading={uploadingB}
-            onPickLogo={() => pickLogo('B')}
+            onPickLogo={() => setLogoPicker('B')}
             onClearLogo={() => clearLogo('B')}
             onColor={setTeamBColor}
             onPickTeam={() => setTeamPicker('B')}
@@ -427,13 +374,13 @@ export default function TemplateEditorScreen({route, navigation}) {
           <View style={styles.row}>
             <View style={styles.col}>
               <SectionLabel tone="sub">A flag</SectionLabel>
-              <TextField placeholder="Country flag" value={flagA} onChangeText={setFlagA} />
+              <FlagControl flag={flagA} onChoose={() => setFlagPicker('A')} onClear={() => setFlagA('')} />
               <SectionLabel tone="sub">A seed</SectionLabel>
               <TextField placeholder="1" value={seedA} onChangeText={setSeedA} />
             </View>
             <View style={styles.col}>
               <SectionLabel tone="sub">B flag</SectionLabel>
-              <TextField placeholder="Country flag" value={flagB} onChangeText={setFlagB} />
+              <FlagControl flag={flagB} onChoose={() => setFlagPicker('B')} onClear={() => setFlagB('')} />
               <SectionLabel tone="sub">B seed</SectionLabel>
               <TextField placeholder="2" value={seedB} onChangeText={setSeedB} />
             </View>
@@ -447,7 +394,7 @@ export default function TemplateEditorScreen({route, navigation}) {
                 <Image source={{uri: url}} style={styles.sponsorImg} resizeMode="contain" />
               </TouchableOpacity>
             ))}
-            <Button variant="secondary" size="sm" label={uploadingSponsor ? 'Uploading…' : '+ Sponsor'} onPress={addSponsorLogo} disabled={uploadingSponsor} />
+            <Button variant="secondary" size="sm" label="+ Sponsor" onPress={() => setSponsorPickerOpen(true)} />
           </View>
         </Card>
         </Reveal>
@@ -643,6 +590,34 @@ export default function TemplateEditorScreen({route, navigation}) {
           setTeamPicker(null);
         }}
       />
+
+      <MediaPickerSheet
+        visible={logoPicker !== null}
+        onClose={() => setLogoPicker(null)}
+        category="crest"
+        title={`Team ${logoPicker || ''} Logo`}
+        selectedUrl={logoPicker === 'A' ? teamALogoUrl : teamBLogoUrl}
+        onSelect={onPickLogo}
+      />
+
+      <MediaPickerSheet
+        visible={sponsorPickerOpen}
+        onClose={() => setSponsorPickerOpen(false)}
+        category="sponsor"
+        title="Add Sponsors"
+        multiple
+        selectedUrl={sponsorLogos}
+        onSelect={onPickSponsor}
+      />
+
+      <MediaPickerSheet
+        visible={flagPicker !== null}
+        onClose={() => setFlagPicker(null)}
+        category="flag"
+        title={`Team ${flagPicker || ''} Flag`}
+        selectedUrl={flagPicker === 'A' ? flagA : flagB}
+        onSelect={onPickFlag}
+      />
     </Screen>
   );
 }
@@ -651,7 +626,7 @@ export default function TemplateEditorScreen({route, navigation}) {
 // Kept in-file because they're tightly coupled to the parent's state shape
 // and aren't useful anywhere else.
 
-function TeamColumn({title, name, onChangeName, logoUrl, color, uploading, onPickLogo, onClearLogo, onColor, onPickTeam}) {
+function TeamColumn({title, name, onChangeName, logoUrl, color, onPickLogo, onClearLogo, onColor, onPickTeam}) {
   return (
     <View style={styles.col}>
       <SectionLabel>{title}</SectionLabel>
@@ -664,37 +639,51 @@ function TeamColumn({title, name, onChangeName, logoUrl, color, uploading, onPic
         style={styles.pickTeamBtn}
       />
       <SectionLabel tone="sub">Logo</SectionLabel>
-      <LogoControl url={logoUrl} uploading={uploading} onPick={onPickLogo} onClear={onClearLogo} />
+      <LogoControl url={logoUrl} onPick={onPickLogo} onClear={onClearLogo} />
       <SectionLabel tone="sub">Colour</SectionLabel>
       <ColorRow selected={color} onSelect={onColor} />
     </View>
   );
 }
 
-function LogoControl({url, uploading, onPick, onClear}) {
+function LogoControl({url, onPick, onClear}) {
   const {palette: t} = useTheme();
   return (
     <View style={styles.logoRow}>
       <View style={[styles.logoPreview, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
-        {uploading ? (
-          <ActivityIndicator color={t.accent} />
-        ) : url ? (
+        {url ? (
           <Image source={{uri: url}} style={styles.logoImage} />
         ) : (
           <Text style={[styles.logoPlaceholder, {color: t.textFaint}]}>No logo</Text>
         )}
       </View>
       <View style={styles.logoActions}>
-        <Button
-          variant="secondary"
-          size="sm"
-          label={url ? 'Replace' : 'Upload logo'}
-          onPress={onPick}
-          disabled={uploading}
-        />
-        {url ? (
-          <Button variant="danger" size="sm" label="Remove" onPress={onClear} disabled={uploading} />
-        ) : null}
+        <Button variant="secondary" size="sm" label={url ? 'Replace' : 'Choose logo'} onPress={onPick} />
+        {url ? <Button variant="danger" size="sm" label="Remove" onPress={onClear} /> : null}
+      </View>
+    </View>
+  );
+}
+
+// Flag is now picked from the Media Library (category 'flag'). Legacy emoji
+// values still render here (and on boards via FlagMark) for backward compat.
+function FlagControl({flag, onChoose, onClear}) {
+  const {palette: t} = useTheme();
+  const isImage = isImageFlag(flag);
+  return (
+    <View style={styles.logoRow}>
+      <View style={[styles.logoPreview, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+        {isImage ? (
+          <Image source={{uri: flag}} style={styles.logoImage} resizeMode="contain" />
+        ) : flag ? (
+          <Text style={styles.flagEmoji}>{flag}</Text>
+        ) : (
+          <Text style={[styles.logoPlaceholder, {color: t.textFaint}]}>No flag</Text>
+        )}
+      </View>
+      <View style={styles.logoActions}>
+        <Button variant="secondary" size="sm" label={flag ? 'Replace' : 'Choose flag'} onPress={onChoose} />
+        {flag ? <Button variant="danger" size="sm" label="Remove" onPress={onClear} /> : null}
       </View>
     </View>
   );

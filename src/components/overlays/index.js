@@ -15,6 +15,9 @@ import RollingTicker from './RollingTicker';
 import SubscribePopup from './SubscribePopup';
 import MatchupIntro from './MatchupIntro';
 import WatchAlongLower from './WatchAlongLower';
+import SponsorPanel from './SponsorPanel';
+import PlayerIntro from './PlayerIntro';
+import MatchCard from './MatchCard';
 import makeSvgOverlay from './SvgGraphic';
 // Figma-exported static graphics (full-screen matchup cards). The flattened
 // lower-third exports were dropped: their text is baked into vector paths (no
@@ -84,6 +87,8 @@ export const COMMON_OVERLAYS = [
       {key: 'subtitle', label: 'Venue / subtitle', type: 'text', default: ''},
       {key: 'teamA', label: 'Side A', type: 'text', default: 'TEAM A'},
       {key: 'teamB', label: 'Side B', type: 'text', default: 'TEAM B'},
+      {key: 'logoA', label: 'Side A crest', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'logoB', label: 'Side B crest', type: 'image', imageCategory: 'crest', default: ''},
       {key: 'time', label: 'When', type: 'text', default: ''},
     ],
   },
@@ -130,6 +135,61 @@ export const COMMON_OVERLAYS = [
     behaviour: 'triggered',
     themes: [],
     fields: [],
+  },
+
+  // Phase-2 live graphics with real, bindable image slots (sample fallback).
+  {
+    id: 'sponsor-panel',
+    name: 'Sponsor Panel',
+    component: SponsorPanel,
+    anchor: 'bottom-right',
+    full: false,
+    behaviour: 'static',
+    themes: ['light', 'dark', 'blue'],
+    fields: [
+      {key: 'heading', label: 'Heading', type: 'text', default: 'OUR PARTNERS'},
+      {key: 'logo1', label: 'Sponsor 1', type: 'image', imageCategory: 'sponsor', default: ''},
+      {key: 'logo2', label: 'Sponsor 2', type: 'image', imageCategory: 'sponsor', default: ''},
+      {key: 'logo3', label: 'Sponsor 3', type: 'image', imageCategory: 'sponsor', default: ''},
+    ],
+  },
+  {
+    id: 'player-intro',
+    name: 'Player Introduction',
+    component: PlayerIntro,
+    anchor: 'center',
+    full: false,
+    behaviour: 'static',
+    themes: ['blue', 'dark', 'green'],
+    fields: [
+      {key: 'photo', label: 'Player photo', type: 'image', imageCategory: 'player', default: ''},
+      {key: 'flag', label: 'National flag', type: 'image', imageCategory: 'flag', default: ''},
+      {key: 'name', label: 'Player name', type: 'text', default: 'P. V. Sindhu'},
+      {key: 'country', label: 'Country', type: 'text', default: 'India'},
+      {key: 'ranking', label: 'Ranking', type: 'text', default: 'WR #7'},
+      {key: 'tournament', label: 'Tournament', type: 'text', default: ''},
+    ],
+  },
+  {
+    id: 'match-card',
+    name: 'Match Card',
+    component: MatchCard,
+    anchor: 'center',
+    full: false,
+    behaviour: 'static',
+    themes: ['blue', 'dark', 'green'],
+    fields: [
+      {key: 'tournament', label: 'Tournament', type: 'text', default: 'World Tour Finals'},
+      {key: 'tournamentLogo', label: 'Tournament logo', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'teamA', label: 'Side A name', type: 'text', default: 'India'},
+      {key: 'crestA', label: 'Side A crest', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'flagA', label: 'Side A flag', type: 'image', imageCategory: 'flag', default: ''},
+      {key: 'teamB', label: 'Side B name', type: 'text', default: 'Indonesia'},
+      {key: 'crestB', label: 'Side B crest', type: 'image', imageCategory: 'crest', default: ''},
+      {key: 'flagB', label: 'Side B flag', type: 'image', imageCategory: 'flag', default: ''},
+      {key: 'venue', label: 'Venue', type: 'text', default: 'Istora Senayan, Jakarta'},
+      {key: 'datetime', label: 'Date & time', type: 'text', default: 'Today · 7:30 PM'},
+    ],
   },
 ];
 

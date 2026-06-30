@@ -31,6 +31,7 @@ import BadmintonBoard from './BadmintonBoard';
 import BroadcastDark from './BroadcastDark';
 import BroadcastViolet from './BroadcastViolet';
 import BroadcastPro from './BroadcastPro';
+import TierBoard from './TierBoard';
 
 // RacketBug has no point pill (its live score is the last column), so it suits
 // the rally sports only. Tennis keeps the point pill → it uses the tennis-style
@@ -205,6 +206,39 @@ export const TEMPLATES = [
     sports: ALL_SPORTS,
     component: BroadcastPro,
     props: {theme: 'teal'},
+  },
+
+  // Live rebuilds of the three web "tier" bugs — compact two-row board with
+  // flag, serve mark and highlighted points, slide-in + sheen intro.
+  {
+    id: 'snow-blue-tier',
+    name: 'Snow Blue Tier',
+    description: 'Compact blue bug, white score cells, serve dot.',
+    columns: 2,
+    accent: '#0062a2',
+    sports: ALL_SPORTS,
+    component: TierBoard,
+    props: {theme: 'blue-tier'},
+  },
+  {
+    id: 'aqua-slate',
+    name: 'Aqua Slate',
+    description: 'Solid teal bug, inline scores, lime serve accent.',
+    columns: 2,
+    accent: '#117980',
+    sports: ALL_SPORTS,
+    component: TierBoard,
+    props: {theme: 'aqua-slate'},
+  },
+  {
+    id: 'red-classic',
+    name: 'Red Classic',
+    description: 'Black bug with red points cell and arrow serve.',
+    columns: 2,
+    accent: '#ed1c24',
+    sports: ALL_SPORTS,
+    component: TierBoard,
+    props: {theme: 'red-classic'},
   },
 ];
 

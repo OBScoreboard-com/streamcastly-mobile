@@ -10,6 +10,7 @@ import Svg, {
   LinearGradient,
   Stop,
 } from 'react-native-svg';
+import FlagMark from './FlagMark';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
 
@@ -178,7 +179,7 @@ const BadmintonBoard = forwardRef(function BadmintonBoard(
 
   const renderRow = (name, seed, flag, i, serving) => (
     <React.Fragment key={i}>
-      {flag ? <SvgText x={PAD + 6} y={baseY(i)} fontSize="34">{flag}</SvgText> : null}
+      {flag ? <FlagMark flag={flag} x={PAD + 6} y={baseY(i)} fontSize={34} /> : null}
       <SvgText x={flag ? PAD + 64 : PAD + 14} y={baseY(i)} fill={t.name} fontFamily={FONT} fontWeight="800" fontSize="30">
         {fitName(name)}
         {seed ? <SvgText fill={t.seed} fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}

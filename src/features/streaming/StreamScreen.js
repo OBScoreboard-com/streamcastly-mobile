@@ -45,6 +45,7 @@ import {
 import ScoringToast from './ScoringToast';
 import ReconnectNotice from './ReconnectNotice';
 import { scorePointHaptic } from './haptics';
+import {SAMPLE_FLAG_A, SAMPLE_FLAG_B} from '../../assets/sample';
 import {
   BackIcon,
   SwitchCameraIcon,
@@ -487,12 +488,15 @@ export default function StreamScreen({ route, navigation }) {
     const cols = isCourtSwapped
       ? board.columns.map(c => ({a: c.b, b: c.a, current: c.current}))
       : board.columns;
+    // Never-empty rule: fall back to sample nation flags when none set.
+    const effFlagA = flagA || SAMPLE_FLAG_A;
+    const effFlagB = flagB || SAMPLE_FLAG_B;
     return {
       ...scoreboardProps,
       sets: cols,
       showPoints: board.points != null,
-      flagA: isCourtSwapped ? flagB : flagA,
-      flagB: isCourtSwapped ? flagA : flagB,
+      flagA: isCourtSwapped ? effFlagB : effFlagA,
+      flagB: isCourtSwapped ? effFlagA : effFlagB,
       seedA: isCourtSwapped ? seedB : seedA,
       seedB: isCourtSwapped ? seedA : seedB,
       sponsors,

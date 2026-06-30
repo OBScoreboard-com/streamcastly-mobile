@@ -1,8 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {View, Text, ScrollView, ActivityIndicator, Image} from 'react-native';
-import {launchImageLibrary} from 'react-native-image-picker';
 import {createTeam, updateTeam, getTeam} from './data';
-import {uploadLogo, deleteLogo} from '../templates/logos';
+import MediaPickerSheet from '../media/MediaPickerSheet';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
@@ -26,7 +25,7 @@ export default function TeamEditorScreen({route, navigation}) {
   const [name, setName] = useState('');
   const [nickname, setNickname] = useState('');
   const [crestUrl, setCrestUrl] = useState(null);
-  const [uploading, setUploading] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -43,36 +42,10 @@ export default function TeamEditorScreen({route, navigation}) {
     return () => { cancelled = true; };
   }, [isEdit, teamId]);
 
-  const pickCrest = useCallback(async () => {
-    let res;
-    try {
-      res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1, includeBase64: true});
-    } catch (e) {
-      dialog.alert('Picker failed', e?.message || 'Could not open photo library.');
-      return;
-    }
-    if (res?.didCancel) return;
-    const asset = res?.assets?.[0];
-    if (!asset?.uri && !asset?.base64) {
-      dialog.alert('No image', 'The picker returned no image. Check Photos access in Settings.');
-      return;
-    }
-    setUploading(true);
-    try {
-      const url = await uploadLogo({base64: asset.base64, uri: asset.uri, type: asset.type});
-      if (crestUrl && crestUrl !== url) deleteLogo(crestUrl);
-      setCrestUrl(url);
-    } catch (e) {
-      dialog.alert('Upload failed', e?.message || 'Could not upload crest.');
-    } finally {
-      setUploading(false);
-    }
-  }, [crestUrl]);
-
-  const clearCrest = useCallback(() => {
-    if (crestUrl) deleteLogo(crestUrl);
-    setCrestUrl(null);
-  }, [crestUrl]);
+  // Crest now comes from the central Media Library (pick existing or upload
+  // new). Removing it just clears the team's reference — the asset stays in the
+  // library for other teams/overlays to reuse (delete it from the Media tab).
+  const clearCrest = useCallback(() => setCrestUrl(null), []);
 
   const handleSave = useCallback(async () => {
     if (!name.trim()) {
@@ -120,9 +93,7 @@ export default function TeamEditorScreen({route, navigation}) {
         <Card style={styles.cardGroup}>
           <View style={styles.crestRow}>
             <View style={[styles.crest, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
-              {uploading ? (
-                <ActivityIndicator color={t.accent} />
-              ) : crestUrl ? (
+              {crestUrl ? (
                 <Image source={{uri: crestUrl}} style={styles.crestImg} />
               ) : (
                 <Text style={[styles.crestPlaceholder, {color: t.textFaint}]}>No crest</Text>
@@ -132,12 +103,11 @@ export default function TeamEditorScreen({route, navigation}) {
               <Button
                 variant="secondary"
                 size="sm"
-                label={crestUrl ? 'Change crest' : 'Upload crest'}
-                onPress={pickCrest}
-                disabled={uploading}
+                label={crestUrl ? 'Change crest' : 'Choose crest'}
+                onPress={() => setPickerOpen(true)}
               />
               {crestUrl ? (
-                <Button variant="danger" size="sm" label="Remove" onPress={clearCrest} disabled={uploading} />
+                <Button variant="danger" size="sm" label="Remove" onPress={clearCrest} />
               ) : null}
             </View>
           </View>
@@ -154,6 +124,15 @@ export default function TeamEditorScreen({route, navigation}) {
         </Card>
         </Reveal>
       </ScrollView>
+
+      <MediaPickerSheet
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        category="crest"
+        title="Choose Crest"
+        selectedUrl={crestUrl}
+        onSelect={item => setCrestUrl(item.url)}
+      />
     </Screen>
   );
 }

@@ -2,6 +2,7 @@ import React, {forwardRef} from 'react';
 import {View, Text, Image, StyleSheet} from 'react-native';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance, PopIn} from './anim';
+import {SampleCrest} from '../../assets/sample';
 
 /**
  * MatchupIntro — pre-match "VS" card (Figma Matchup overlays). `variant`:
@@ -16,13 +17,10 @@ const THEMES = {
   green: {bg: '#0d2a1c', header: '#12482f', text: '#ffffff', sub: '#9fe3c0', chip: '#0a3a26'},
 };
 
+// Empty logo slot falls back to a real sample crest (never an empty box).
 function Logo({uri, name, size}) {
   if (uri) return <Image source={{uri}} style={{width: size, height: size}} resizeMode="contain" />;
-  return (
-    <View style={[lstyles.ph, {width: size, height: size, borderRadius: size / 2}]}>
-      <Text style={[lstyles.phText, {fontSize: size * 0.4}]}>{(name || '?').slice(0, 1).toUpperCase()}</Text>
-    </View>
-  );
+  return <SampleCrest size={size} seed={name} />;
 }
 
 const MatchupIntro = forwardRef(function MatchupIntro(
@@ -112,11 +110,6 @@ const styles = StyleSheet.create({
   lowerMid: {flex: 1, alignItems: 'center'},
   lowerTitle: {fontFamily: FONT_FAMILY, fontWeight: '800'},
   lowerSub: {fontFamily: FONT_FAMILY, fontWeight: '600', marginTop: 2},
-});
-
-const lstyles = StyleSheet.create({
-  ph: {backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center'},
-  phText: {color: '#fff', fontFamily: FONT_FAMILY, fontWeight: '800'},
 });
 
 export default MatchupIntro;

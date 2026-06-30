@@ -26,6 +26,7 @@ import {
   watchUrlForTwitch,
 } from './twitchLive';
 import {getConnection} from './connections';
+import {DEFAULT_OVERLAY_POSITION} from './overlayPosition';
 import {getPreferences} from '../../utils/preferences';
 import {useTheme} from '../../theme/ThemeContext';
 import {
@@ -343,8 +344,21 @@ export default function StreamSetupScreen({route, navigation}) {
       scoringConfig: prefill?.scoringConfig ?? null,
     };
 
-    // Straight to the preview/Go-Live step (common config for common streams).
-    navigation.navigate('StreamPreview', isCommon ? {...payload, commonConfig} : payload);
+    // The "Place your scoreboard" preview step (StreamPreview) is temporarily
+    // disabled — go straight to the live screen, applying the same param mapping
+    // the preview did (scoreboardId → templateId, default overlay position).
+    // Re-enable by restoring the StreamPreview navigate below + its <Stack.Screen>.
+    // navigation.navigate('StreamPreview', isCommon ? {...payload, commonConfig} : payload);
+    // NB: no `fromPreview` flag — we enter the live screen cold (the camera was
+    // not started by a preview step), so StreamScreen shows its startup loader
+    // while it brings the camera up.
+    const streamParams = {
+      ...payload,
+      templateId: payload.scoreboardId,
+      overlayPosition: payload.initialOverlayPosition || DEFAULT_OVERLAY_POSITION,
+      ...(isCommon ? {commonConfig} : {}),
+    };
+    navigation.navigate('Stream', streamParams);
   }, [
     platform, platformId, inputValue, channelHandle, supportsWatchUrl,
     customUrl, customKey, customUser, customPass, connections,

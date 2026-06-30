@@ -1,6 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Svg, {Rect, Polygon, Text as SvgText} from 'react-native-svg';
+import FlagMark from './FlagMark';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
 
@@ -83,7 +84,7 @@ const BroadcastViolet = forwardRef(function BroadcastViolet(
         {/* White divider before the final cell */}
         <Rect x="528" y={top} width="5" height="66" fill="#fff" />
 
-        {flag ? <SvgText x={18} y={center(i) + 12} fontSize="36">{flag}</SvgText> : null}
+        {flag ? <FlagMark flag={flag} x={18} y={center(i) + 12} fontSize={36} /> : null}
         <SvgText x={flag ? NAME_X : 24} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
           {fitName(name)}
           {seed ? <SvgText fill={ARROW} fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}

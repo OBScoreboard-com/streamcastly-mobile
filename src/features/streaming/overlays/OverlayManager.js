@@ -1,8 +1,9 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
-import {View, Text, TouchableOpacity} from 'react-native';
+import {View, Text, Image, TouchableOpacity} from 'react-native';
 import {getCatalogItem} from '../../../components/overlays/catalog';
 import OverlayStackCanvas from './OverlayStackCanvas';
 import {OVERLAY_POSITIONS} from '../overlayPosition';
+import MediaPickerSheet from '../../media/MediaPickerSheet';
 import {useTheme} from '../../../theme/ThemeContext';
 import {
   SectionLabel,
@@ -91,6 +92,8 @@ export default function OverlayManager({
   } = overlay;
 
   const [selectedId, setSelectedId] = useState(null);
+  // Image field whose Media picker is open: {key, category} | null.
+  const [imageField, setImageField] = useState(null);
 
   // Keep the selection valid as the stack changes.
   useEffect(() => {
@@ -268,22 +271,58 @@ export default function OverlayManager({
             {selectedItem.name}
           </Text>
 
-          {selectedItem.fields.map(f => (
-            <View key={f.key} style={styles.field}>
-              <SectionLabel tone="sub">{f.label}</SectionLabel>
-              <TextField
-                value={String(selected.fields?.[f.key] ?? '')}
-                onChangeText={v =>
-                  updateFields(selected.instanceId, {
-                    [f.key]: f.type === 'number' ? v.replace(/[^0-9]/g, '') : v,
-                  })
-                }
-                keyboardType={f.type === 'number' ? 'number-pad' : 'default'}
-                multiline={f.type === 'multiline'}
-                style={f.type === 'multiline' ? styles.multiline : null}
-              />
-            </View>
-          ))}
+          {selectedItem.fields.map(f => {
+            if (f.type === 'image') {
+              const url = selected.fields?.[f.key] || '';
+              return (
+                <View key={f.key} style={styles.field}>
+                  <SectionLabel tone="sub">{f.label}</SectionLabel>
+                  <View style={styles.imageField}>
+                    <View style={[styles.imageThumb, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+                      {url ? (
+                        <Image source={{uri: url}} style={styles.imageThumbImg} resizeMode="contain" />
+                      ) : (
+                        <Text style={[styles.imageSampleTag, {color: t.textFaint}]}>Sample</Text>
+                      )}
+                    </View>
+                    <View style={styles.imageActions}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        label={url ? 'Replace' : 'Choose'}
+                        onPress={() => setImageField({key: f.key, category: f.imageCategory || 'crest'})}
+                      />
+                      {url ? (
+                        // Revert to the bundled sample by clearing the field.
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          label="Use sample"
+                          onPress={() => updateFields(selected.instanceId, {[f.key]: ''})}
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+              );
+            }
+            return (
+              <View key={f.key} style={styles.field}>
+                <SectionLabel tone="sub">{f.label}</SectionLabel>
+                <TextField
+                  value={String(selected.fields?.[f.key] ?? '')}
+                  onChangeText={v =>
+                    updateFields(selected.instanceId, {
+                      [f.key]: f.type === 'number' ? v.replace(/[^0-9]/g, '') : v,
+                    })
+                  }
+                  keyboardType={f.type === 'number' ? 'number-pad' : 'default'}
+                  multiline={f.type === 'multiline'}
+                  style={f.type === 'multiline' ? styles.multiline : null}
+                />
+              </View>
+            );
+          })}
 
           {selectedItem.themes.length ? (
             <View style={styles.field}>
@@ -352,6 +391,16 @@ export default function OverlayManager({
           ) : null}
         </View>
       ) : null}
+
+      <MediaPickerSheet
+        visible={imageField !== null}
+        onClose={() => setImageField(null)}
+        category={imageField?.category || 'crest'}
+        selectedUrl={imageField ? selected?.fields?.[imageField.key] : null}
+        onSelect={item => {
+          if (imageField && selected) updateFields(selected.instanceId, {[imageField.key]: item.url});
+        }}
+      />
     </View>
   );
 }

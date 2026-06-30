@@ -10,6 +10,10 @@ import StreamDetailScreen from '../features/templates/StreamDetailScreen';
 import StreamTypeScreen from '../features/streaming/StreamTypeScreen';
 import StreamSetupScreen from '../features/streaming/StreamSetupScreen';
 import CommonOverlaysScreen from '../features/streaming/CommonOverlaysScreen';
+// Temporarily disabled — the "Place your scoreboard" preview step is bypassed
+// (see the commented <Stack.Screen name="StreamPreview"> below). Keep the import
+// so re-enabling is a one-line change.
+// eslint-disable-next-line no-unused-vars
 import StreamPreviewScreen from '../features/streaming/StreamPreviewScreen';
 import StreamScreen from '../features/streaming/StreamScreen';
 import StreamDestinationsScreen from '../features/streaming/StreamDestinationsScreen';
@@ -18,11 +22,12 @@ import RegisterScreen from '../features/auth/RegisterScreen';
 import SettingsScreen from '../features/settings/SettingsScreen';
 import MatchHistoryScreen from '../features/history/MatchHistoryScreen';
 import TeamsScreen from '../features/teams/TeamsScreen';
+import MediaScreen from '../features/media/MediaScreen';
 import TeamEditorScreen from '../features/teams/TeamEditorScreen';
 import OnboardingScreen from '../features/onboarding/OnboardingScreen';
 import {useAuth} from '../features/auth/AuthContext';
 import {useTheme} from '../theme/ThemeContext';
-import {HomeIcon, TeamsIcon, HistoryIcon, SettingsIcon} from '../components/ui';
+import {HomeIcon, TeamsIcon, HistoryIcon, SettingsIcon, ImageIcon} from '../components/ui';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -36,6 +41,8 @@ function tabIcon(routeName, color, size) {
       return <HomeIcon {...props} />;
     case 'Teams':
       return <TeamsIcon {...props} />;
+    case 'Media':
+      return <ImageIcon {...props} />;
     case 'MatchHistory':
       return <HistoryIcon {...props} />;
     case 'Settings':
@@ -78,6 +85,7 @@ function MainTabs() {
       })}>
       <Tab.Screen name="Templates" component={TemplatesScreen} options={{title: 'Home'}} />
       <Tab.Screen name="Teams" component={TeamsScreen} options={{title: 'Teams'}} />
+      <Tab.Screen name="Media" component={MediaScreen} options={{title: 'Media'}} />
       <Tab.Screen name="MatchHistory" component={MatchHistoryScreen} options={{title: 'History'}} />
       <Tab.Screen name="Settings" component={SettingsScreen} options={{title: 'Settings'}} />
     </Tab.Navigator>
@@ -144,13 +152,17 @@ export default function AppNavigator() {
           <Stack.Screen name="StreamSetup" component={StreamSetupScreen} options={{orientation: 'portrait'}} />
           <Stack.Screen name="CommonOverlays" component={CommonOverlaysScreen} options={{orientation: 'portrait'}} />
           <Stack.Screen name="StreamDestinations" component={StreamDestinationsScreen} options={{orientation: 'portrait'}} />
-          <Stack.Screen
+          {/* "Place your scoreboard" preview step — temporarily disabled; the
+              setup flow now goes straight to the live screen. Re-enable this
+              (and the navigate('StreamPreview') call in StreamSetupScreen) to
+              bring the drag-to-place preview back. */}
+          {/* <Stack.Screen
             name="StreamPreview"
             component={StreamPreviewScreen}
             // Disable swipe-back: it conflicts with dragging the scoreboard
             // overlay (a rightward drag was popping the screen).
             options={{orientation: 'landscape', gestureEnabled: false}}
-          />
+          /> */}
           <Stack.Screen
             name="Stream"
             component={StreamScreen}

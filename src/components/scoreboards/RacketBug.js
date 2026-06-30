@@ -1,6 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Svg, {Rect, Text as SvgText, Circle, Defs, LinearGradient, Stop} from 'react-native-svg';
+import FlagMark from './FlagMark';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance, ShimmerSweep, Pulse} from '../overlays/anim';
 
@@ -74,7 +75,7 @@ const RacketBug = forwardRef(function RacketBug(
   const renderRow = (name, seed, flag, i, serving) => (
     <React.Fragment key={i}>
       <Rect x={PAD} y={rowY(i)} width={clusterX - PAD - 4} height={ROW_H} rx="6" fill={i === 0 ? t.rowA : t.rowB} />
-      {flag ? <SvgText x={PAD + 12} y={baseY(i)} fontSize="30">{flag}</SvgText> : null}
+      {flag ? <FlagMark flag={flag} x={PAD + 12} y={baseY(i)} fontSize={30} /> : null}
       <SvgText x={PAD + (flag ? 56 : 18)} y={baseY(i)} fill={t.name} fontFamily={FONT} fontWeight="800" fontSize="26">
         {fitName(name)}
         {seed ? ` (${seed})` : ''}
