@@ -8,6 +8,7 @@ import React, {
 import {
   View,
   Text,
+  Image,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
@@ -33,6 +34,8 @@ import { COMMON_OVERLAYS } from '../../components/overlays';
 import useStreaming, { STREAM_STATUS } from './useStreaming';
 import useMatchScore from './scoring/useMatchScore';
 import { saveMatch } from '../history/data';
+import { setTemplateStatus, setTemplateFlags } from '../templates/data';
+import MediaPickerSheet from '../media/MediaPickerSheet';
 import { anchorStyle } from './overlayPosition';
 import {
   useOverlayStack,
@@ -89,8 +92,8 @@ export default function StreamScreen({ route, navigation }) {
     setsToWin,
     sourceTemplateId,
     fromPreview,
-    flagA = null,
-    flagB = null,
+    flagA: initialFlagA = null,
+    flagB: initialFlagB = null,
     seedA = null,
     seedB = null,
     sponsors = [],
@@ -276,9 +279,39 @@ export default function StreamScreen({ route, navigation }) {
   // Decluttering the sidebar keeps the primary scoring controls high-contrast
   // and easy to hit during a match.
   const [moreOpen, setMoreOpen] = useState(false);
+  // Team flags shown on the boards — editable live. Seeded from the launch
+  // params; a change updates the burned board instantly (stackContext deps) and
+  // persists back to the template so it sticks for next time.
+  const [flagA, setFlagA] = useState(initialFlagA);
+  const [flagB, setFlagB] = useState(initialFlagB);
+  const [flagPicker, setFlagPicker] = useState(null); // 'A' | 'B' | null
+  const onPickFlag = useCallback(
+    item => {
+      const side = flagPicker;
+      if (side === 'A') setFlagA(item.url);
+      else if (side === 'B') setFlagB(item.url);
+      if (sourceTemplateId) {
+        setTemplateFlags(sourceTemplateId, side === 'A' ? {flagA: item.url} : {flagB: item.url}).catch(() => {});
+      }
+    },
+    [flagPicker, sourceTemplateId],
+  );
+  const onClearFlag = useCallback(
+    side => {
+      if (side === 'A') setFlagA(null);
+      else setFlagB(null);
+      if (sourceTemplateId) {
+        setTemplateFlags(sourceTemplateId, side === 'A' ? {flagA: ''} : {flagB: ''}).catch(() => {});
+      }
+    },
+    [sourceTemplateId],
+  );
 
   const scoreBoardRef = useRef(null);
   const viewShotRef = useRef(null);
+  // True once this stream has gone live (drives the draft → live → previous
+  // status writes). Declared up here so handleStart can set it optimistically.
+  const wasLiveRef = useRef(false);
   // Tracks the last-captured overlay state so we skip identical re-captures
   // and the last-emitted timestamp so we throttle the bridge round trip.
   // PNG encode + base64 transfer + native decode is the most expensive
@@ -627,6 +660,13 @@ export default function StreamScreen({ route, navigation }) {
     });
     setStreamEnded(false);
     setFinalDuration(0);
+    // Optimistically flag the stream LIVE the moment the user commits to going
+    // live (after the 3-2-1), so the Home Live tab + badge update instantly.
+    // Best-effort — a failed status write must never block the broadcast.
+    if (sourceTemplateId) {
+      wasLiveRef.current = true;
+      setTemplateStatus(sourceTemplateId, 'live').catch(() => {});
+    }
     await startStream(rtmpUrl, streamConfig);
     // Push initial overlay
     if (hasStack) {
@@ -634,7 +674,7 @@ export default function StreamScreen({ route, navigation }) {
     } else {
       captureAndPushOverlay();
     }
-  }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay, hasStack, captureStackNow]);
+  }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay, hasStack, captureStackNow, sourceTemplateId]);
 
   const handleStop = useCallback(async () => {
     dialog.alert('End Stream', 'Stop the live stream?', [
@@ -655,6 +695,24 @@ export default function StreamScreen({ route, navigation }) {
       },
     ]);
   }, [stopStream, duration]);
+
+  // Stream lifecycle → templates.status, so the Home tabs (Live / Drafts /
+  // Previous) and the card badges reflect reality. 'live' is written
+  // optimistically in handleStart (the GO LIVE tap); here we flip it back to
+  // 'previous' once the stream actually ends — stopped (IDLE) or terminally
+  // failed (ERROR) after having gone live. The wasLiveRef guard means a stream
+  // that never went live stays a draft, and the RECONNECTING state doesn't
+  // prematurely mark it previous. Best-effort: errors are swallowed.
+  useEffect(() => {
+    if (!sourceTemplateId) return;
+    if (
+      wasLiveRef.current &&
+      (status === STREAM_STATUS.IDLE || status === STREAM_STATUS.ERROR)
+    ) {
+      wasLiveRef.current = false;
+      setTemplateStatus(sourceTemplateId, 'previous').catch(() => {});
+    }
+  }, [status, sourceTemplateId]);
 
   const handleStreamAgain = useCallback(async () => {
     setCameraStarting(true);
@@ -1069,6 +1127,25 @@ export default function StreamScreen({ route, navigation }) {
           setMoreOpen(false);
           handleShareWatchUrl();
         }}
+        showFlags={!isCommon}
+        teamA={teamA}
+        teamB={teamB}
+        flagA={flagA}
+        flagB={flagB}
+        onEditFlag={side => {
+          setMoreOpen(false);
+          setFlagPicker(side);
+        }}
+      />
+
+      {/* Team flag picker (Media Library, category 'flag') — live editing. */}
+      <MediaPickerSheet
+        visible={flagPicker !== null}
+        onClose={() => setFlagPicker(null)}
+        category="flag"
+        title={`${flagPicker === 'B' ? teamB || 'Team B' : teamA || 'Team A'} Flag`}
+        selectedUrl={flagPicker === 'B' ? flagB : flagA}
+        onSelect={onPickFlag}
       />
 
       {/* ── Live Overlay Manager (stack mode) ──
@@ -1354,7 +1431,7 @@ function SquareIconBtn({ Icon, caption, onPress, disabled }) {
 // share). Backdrop dismisses. `supportedOrientations` lists every
 // orientation the host screen allows — StreamScreen is landscape-locked,
 // so only landscape values are needed.
-function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare }) {
+function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -1394,6 +1471,23 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
             }}
           />
 
+          {showFlags ? (
+            <>
+              <SheetRow
+                icon={<FlagPreview flag={flagA} />}
+                label={`${teamA || 'Team A'} flag`}
+                sub={flagA ? 'Tap to replace the flag on the scoreboard' : 'Choose a flag for the scoreboard'}
+                onPress={() => onEditFlag('A')}
+              />
+              <SheetRow
+                icon={<FlagPreview flag={flagB} />}
+                label={`${teamB || 'Team B'} flag`}
+                sub={flagB ? 'Tap to replace the flag on the scoreboard' : 'Choose a flag for the scoreboard'}
+                onPress={() => onEditFlag('B')}
+              />
+            </>
+          ) : null}
+
           {canShare ? (
             <SheetRow
               icon={<ShareIcon size={18} color="#fff" />}
@@ -1418,6 +1512,16 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
       </TouchableOpacity>
     </Modal>
   );
+}
+
+// Small flag thumbnail for the More-actions flag rows: image url, emoji glyph,
+// or a dash placeholder when unset.
+function FlagPreview({ flag }) {
+  const isImage = typeof flag === 'string' && /^https?:\/\//.test(flag);
+  if (isImage) {
+    return <Image source={{ uri: flag }} style={sheetStyles.flagPreviewImg} resizeMode="cover" />;
+  }
+  return <Text style={sheetStyles.flagPreviewText}>{flag || '—'}</Text>;
 }
 
 function SheetRow({ icon, label, sub, danger, onPress }) {
@@ -1515,6 +1619,8 @@ const sheetStyles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'flex-end',
   },
+  flagPreviewImg: {width: 26, height: 18, borderRadius: 3},
+  flagPreviewText: {fontSize: 18, color: '#F4F2EE'},
   sheet: {
     backgroundColor: '#151C24',
     borderTopLeftRadius: 20,

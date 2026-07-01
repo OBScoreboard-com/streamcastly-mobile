@@ -84,19 +84,12 @@ export const OVERLAY_CATEGORIES = [
 const COMMON_CATEGORY = {
   'stream-starting': 'title',
   'live-in': 'title',
-  matchup: 'title',
-  ticker: 'lowerThird',
-  'watch-along': 'lowerThird',
   subscribe: 'lowerThird',
   // Figma static graphics
   'matchup-classic': 'title',
   'matchup-bold': 'title',
   'matchup-pro': 'title',
   'matchup-spotlight': 'title',
-  // Phase-2 live graphics
-  'sponsor-panel': 'sponsor',
-  'player-intro': 'title',
-  'match-card': 'title',
   // Scrolling tickers — their own section
   'ticker-teal': 'ticker',
   'ticker-mono': 'ticker',
@@ -112,21 +105,13 @@ const COMMON_CATEGORY = {
 const COMMON_WIDTH_FRAC = {
   'stream-starting': 1.0,
   'live-in': 0.16,
-  ticker: 0.94,
   // A subscribe CTA is a small corner button, not a wide bar (~13% tall here).
   subscribe: 0.27,
-  matchup: 0.62,
-  'watch-along': 0.94,
   // Figma static graphics: matchup cards are large centred intros.
   'matchup-classic': 0.72,
   'matchup-bold': 0.72,
   'matchup-pro': 0.72,
   'matchup-spotlight': 0.72,
-  // Phase-2 live graphics: full-frame intro/match cards; sponsor panel is a
-  // medium corner panel.
-  'sponsor-panel': 0.34,
-  'player-intro': 0.9,
-  'match-card': 0.9,
   // Scrolling tickers — full-width bars.
   'ticker-teal': 0.96,
   'ticker-mono': 0.96,
@@ -275,9 +260,9 @@ const WEB_LAYOUT_OVERRIDES = {
 
 // Web overlays hidden from the library PICKER but kept in the catalog so any
 // already-saved stream referencing them still renders (unlike WEB_EXCLUDE,
-// which removes them entirely). These baked, text-only cards are superseded by
-// the Phase-2 live components with real image slots:
-//   sponsor-display → SponsorPanel,  title/VS cards → PlayerIntro / MatchCard.
+// which removes them entirely). The sponsor-display and title/VS web cards stay
+// hidden for now (their live replacements — SponsorPanel / PlayerIntro /
+// MatchCard — were removed; re-add or un-hide if those graphics are needed).
 const LIBRARY_HIDDEN = new Set([
   // Baked web scoreboards now driven live by WebTierBoard (same original art)
   // — see WEB_SCOREBOARD_REBUILD below; hidden so the clean registry ids show.

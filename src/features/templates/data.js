@@ -116,6 +116,30 @@ export async function updateTemplateOverlay(id, {scoreboardId, overlayPosition})
   if (error) throw error;
 }
 
+// Focused setter for the stream lifecycle status ('draft' | 'live' | 'previous'),
+// used by StreamScreen on go-live / stop so the Home tabs + badges reflect reality.
+// Patches only the `status` column (unlike updateTemplate, which rewrites the
+// whole row). Best-effort: a failed write must never block the stream, so callers
+// swallow errors — we still throw here so a caller can log if it wants.
+export async function setTemplateStatus(id, status) {
+  if (!id || !['draft', 'live', 'previous'].includes(status)) return;
+  const {error} = await supabase.from('templates').update({status}).eq('id', id);
+  if (error) throw error;
+}
+
+// Focused setter for the team flags (Media Library urls or emoji strings), so
+// the Stream Detail hub and the live screen can update flags without rewriting
+// the whole row. Pass only the side(s) you're changing; '' clears a flag.
+export async function setTemplateFlags(id, {flagA, flagB}) {
+  if (!id) return;
+  const patch = {};
+  if (flagA !== undefined) patch.flag_a = flagA || null;
+  if (flagB !== undefined) patch.flag_b = flagB || null;
+  if (Object.keys(patch).length === 0) return;
+  const {error} = await supabase.from('templates').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
 export const OVERLAY_POSITIONS = [
   'top-left', 'top-center', 'top-right',
   'bottom-left', 'bottom-center', 'bottom-right',

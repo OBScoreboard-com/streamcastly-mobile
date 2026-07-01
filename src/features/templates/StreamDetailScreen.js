@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {getTemplate, updateTemplate} from './data';
+import MediaPickerSheet from '../media/MediaPickerSheet';
 import {getSport} from '../streaming/scoring';
 import {
   useOverlayStack,
@@ -26,6 +27,7 @@ import {
   Chip,
   ChipRow,
   Button,
+  FlagControl,
   dialog,
 } from '../../components/ui';
 import styles from './StreamDetailScreen.styles';
@@ -52,6 +54,9 @@ export default function StreamDetailScreen({route, navigation}) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [scoring, setScoring] = useState({});
+  const [flagA, setFlagA] = useState('');
+  const [flagB, setFlagB] = useState('');
+  const [flagPicker, setFlagPicker] = useState(null); // 'A' | 'B' | null
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -72,6 +77,8 @@ export default function StreamDetailScreen({route, navigation}) {
         setName(tpl.name || '');
         setDescription(tpl.description || '');
         setScoring(tpl.scoringConfig || {});
+        setFlagA(tpl.flagA || '');
+        setFlagB(tpl.flagB || '');
         setStack(tpl.overlays || []);
       } catch (e) {
         dialog.alert('Load failed', e?.message || 'Could not load this stream.');
@@ -106,9 +113,19 @@ export default function StreamDetailScreen({route, navigation}) {
       score: {gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A'},
       teamA: template?.teamA || 'Team A',
       teamB: template?.teamB || 'Team B',
+      flagA,
+      flagB,
       sponsors: template?.sponsorLogos || [],
     }),
-    [template],
+    [template, flagA, flagB],
+  );
+
+  const onPickFlag = useCallback(
+    item => {
+      if (flagPicker === 'A') setFlagA(item.url);
+      else if (flagPicker === 'B') setFlagB(item.url);
+    },
+    [flagPicker],
   );
 
   const buildPatch = useCallback(
@@ -118,12 +135,14 @@ export default function StreamDetailScreen({route, navigation}) {
       description,
       overlays: stack,
       scoringConfig: scoring,
+      flagA: flagA || null,
+      flagB: flagB || null,
       // Mirror into the legacy columns so the current live path keeps working.
       goldenPoint: scoring.goldenPoint ?? template?.goldenPoint ?? false,
       setsToWin: scoring.setsToWin ?? template?.setsToWin ?? 2,
       scoreboardId: primaryScoreboardId ?? template?.scoreboardId ?? null,
     }),
-    [template, name, description, stack, scoring, primaryScoreboardId],
+    [template, name, description, stack, scoring, primaryScoreboardId, flagA, flagB],
   );
 
   const save = useCallback(async () => {
@@ -171,15 +190,15 @@ export default function StreamDetailScreen({route, navigation}) {
         teamB: template?.teamB,
         teamALogoUrl: template?.teamALogoUrl,
         teamBLogoUrl: template?.teamBLogoUrl,
-        flagA: template?.flagA,
-        flagB: template?.flagB,
+        flagA: flagA || null,
+        flagB: flagB || null,
         seedA: template?.seedA,
         seedB: template?.seedB,
         sponsorLogos: template?.sponsorLogos,
         streamPlatform: template?.streamPlatform,
       },
     });
-  }, [save, template, navigation, templateId, name, sport, primaryScoreboardId, stack, scoring]);
+  }, [save, template, navigation, templateId, name, sport, primaryScoreboardId, stack, scoring, flagA, flagB]);
 
   if (loading) {
     return (
@@ -264,6 +283,14 @@ export default function StreamDetailScreen({route, navigation}) {
             <Text style={[styles.playerName, {color: t.text}]} numberOfLines={1}>
               {template?.teamB || 'Team B'}
             </Text>
+          </View>
+          <View style={styles.field}>
+            <SectionLabel tone="sub">{(template?.teamA || 'Team A')} flag</SectionLabel>
+            <FlagControl flag={flagA} onChoose={() => setFlagPicker('A')} onClear={() => setFlagA('')} />
+          </View>
+          <View style={styles.field}>
+            <SectionLabel tone="sub">{(template?.teamB || 'Team B')} flag</SectionLabel>
+            <FlagControl flag={flagB} onChoose={() => setFlagPicker('B')} onClear={() => setFlagB('')} />
           </View>
           <Button
             variant="secondary"
@@ -359,6 +386,15 @@ export default function StreamDetailScreen({route, navigation}) {
         // they dismiss it themselves via Done. The per-tile "Added" pill
         // confirms each add.
         onAdd={id => addOverlay(id)}
+      />
+
+      <MediaPickerSheet
+        visible={flagPicker !== null}
+        onClose={() => setFlagPicker(null)}
+        category="flag"
+        title={`${flagPicker === 'B' ? template?.teamB || 'Team B' : template?.teamA || 'Team A'} Flag`}
+        selectedUrl={flagPicker === 'B' ? flagB : flagA}
+        onSelect={onPickFlag}
       />
     </Screen>
   );

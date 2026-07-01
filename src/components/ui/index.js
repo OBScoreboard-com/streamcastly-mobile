@@ -16,6 +16,7 @@ export {default as Card} from './Card';
 export {default as SectionLabel} from './SectionLabel';
 export {default as HelperText} from './HelperText';
 export {default as TextField} from './TextField';
+export {default as FlagControl} from './FlagControl';
 export {Chip, ChipRow} from './Chip';
 export {default as ListRow} from './ListRow';
 export {default as OptionPickerSheet} from './OptionPickerSheet';
