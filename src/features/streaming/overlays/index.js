@@ -4,4 +4,4 @@ export {default as OverlayManager} from './OverlayManager';
 export {default as OverlayLibrarySheet} from './OverlayLibrarySheet';
 export {default as OverlayStackCanvas} from './OverlayStackCanvas';
 export {default as useStackCapture} from './useStackCapture';
-export {overlayStackHash} from './stackHash';
+export {overlayStackHash, stackHasDynamicLayers} from './stackHash';

@@ -54,6 +54,19 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     override fun getName() = NAME
 
     private var camera: GenericCamera2? = null
+    // The OpenGlView the camera is currently rendering into. Each streaming
+    // screen mounts its own CameraPreview view, so navigating Preview → Stream
+    // swaps CameraPreviewManager.currentSurface underneath a still-alive
+    // camera. Rendering would silently continue into the dead view (black
+    // screen) unless we rebind via replaceView — ensureCamera handles that.
+    private var boundSurface: com.pedro.library.view.OpenGlView? = null
+    // startPreview arrived before the native CameraPreview view finished
+    // mounting (common: the JS focus effect fires before createViewInstance).
+    // Instead of rejecting with NO_SURFACE (which used to leave the screen
+    // black until the user backed out), park the promise and complete it from
+    // the surface-lifecycle callback the moment the GL surface comes up.
+    private var pendingPreviewPromise: Promise? = null
+    private var pendingPreviewTimeout: ScheduledFuture<*>? = null
     private var overlayFilter: ImageObjectFilterRender? = null
     // 6-point anchor controlling where the overlay PNG is drawn. Mirrors the
     // JS overlayPosition helper and the iOS overlayPosition property so all
@@ -113,24 +126,67 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    // Creates the camera on first use and keeps it bound to whichever
+    // OpenGlView is currently mounted. Must be called on the UI thread.
+    private fun ensureCamera(view: com.pedro.library.view.OpenGlView): GenericCamera2 {
+        val cam = camera ?: GenericCamera2(view, connectChecker).also {
+            camera = it
+            boundSurface = view
+        }
+        if (boundSurface !== view) {
+            // A new screen mounted its own CameraPreview view — re-point the
+            // existing camera pipeline at it so preview (and a live stream)
+            // keeps flowing instead of rendering into the dead old surface.
+            cam.replaceView(view)
+            boundSurface = view
+        }
+        return cam
+    }
+
+    private fun completePendingPreview() {
+        pendingPreviewTimeout?.cancel(false)
+        pendingPreviewTimeout = null
+        pendingPreviewPromise?.resolve(null)
+        pendingPreviewPromise = null
+    }
+
     // Live camera preview before streaming. Sets wantsPreview, creates the
     // GenericCamera2 bound to the current OpenGlView, then asks for preview
-    // now if the GL surface is already up. If the surface isn't ready yet
-    // (typical on first mount — the JS effect fires before surfaceChanged),
-    // onSurfaceLifecycleChanged will start preview as soon as the surface
-    // comes up. startStream reuses this camera, so going live doesn't
-    // restart capture.
+    // now if the GL surface is already up. If the view or its surface isn't
+    // ready yet (typical on first mount — the JS effect fires before
+    // createViewInstance/surfaceChanged), the promise is parked and completed
+    // by onSurfaceLifecycleChanged as soon as the surface comes up, so the
+    // "Starting camera…" placeholder tracks reality. startStream reuses this
+    // camera, so going live doesn't restart capture.
     @ReactMethod
     fun startPreview(promise: Promise) {
         UiThreadUtil.runOnUiThread {
             try {
-                val view = CameraPreviewManager.currentSurface
-                    ?: return@runOnUiThread promise.reject("NO_SURFACE", "Camera preview not mounted")
-
                 wantsPreview = true
-                val cam = camera ?: GenericCamera2(view, connectChecker).also { camera = it }
+                val view = CameraPreviewManager.currentSurface
+                if (view == null || !CameraPreviewManager.isSurfaceReady) {
+                    if (view != null) ensureCamera(view)
+                    // Supersede any older parked promise (idempotent resolve).
+                    pendingPreviewPromise?.resolve(null)
+                    pendingPreviewTimeout?.cancel(false)
+                    pendingPreviewPromise = promise
+                    // Safety net: never leave JS hanging if the surface never
+                    // materialises (e.g. the screen unmounted immediately).
+                    pendingPreviewTimeout = scheduler.schedule({
+                        UiThreadUtil.runOnUiThread {
+                            pendingPreviewPromise?.reject(
+                                "NO_SURFACE",
+                                "Camera surface was not ready within 8s",
+                            )
+                            pendingPreviewPromise = null
+                            pendingPreviewTimeout = null
+                        }
+                    }, 8, TimeUnit.SECONDS)
+                    return@runOnUiThread
+                }
 
-                if (CameraPreviewManager.isSurfaceReady && !cam.isOnPreview) {
+                val cam = ensureCamera(view)
+                if (!cam.isOnPreview) {
                     cam.startPreview()
                 }
                 promise.resolve(null)
@@ -146,14 +202,21 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     // interruptions are handled separately by the reconnect path.
     private fun onSurfaceLifecycleChanged(available: Boolean) {
         UiThreadUtil.runOnUiThread {
-            val cam = camera ?: return@runOnUiThread
             try {
-                if (available && wantsPreview && !cam.isStreaming) {
-                    // OpenGlView restarted its GL pipeline — the camera's
-                    // isOnPreview may be stale (preview was implicitly killed
-                    // when the GL stopped). Stop-then-start to resync.
-                    if (cam.isOnPreview) cam.stopPreview()
-                    cam.startPreview()
+                val view = CameraPreviewManager.currentSurface
+                if (available && wantsPreview && view != null) {
+                    // Create (or rebind to the freshly-mounted view) now —
+                    // this covers startPreview calls that arrived before the
+                    // native view existed.
+                    val cam = ensureCamera(view)
+                    if (!cam.isStreaming) {
+                        // OpenGlView restarted its GL pipeline — the camera's
+                        // isOnPreview may be stale (preview was implicitly
+                        // killed when the GL stopped). Stop-then-start to resync.
+                        if (cam.isOnPreview) cam.stopPreview()
+                        cam.startPreview()
+                    }
+                    completePendingPreview()
                 }
                 // On surface lost we deliberately don't call stopPreview:
                 // OpenGlView's surfaceDestroyed already called stop() on its
@@ -188,8 +251,9 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                     ?: return@runOnUiThread promise.reject("NO_SURFACE", "Camera preview not mounted")
 
                 // Reuse the camera built by startPreview when present so the
-                // preview keeps flowing into the stream instead of restarting.
-                val cam = camera ?: GenericCamera2(view, connectChecker).also { camera = it }
+                // preview keeps flowing into the stream instead of restarting;
+                // rebinds to this screen's view if a different one is mounted.
+                val cam = ensureCamera(view)
 
                 val audioOk = cam.prepareAudio(
                     audioBitrate,
@@ -237,11 +301,13 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         stopBitrateMonitor()
         UiThreadUtil.runOnUiThread {
             try {
+                completePendingPreview()
                 camera?.stopStream()
                 camera?.stopPreview()
                 camera?.glInterface?.clearFilters()
                 overlayFilter = null
                 camera = null
+                boundSurface = null
                 // RootEncoder's onDisconnect callback only fires if a connection
                 // was actually established. Emit explicitly so a stop while still
                 // CONNECTING also returns the JS UI to IDLE. Safe to fire twice —
@@ -475,6 +541,9 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         CameraPreviewManager.lifecycleListener = null
         cancelReconnect()
         stopBitrateMonitor()
+        pendingPreviewTimeout?.cancel(false)
+        pendingPreviewTimeout = null
+        pendingPreviewPromise = null
         scheduler.shutdown()
         UiThreadUtil.runOnUiThread {
             camera?.stopStream()

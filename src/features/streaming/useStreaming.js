@@ -244,10 +244,21 @@ export default function useStreaming() {
   }, []);
 
   const startPreview = useCallback(async () => {
-    try {
-      await StreamingBridge.startPreview();
-    } catch (e) {
-      console.warn('startPreview error:', e);
+    // Retry transient failures (native view still mounting, surface race on
+    // screen transitions) so one bad attempt can't strand the screen on a
+    // black camera. Native parks the request when the surface is missing, so
+    // retries are the fallback, not the primary mechanism.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await StreamingBridge.startPreview();
+        return;
+      } catch (e) {
+        if (attempt === 2) {
+          console.warn('startPreview error:', e);
+        } else {
+          await new Promise(r => setTimeout(r, 400));
+        }
+      }
     }
   }, []);
 

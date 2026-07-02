@@ -9,6 +9,26 @@ import {getCatalogItem} from '../../../components/overlays/catalog';
  * in only when the stack actually contains a timed/cycling/triggered layer, so a
  * pure-scoreboard stack doesn't re-capture every second.
  */
+/**
+ * True when any layer in the stack renders differently over time (countdowns,
+ * cycling tickers, triggered graphics, live-clock boards, marquees). Pure
+ * scoreboard stacks return false — callers can then skip the 1 Hz tick
+ * machinery entirely (no per-second re-render, no per-second re-capture).
+ */
+export function stackHasDynamicLayers(stack = []) {
+  return stack.some(o => {
+    const item = getCatalogItem(o.catalogId);
+    return (
+      item &&
+      (item.behaviour === 'timed' ||
+        item.behaviour === 'cycling' ||
+        item.behaviour === 'triggered' ||
+        item.liveClock ||
+        item.marquee)
+    );
+  });
+}
+
 export function overlayStackHash(stack = [], ctx = {}) {
   const struct = stack
     .map(
@@ -26,17 +46,7 @@ export function overlayStackHash(stack = [], ctx = {}) {
     score.servingTeam || ''
   }`;
 
-  const dynamic = stack.some(o => {
-    const item = getCatalogItem(o.catalogId);
-    return (
-      item &&
-      (item.behaviour === 'timed' ||
-        item.behaviour === 'cycling' ||
-        item.behaviour === 'triggered' ||
-        item.liveClock ||
-        item.marquee)
-    );
-  });
+  const dynamic = stackHasDynamicLayers(stack);
   // liveClock boards advance a match clock every second; fold the clock in so
   // the capture re-fires each second even though the score itself didn't change.
   const tickStr = dynamic ? `${ctx.tick || 0}/${ctx.clock || ''}` : '';

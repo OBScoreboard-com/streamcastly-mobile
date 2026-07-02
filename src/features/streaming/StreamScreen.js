@@ -33,6 +33,7 @@ import CommonOverlayLayer from '../../components/overlays/CommonOverlayLayer';
 import { COMMON_OVERLAYS } from '../../components/overlays';
 import useStreaming, { STREAM_STATUS } from './useStreaming';
 import useMatchScore from './scoring/useMatchScore';
+import { getSport } from './scoring';
 import { saveMatch } from '../history/data';
 import { setTemplateStatus, setTemplateFlags } from '../templates/data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
@@ -41,6 +42,7 @@ import {
   useOverlayStack,
   useStackCapture,
   overlayStackHash,
+  stackHasDynamicLayers,
   OverlayStackCanvas,
   OverlayManager,
   OverlayLibrarySheet,
@@ -103,6 +105,24 @@ export default function StreamScreen({ route, navigation }) {
     scoringConfig = null,
   } = route.params || {};
   const isCommon = streamType === 'common' || !!commonConfig;
+  // Sport metadata drives every operator-facing label so the console reads
+  // correctly for all five sports. Tennis-style sports (padel, tennis) count
+  // points → games → sets; rally-point sports (badminton, pickleball, table
+  // tennis) count points → games only, and the engine stores games-won in
+  // setsA/setsB (state shape is shared across engines).
+  const sportMeta = getSport(sport ?? 'padel');
+  const isRally = sportMeta.currentField === 'points';
+  // "PADEL · BEST OF 3" / "BADMINTON · TO 21 · BEST OF 3" — shown in the top
+  // bar so the operator can confirm the ruleset at a glance.
+  const sportFormatLabel = (() => {
+    if (isRally) {
+      const pts = scoringConfig?.pointsToWin ?? sportMeta.config.pointsToWin;
+      const games = scoringConfig?.gamesToWin ?? sportMeta.config.gamesToWin;
+      return `${sportMeta.label.toUpperCase()} · TO ${pts} · BEST OF ${games * 2 - 1}`;
+    }
+    const stw = scoringConfig?.setsToWin ?? setsToWin ?? 2;
+    return `${sportMeta.label.toUpperCase()} · BEST OF ${stw * 2 - 1}`;
+  })();
   // Overlay STACK path (streams redesign): when a stack is supplied we composite
   // the whole stack as one full-frame overlay (native "fill" mode) and expose
   // live Program/Preview editing, instead of the legacy single scoreboard.
@@ -114,14 +134,10 @@ export default function StreamScreen({ route, navigation }) {
 
   // Common-stream live state: a 1 Hz tick drives countdowns / ticker cycling,
   // and per-overlay triggers toggle the "triggered" graphics (subscribe,
-  // matchup) on demand.
+  // matchup) on demand. The interval itself starts below, once the overlay
+  // store exists — it's skipped entirely for stacks with no time-based layers.
   const [commonTick, setCommonTick] = useState(0);
   const [commonTriggers, setCommonTriggers] = useState({});
-  useEffect(() => {
-    if (!isCommon && !hasStack) return undefined;
-    const id = setInterval(() => setCommonTick(t => t + 1), 1000);
-    return () => clearInterval(id);
-  }, [isCommon, hasStack]);
 
   const {
     status, bitrate, duration, error, fatalError, thermalThrottle, health, audioLevel,
@@ -154,6 +170,20 @@ export default function StreamScreen({ route, navigation }) {
   // commits to program. Score actions feed the canvas context directly, so
   // scoring is always instant-to-program regardless of staged structural edits.
   const overlayStore = useOverlayStack({initialStack: overlays || [], staged: true});
+
+  // 1 Hz tick — only while something on screen is actually time-based (common
+  // streams, countdowns, tickers, live-clock boards). A pure scoreboard stack
+  // skips it, so the live screen isn't re-rendered every second while
+  // broadcasting. Derived from the PROGRAM stack so adding a timed overlay on
+  // air starts the clock, and removing the last one stops it.
+  const needsTick =
+    isCommon || (hasStack && stackHasDynamicLayers(overlayStore.program));
+  useEffect(() => {
+    if (!needsTick) return undefined;
+    const id = setInterval(() => setCommonTick(t => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [needsTick]);
+
   const [overlayPanelOpen, setOverlayPanelOpen] = useState(false);
   const [overlayLibraryOpen, setOverlayLibraryOpen] = useState(false);
   // Closing the panel commits any staged PREVIEW edits to PROGRAM (on air) so
@@ -192,13 +222,15 @@ export default function StreamScreen({ route, navigation }) {
   const handleResetScore = useCallback(() => {
     dialog.alert(
       'Reset Score?',
-      'Zeroes points, games, and sets. Team names and overlay stay as they are.',
+      isRally
+        ? 'Zeroes points and games. Team names and overlay stay as they are.'
+        : 'Zeroes points, games, and sets. Team names and overlay stay as they are.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Reset', style: 'destructive', onPress: resetScore },
       ],
     );
-  }, [resetScore]);
+  }, [resetScore, isRally]);
 
   const handleSaveMatch = useCallback(
     async finalState => {
@@ -780,13 +812,24 @@ export default function StreamScreen({ route, navigation }) {
 
       {/* ── TOP BAR ── */}
       <View style={[styles.topBar, { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
-        <TouchableOpacity
-          onPress={handleBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to setup">
-          <BackIcon size={19} color="#F4F2EE" />
-        </TouchableOpacity>
+        <View style={styles.topLeftGroup}>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Back to setup">
+            <BackIcon size={19} color="#F4F2EE" />
+          </TouchableOpacity>
+          {/* Sport + format context so the operator always knows which ruleset
+              the scoring console is running (5 sports share this screen). */}
+          {!isCommon ? (
+            <View style={styles.sportChip}>
+              <Text style={styles.sportChipText} numberOfLines={1}>
+                {sportFormatLabel}
+              </Text>
+            </View>
+          ) : null}
+        </View>
 
         <View style={styles.statusGroup}>
           <StreamStatusIndicator
@@ -804,10 +847,11 @@ export default function StreamScreen({ route, navigation }) {
           )}
         </View>
 
-        {/* Spacer keeps the status indicator optically centred. The Overlays
-            control lives in the right sidebar (the top-right corner is covered
-            by the sidebar, so a button here wouldn't be tappable). */}
-        <View style={styles.topBarSpacer} />
+        {/* Flexed spacer mirrors the flexed left group so the status indicator
+            stays optically centred. The Overlays control lives in the right
+            sidebar (the top-right corner is covered by the sidebar, so a
+            button here wouldn't be tappable). */}
+        <View style={styles.topBarSpacer} pointerEvents="none" />
       </View>
 
       {/* Zoom Presets — bottom-left, stacked vertically above quick controls */}
@@ -947,7 +991,7 @@ export default function StreamScreen({ route, navigation }) {
 
       {/* ── Scoring toast: brief banner at top of screen when a game/set/match
             transition fires. Controller-only — never burned into the stream. */}
-      <ScoringToast event={lastEvent} teamA={teamA} teamB={teamB} />
+      <ScoringToast event={lastEvent} teamA={teamA} teamB={teamB} rally={isRally} />
 
       {/* ── RIGHT SIDEBAR ──
            Operator scoring controls + primary stream toggle. Secondary
@@ -964,7 +1008,7 @@ export default function StreamScreen({ route, navigation }) {
           {isCommon ? null : criticalPoint && !score.matchOver ? (
             <View style={[styles.criticalBadge, criticalStyle(criticalPoint.type)]}>
               <Text style={styles.criticalBadgeText} numberOfLines={1}>
-                {criticalLabel(criticalPoint, teamA, teamB)}
+                {criticalLabel(criticalPoint, teamA, teamB, isRally)}
               </Text>
             </View>
           ) : score.matchOver ? (
@@ -1006,52 +1050,31 @@ export default function StreamScreen({ route, navigation }) {
                 Timed graphics (countdown, ticker) run automatically.
               </Text>
             </View>
-          ) : isCourtSwapped ? (
-            <>
-              <TeamScoreCard
-                label={(teamB || 'Team B').toUpperCase()}
-                point={display.pointsB}
-                games={score.gamesB}
-                sets={score.setsB}
-                tint="#22C55E"
-                serving={score.servingTeam === 'B'}
-                disabled={score.matchOver}
-                onPress={() => awardPoint('B')}
-              />
-              <TeamScoreCard
-                label={(teamA || 'Team A').toUpperCase()}
-                point={display.pointsA}
-                games={score.gamesA}
-                sets={score.setsA}
-                tint="#4DABF7"
-                serving={score.servingTeam === 'A'}
-                disabled={score.matchOver}
-                onPress={() => awardPoint('A')}
-              />
-            </>
           ) : (
-            <>
-              <TeamScoreCard
-                label={(teamA || 'Team A').toUpperCase()}
-                point={display.pointsA}
-                games={score.gamesA}
-                sets={score.setsA}
-                tint="#4DABF7"
-                serving={score.servingTeam === 'A'}
-                disabled={score.matchOver}
-                onPress={() => awardPoint('A')}
-              />
-              <TeamScoreCard
-                label={(teamB || 'Team B').toUpperCase()}
-                point={display.pointsB}
-                games={score.gamesB}
-                sets={score.setsB}
-                tint="#22C55E"
-                serving={score.servingTeam === 'B'}
-                disabled={score.matchOver}
-                onPress={() => awardPoint('B')}
-              />
-            </>
+            (isCourtSwapped ? ['B', 'A'] : ['A', 'B']).map(team => {
+              const isA = team === 'A';
+              return (
+                <TeamScoreCard
+                  key={team}
+                  label={((isA ? teamA : teamB) || `Team ${team}`).toUpperCase()}
+                  point={isA ? display.pointsA : display.pointsB}
+                  // Rally engines keep games-won in setsA/setsB and never use
+                  // gamesA/gamesB — one GAMES stat, not GAMES + SETS.
+                  meta={
+                    isRally
+                      ? [{ key: 'GAMES', val: isA ? score.setsA : score.setsB }]
+                      : [
+                          { key: 'GAMES', val: isA ? score.gamesA : score.gamesB },
+                          { key: 'SETS', val: isA ? score.setsA : score.setsB },
+                        ]
+                  }
+                  tint={isA ? '#4DABF7' : '#22C55E'}
+                  serving={score.servingTeam === team}
+                  disabled={score.matchOver}
+                  onPress={() => awardPoint(team)}
+                />
+              );
+            })
           )}
 
           {hasStack ? (
@@ -1079,7 +1102,10 @@ export default function StreamScreen({ route, navigation }) {
 
         {/* Primary CTA — GO LIVE / STOP. Always the most prominent control. */}
         {canStart ? (
-          <TouchableOpacity style={styles.goLiveBtn} onPress={handleStart}>
+          <TouchableOpacity
+            style={[styles.goLiveBtn, cameraStarting && styles.goLiveBtnDisabled]}
+            onPress={handleStart}
+            disabled={cameraStarting}>
             <View style={styles.goLiveDotWrap}>
               <Animated.View
                 style={[styles.goLiveHalo, { opacity: goHaloOpacity, transform: [{ scale: goHaloScale }] }]}
@@ -1333,7 +1359,7 @@ function formatClock(seconds) {
 // name is the score-increase control — making the gesture obvious during a
 // fast rally rather than relying on a whole-card tap. Card colour tints the
 // edge, the + button, and the serve dot so blue/green teams read at a glance.
-function TeamScoreCard({ label, point, games, sets, tint, serving, disabled, onPress }) {
+function TeamScoreCard({ label, point, meta, tint, serving, disabled, onPress }) {
   const scale = useRef(new Animated.Value(1)).current;
   const press = to =>
     Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
@@ -1394,14 +1420,12 @@ function TeamScoreCard({ label, point, games, sets, tint, serving, disabled, onP
           {String(point)}
         </Animated.Text>
         <View style={teamCardStyles.metaCol}>
-          <View style={teamCardStyles.metaGroup}>
-            <Text style={teamCardStyles.metaKey}>GAMES</Text>
-            <Text style={teamCardStyles.metaVal}>{games}</Text>
-          </View>
-          <View style={teamCardStyles.metaGroup}>
-            <Text style={teamCardStyles.metaKey}>SETS</Text>
-            <Text style={teamCardStyles.metaVal}>{sets}</Text>
-          </View>
+          {(meta || []).map(m => (
+            <View key={m.key} style={teamCardStyles.metaGroup}>
+              <Text style={teamCardStyles.metaKey}>{m.key}</Text>
+              <Text style={teamCardStyles.metaVal}>{m.val}</Text>
+            </View>
+          ))}
         </View>
       </View>
     </View>
@@ -1500,7 +1524,7 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
           <SheetRow
             icon={<ResetIcon size={18} color="#EF5350" />}
             label="Reset score"
-            sub="Zeros points / games / sets, keeps team names"
+            sub="Zeros the score, keeps team names"
             danger
             onPress={onResetScore}
           />
@@ -1705,12 +1729,13 @@ const overlayPanelStyles = StyleSheet.create({
 });
 
 // Critical-point badge formatters. Match point is colour-coded red (highest
-// stakes), set point orange, break point grey-blue.
-function criticalLabel(cp, teamA, teamB) {
+// stakes), set point orange, break point grey-blue. Rally-point sports have
+// no sets — the engine's 'setPoint' means "one point from winning the game".
+function criticalLabel(cp, teamA, teamB, isRally) {
   const name = (cp.team === 'A' ? teamA : teamB) || `Team ${cp.team}`;
   const label =
     cp.type === 'matchPoint' ? 'MATCH POINT' :
-      cp.type === 'setPoint' ? 'SET POINT' :
+      cp.type === 'setPoint' ? (isRally ? 'GAME POINT' : 'SET POINT') :
         'BREAK POINT';
   return `${label} · ${name}`;
 }
@@ -1748,12 +1773,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
   },
+  topLeftGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  // Sport + format context chip, matched to the status pill's dark glass look.
+  sportChip: {
+    backgroundColor: 'rgba(10,13,18,0.72)',
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.10)',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    flexShrink: 1,
+  },
+  sportChipText: {
+    color: '#C9D1DA',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
   statusGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  topBarSpacer: { width: 40 },
+  topBarSpacer: { flex: 1 },
   // "Overlays" control lives in the right sidebar (the top-right corner is
   // covered by the sidebar, so a top-bar button there isn't tappable).
   overlaysSidebarBtn: {
@@ -1936,6 +1983,9 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 10,
   },
+  // Camera not up yet — GO LIVE is momentarily disabled so a broadcast can't
+  // start on a black feed.
+  goLiveBtnDisabled: { opacity: 0.55, shadowOpacity: 0, elevation: 0 },
   goLiveDotWrap: { width: 10, height: 10, alignItems: 'center', justifyContent: 'center' },
   goLiveHalo: { position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
   goLiveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },

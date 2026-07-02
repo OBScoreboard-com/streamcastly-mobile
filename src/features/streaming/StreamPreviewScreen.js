@@ -19,6 +19,8 @@ import {COMMON_OVERLAYS} from '../../components/overlays';
 const COMMON_TRIGGERS_ON = COMMON_OVERLAYS.reduce((m, o) => ({...m, [o.id]: true}), {});
 import { measureUploadBps, classifyBandwidth } from './bandwidthCheck';
 import useStreaming from './useStreaming';
+import useMatchScore from './scoring/useMatchScore';
+import { OverlayStackCanvas } from './overlays';
 import { DEFAULT_OVERLAY_POSITION } from './overlayPosition';
 import { ensureStreamPermissions, showStreamPermissionAlert } from './permissions';
 import { updateTemplateOverlay } from '../templates/data';
@@ -77,7 +79,53 @@ export default function StreamPreviewScreen({ route, navigation }) {
   const params = useMemo(() => route?.params || {}, [route?.params]);
   // Common streams have no draggable scoreboard — overlays are fixed-anchor.
   const isCommon = !!params.commonConfig;
+  // Overlay-stack streams (streams redesign): the preview renders the SAME
+  // full-frame stack canvas the live screen burns into the broadcast, fed the
+  // sport's initial board — a true WYSIWYG of what viewers will see. No drag
+  // (layer positions live in the stack, edited in the hub or live via TAKE).
+  const hasStack = Array.isArray(params.overlays) && params.overlays.length > 0;
   const { startPreview, stopStream } = useStreaming();
+
+  // Initial (0–0) board for the WYSIWYG stack preview, using the exact
+  // scoring config the live screen will run with.
+  const {board, display, state: score} = useMatchScore({
+    sport: params.sport ?? 'padel',
+    goldenPoint: params.scoringConfig?.goldenPoint ?? !!params.goldenPoint,
+    setsToWin: params.scoringConfig?.setsToWin ?? params.setsToWin ?? 2,
+    ...(params.scoringConfig?.pointsToWin ? {pointsToWin: params.scoringConfig.pointsToWin} : {}),
+    ...(params.scoringConfig?.gamesToWin ? {gamesToWin: params.scoringConfig.gamesToWin} : {}),
+  });
+
+  // 1 Hz tick so timed graphics (countdown, ticker) animate in the preview
+  // just like they will on air.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!hasStack) return undefined;
+    const id = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [hasStack]);
+
+  const stackContext = useMemo(
+    () => ({
+      board,
+      display,
+      score,
+      teamA: params.teamA,
+      teamB: params.teamB,
+      flagA: params.flagA,
+      flagB: params.flagB,
+      seedA: params.seedA,
+      seedB: params.seedB,
+      sponsors: params.sponsors || [],
+      isCourtSwapped: false,
+      tick,
+      // Show triggered graphics too — the user is reviewing everything that
+      // can appear on the broadcast.
+      triggers: COMMON_TRIGGERS_ON,
+      clock: '00:00',
+    }),
+    [board, display, score, params, tick],
+  );
 
   const [position, setPosition] = useState(
     params.initialOverlayPosition || DEFAULT_OVERLAY_POSITION,
@@ -310,8 +358,9 @@ export default function StreamPreviewScreen({ route, navigation }) {
             </Svg>
 
             {/* The 6 broadcast spots — glow rings; the active one fills blue.
-                Hidden for common streams (overlays are fixed-anchor). */}
-            {!isCommon && ALL_ANCHORS.map(a => {
+                Hidden for common streams (overlays are fixed-anchor) and for
+                overlay-stack streams (layer positions live in the stack). */}
+            {!isCommon && !hasStack && ALL_ANCHORS.map(a => {
               const dot = anchorToXY(a, frame, { w: 22, h: 22 });
               const active = a === position;
               return (
@@ -338,6 +387,18 @@ export default function StreamPreviewScreen({ route, navigation }) {
                   tick={5}
                   triggers={COMMON_TRIGGERS_ON}
                   width={frameW}
+                />
+              </View>
+            ) : hasStack ? (
+              /* WYSIWYG: the identical full-frame canvas the live screen
+                 composites into the stream, at the initial 0–0 board. */
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <OverlayStackCanvas
+                  stack={params.overlays}
+                  context={stackContext}
+                  width={frameW}
+                  fillParent
+                  animated
                 />
               </View>
             ) : (
@@ -376,20 +437,42 @@ export default function StreamPreviewScreen({ route, navigation }) {
         {/* Right: a single cohesive control panel, matched to the frame height. */}
         <View style={[styles.panel, { width: CONTROL_COL_W, height: frameH }]}>
           <View>
-            <Text style={styles.title}>{isCommon ? 'Review overlays' : 'Place your scoreboard'}</Text>
+            <Text style={styles.title}>
+              {isCommon
+                ? 'Review overlays'
+                : hasStack
+                  ? 'Preview your broadcast'
+                  : 'Place your scoreboard'}
+            </Text>
             <Text style={styles.subtitle}>
               {isCommon
                 ? 'Your broadcast graphics are positioned automatically. Go live when ready.'
-                : 'Drag it onto the feed — it snaps to one of six broadcast positions.'}
+                : hasStack
+                  ? 'This is exactly what viewers will see. Scores go live from the stream screen; overlays are editable on air.'
+                  : 'Drag it onto the feed — it snaps to one of six broadcast positions.'}
             </Text>
 
             <View style={styles.divider} />
 
-            <Text style={styles.panelLabel}>POSITION</Text>
-            <View style={styles.posChip}>
-              <View style={styles.posChipDot} />
-              <Text style={styles.posChipText}>{POSITION_LABEL[position]}</Text>
-            </View>
+            {hasStack ? (
+              <>
+                <Text style={styles.panelLabel}>OVERLAYS</Text>
+                <View style={styles.posChip}>
+                  <View style={styles.posChipDot} />
+                  <Text style={styles.posChipText}>
+                    {`${params.overlays.filter(o => o.visible !== false).length} on air`}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.panelLabel}>POSITION</Text>
+                <View style={styles.posChip}>
+                  <View style={styles.posChipDot} />
+                  <Text style={styles.posChipText}>{POSITION_LABEL[position]}</Text>
+                </View>
+              </>
+            )}
           </View>
 
           <TouchableOpacity

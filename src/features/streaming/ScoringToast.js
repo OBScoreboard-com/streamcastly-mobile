@@ -9,7 +9,7 @@ import {CheckIcon, LayersIcon, TrophyIcon} from '../../components/ui';
 // Design: a dark glass pill with a colour-coded icon badge — escalating from a
 // green game, to an azure set, to a gold match. Re-fires whenever `event.ts`
 // changes, so award-then-undo-then-award shows the toast again.
-export default function ScoringToast({event, teamA, teamB}) {
+export default function ScoringToast({event, teamA, teamB, rally = false}) {
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(-30)).current;
   const scale = useRef(new Animated.Value(0.92)).current;
@@ -42,7 +42,7 @@ export default function ScoringToast({event, teamA, teamB}) {
   if (!shown) return null;
 
   const teamName = (shown.team === 'A' ? teamA : teamB) || `Team ${shown.team}`;
-  const {label, color, Icon} = describe(shown.type);
+  const {label, color, Icon} = describe(shown.type, rally);
 
   return (
     <View pointerEvents="none" style={styles.wrap}>
@@ -64,12 +64,14 @@ export default function ScoringToast({event, teamA, teamB}) {
 }
 
 // Colour + icon escalate with the stakes: green game → azure set → gold match.
-function describe(type) {
+// Rally-point sports (badminton, pickleball, table tennis) have no sets — the
+// engine's 'set' event means a completed game, so label it that way.
+function describe(type, rally) {
   switch (type) {
     case 'match':
       return {label: 'MATCH WON', color: '#F59E0B', Icon: TrophyIcon};
     case 'set':
-      return {label: 'SET WON', color: '#4DABF7', Icon: LayersIcon};
+      return {label: rally ? 'GAME WON' : 'SET WON', color: '#4DABF7', Icon: LayersIcon};
     case 'game':
     default:
       return {label: 'GAME', color: '#22C55E', Icon: CheckIcon};

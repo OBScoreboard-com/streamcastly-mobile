@@ -38,6 +38,17 @@ class CameraPreviewView: UIView {
     previewLayer?.frame = bounds
   }
 
+  // Pull-path for the session: if this view mounts *after* the streaming
+  // module already posted "StreamingSessionReady" (RN mounts native views
+  // asynchronously, so the ordering is a race), grab the live session
+  // directly instead of showing black until the next startPreview re-post.
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    guard window != nil, previewLayer == nil,
+          let session = StreamingModule.activeSession else { return }
+    attachSession(session)
+  }
+
   @objc private func handleSessionReady(_ notification: Notification) {
     guard let session = notification.object as? AVCaptureSession else { return }
     DispatchQueue.main.async { [weak self] in

@@ -21,6 +21,11 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   private var secondaryStreams: [(connection: RTMPConnection, stream: RTMPStream, appUrl: String, key: String)] = []
   private static let maxSecondaries = 2
   private var captureSession: AVCaptureSession?
+  // The live capture session, readable by CameraPreviewView so a preview view
+  // mounted after the "StreamingSessionReady" notification fired can attach
+  // immediately instead of waiting for a re-post (which only happened on the
+  // next startPreview call — one cause of long black-preview stalls).
+  static private(set) weak var activeSession: AVCaptureSession?
   private var videoOutput: AVCaptureVideoDataOutput?
   private var audioOutput: AVCaptureAudioDataOutput?
   private var videoDeviceInput: AVCaptureDeviceInput?
@@ -228,6 +233,9 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
         self.currentFps = fps.intValue
         if self.captureSession?.isRunning != true {
           try self.setupCaptureSession(width: width.intValue, height: height.intValue, fps: fps.intValue)
+          // Fresh session: attach the mic before startRunning so the session
+          // spins up once with both inputs.
+          self.attachAudioIfNeeded()
           self.captureSession?.startRunning()
           if let session = self.captureSession {
             DispatchQueue.main.async {
@@ -237,6 +245,10 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
               )
             }
           }
+        } else {
+          // Preview-reuse path: the running session is video-only (fast cold
+          // start) — add the mic now that we're actually going live.
+          self.attachAudioIfNeeded()
         }
         self.setupHaishinKit(rtmpUrl: rtmpUrl, width: width.intValue, height: height.intValue,
                              fps: fps.intValue, bitrate: bitrate.intValue,
@@ -693,6 +705,12 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     }
   }
 
+  // Camera-only session setup. The mic is deliberately NOT attached here:
+  // adding an audio input makes AVCaptureSession activate + route an audio
+  // session during startRunning (Bluetooth HFP negotiation alone can take
+  // several seconds), which was the bulk of the 6–8s black-camera delay when
+  // entering the live screen. Audio is attached lazily by attachAudioIfNeeded
+  // when the user actually goes live.
   private func setupCaptureSession(width: Int, height: Int, fps: Int) throws {
     let session = AVCaptureSession()
     session.beginConfiguration()
@@ -704,33 +722,17 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
                          userInfo: [NSLocalizedDescriptionKey: "Camera unavailable"]) }
     session.addInput(videoInput)
     self.videoDeviceInput = videoInput
-    var audioAttached = false
-    if let audioDevice = AVCaptureDevice.default(for: .audio),
-       let audioInput = try? AVCaptureDeviceInput(device: audioDevice),
-       session.canAddInput(audioInput) {
-      session.addInput(audioInput)
-      audioAttached = true
-    }
     let output = AVCaptureVideoDataOutput()
     output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
     output.setSampleBufferDelegate(self, queue: sessionQueue)
     output.alwaysDiscardsLateVideoFrames = true
     if session.canAddOutput(output) { session.addOutput(output) }
-    // Audio sample buffer output. Without this, the audio input is added to
-    // the session but no audio frames ever reach the RTMP stream.
-    if audioAttached {
-      let aOutput = AVCaptureAudioDataOutput()
-      aOutput.setSampleBufferDelegate(self, queue: sessionQueue)
-      if session.canAddOutput(aOutput) {
-        session.addOutput(aOutput)
-        self.audioOutput = aOutput
-        Self.log("audio output attached")
-      } else {
-        Self.log("could not add audio output to capture session")
-      }
-    }
     session.commitConfiguration()
     self.captureSession = session
+    // Expose the session so a CameraPreviewView that mounts *after* the
+    // session-ready notification fired can still attach its layer (see
+    // CameraPreviewView.didMoveToWindow).
+    Self.activeSession = session
     self.videoOutput = output
     // Force landscape orientation on the data output connection
     if let connection = output.connection(with: .video),
@@ -741,6 +743,33 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
     device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
     device.unlockForConfiguration()
+  }
+
+  // Attach mic input + audio sample-buffer output to the (running) session.
+  // Called from startStream only — see setupCaptureSession for why the mic
+  // must stay out of the preview path. Idempotent: audioOutput is the guard.
+  private func attachAudioIfNeeded() {
+    guard let session = captureSession, audioOutput == nil else { return }
+    session.beginConfiguration()
+    if let audioDevice = AVCaptureDevice.default(for: .audio),
+       let audioInput = try? AVCaptureDeviceInput(device: audioDevice),
+       session.canAddInput(audioInput) {
+      session.addInput(audioInput)
+      // Audio sample buffer output. Without this, the audio input is added to
+      // the session but no audio frames ever reach the RTMP stream.
+      let aOutput = AVCaptureAudioDataOutput()
+      aOutput.setSampleBufferDelegate(self, queue: sessionQueue)
+      if session.canAddOutput(aOutput) {
+        session.addOutput(aOutput)
+        self.audioOutput = aOutput
+        Self.log("audio input + output attached")
+      } else {
+        Self.log("could not add audio output to capture session")
+      }
+    } else {
+      Self.log("could not attach mic input to capture session")
+    }
+    session.commitConfiguration()
   }
 
   // MARK: - HaishinKit Setup
@@ -871,6 +900,12 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     statusTask = nil
     captureSession?.stopRunning()
     captureSession = nil
+    // audioOutput doubles as the "mic attached" guard in attachAudioIfNeeded —
+    // clear it so the next session attaches audio again. videoOutput likewise
+    // belongs to the dead session. (activeSession is weak; it clears itself.)
+    audioOutput = nil
+    videoOutput = nil
+    videoDeviceInput = nil
     let stream = rtmpStream
     let connection = rtmpConnection
     let secondaries = secondaryStreams
