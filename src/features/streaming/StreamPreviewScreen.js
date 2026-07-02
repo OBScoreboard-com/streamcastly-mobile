@@ -94,6 +94,7 @@ export default function StreamPreviewScreen({ route, navigation }) {
     setsToWin: params.scoringConfig?.setsToWin ?? params.setsToWin ?? 2,
     ...(params.scoringConfig?.pointsToWin ? {pointsToWin: params.scoringConfig.pointsToWin} : {}),
     ...(params.scoringConfig?.gamesToWin ? {gamesToWin: params.scoringConfig.gamesToWin} : {}),
+    ...(params.scoringConfig?.initialServer ? {initialServer: params.scoringConfig.initialServer} : {}),
   });
 
   // 1 Hz tick so timed graphics (countdown, ticker) animate in the preview

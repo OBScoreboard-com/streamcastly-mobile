@@ -48,8 +48,10 @@ export default StyleSheet.create({
   },
   headerTitle: {fontSize: 13, fontWeight: '800', letterSpacing: 1},
 
-  // Layer list
+  // Layer list. `gap` must stay in sync with LIST_GAP in OverlayManager.js
+  // (the drag-to-reorder maths uses row height + gap as the row pitch).
   list: {gap: 8},
+  reorderHint: {fontSize: 11, marginBottom: 8},
   layerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -60,13 +62,22 @@ export default StyleSheet.create({
     gap: 8,
   },
   grip: {opacity: 0.5},
+  // The grip is the primary drag handle — padded for a comfortable grab.
+  gripBtn: {padding: 6, marginLeft: -4},
+  // Row lifted by a long-press drag: floats above its neighbours.
+  rowLift: {
+    zIndex: 10,
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: {width: 0, height: 6},
+    elevation: 8,
+  },
   layerName: {flex: 1, fontSize: 14, fontWeight: '600'},
   layerNameOff: {opacity: 0.45},
   layerCat: {fontSize: 11, fontWeight: '600', marginTop: 1},
   flex1: {flex: 1},
   layerBtns: {flexDirection: 'row', alignItems: 'center', gap: 2},
   iconBtn: {padding: 6, borderRadius: 8},
-  iconBtnDisabled: {opacity: 0.25},
 
   emptyWrap: {paddingVertical: 24, alignItems: 'center'},
   emptyText: {fontSize: 13, textAlign: 'center'},

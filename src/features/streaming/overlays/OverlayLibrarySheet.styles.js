@@ -3,8 +3,13 @@ import {StyleSheet} from 'react-native';
 // Layout only — colours applied from the theme at render time.
 export default StyleSheet.create({
   backdrop: {flex: 1, justifyContent: 'flex-end'},
+  // Centred form-sheet: full-width on portrait phones, capped at 640 in
+  // landscape so the sheet doesn't span the whole screen over the live feed.
   sheet: {
-    maxHeight: '92%',
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+    maxHeight: '90%',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingTop: 8,

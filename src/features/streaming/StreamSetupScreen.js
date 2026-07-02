@@ -137,6 +137,14 @@ export default function StreamSetupScreen({route, navigation}) {
   // Sport chosen on the StreamType screen (or carried by a sport template);
   // flows through to the preview, the match record, and the live screen.
   const sport = route?.params?.sport || prefill?.sport || 'padel';
+  // Came from a Stream Detail hub: teams, overlays, and scoring were all
+  // configured there (scoringConfig always wins over the flat goldenPoint
+  // param on the live screen), so this screen must not re-ask for them —
+  // it shows a read-only match summary instead. Quick-start streams (via
+  // StreamType, no template) still edit teams + golden point here.
+  const fromHub = !!prefill?.sourceTemplateId;
+  // Golden point only exists in tennis-style scoring (padel, tennis).
+  const isTennisStyle = !!getSport(sport).hasPointsPill;
   const [goldenPoint, setGoldenPoint] = useState(!!prefill?.goldenPoint);
   const [setsToWin] = useState(prefill?.setsToWin ?? 2);
   // Simulcast — additional RTMP URLs to fan out to (up to 2). Each adds its
@@ -454,7 +462,11 @@ export default function StreamSetupScreen({route, navigation}) {
     <Screen backdrop>
       <ScreenHeader
         title="Set Up Stream"
-        subtitle="Destination, match, and quality."
+        subtitle={
+          fromHub || isCommon
+            ? 'Destination and quality.'
+            : 'Destination, match, and quality.'
+        }
         onBack={() => navigation.goBack()}
       />
       <View style={isLandscape ? styles.bodyRow : styles.bodyColumn}>
@@ -518,58 +530,80 @@ export default function StreamSetupScreen({route, navigation}) {
         </Card>
         </Reveal>
 
-        {/* Match — who's playing and the scoring rule. Sports streams only. */}
+        {/* Match — sports streams only. From the Stream Detail hub everything
+            match-related was configured there, so show a read-only summary
+            (no duplicated, conflicting controls). Quick-start streams still
+            set teams + golden point here. */}
         {!isCommon && (
         <Reveal delay={70}>
         <Card style={styles.cardGroup}>
-          <View style={styles.teamsRow}>
-            <View style={styles.halfCol}>
-              <SectionLabel>TEAM A</SectionLabel>
-              <TextField
-                placeholder="Team A name"
-                value={teamA}
-                onChangeText={setTeamA}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                label="Choose team"
-                onPress={() => setTeamPicker('A')}
-                style={styles.chooseTeamBtn}
-              />
+          {fromHub ? (
+            <View>
+              <SectionLabel>MATCH</SectionLabel>
+              <Text style={[styles.matchSummary, {color: t.text}]} numberOfLines={1}>
+                {(teamA.trim() || 'Team A')} vs {(teamB.trim() || 'Team B')}
+              </Text>
+              <HelperText>
+                Teams, overlays, and scoring are managed on the stream page —
+                go back to change them.
+              </HelperText>
             </View>
-            <View style={styles.halfCol}>
-              <SectionLabel>TEAM B</SectionLabel>
-              <TextField
-                placeholder="Team B name"
-                value={teamB}
-                onChangeText={setTeamB}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                label="Choose team"
-                onPress={() => setTeamPicker('B')}
-                style={styles.chooseTeamBtn}
-              />
-            </View>
-          </View>
+          ) : (
+            <>
+              <View style={styles.teamsRow}>
+                <View style={styles.halfCol}>
+                  <SectionLabel>TEAM A</SectionLabel>
+                  <TextField
+                    placeholder="Team A name"
+                    value={teamA}
+                    onChangeText={setTeamA}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label="Choose team"
+                    onPress={() => setTeamPicker('A')}
+                    style={styles.chooseTeamBtn}
+                  />
+                </View>
+                <View style={styles.halfCol}>
+                  <SectionLabel>TEAM B</SectionLabel>
+                  <TextField
+                    placeholder="Team B name"
+                    value={teamB}
+                    onChangeText={setTeamB}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label="Choose team"
+                    onPress={() => setTeamPicker('B')}
+                    style={styles.chooseTeamBtn}
+                  />
+                </View>
+              </View>
 
-          <View>
-            <SectionLabel>GOLDEN POINT</SectionLabel>
-            <ChipRow>
-              <Chip
-                label="Off (Advantage)"
-                active={!goldenPoint}
-                onPress={() => setGoldenPoint(false)}
-              />
-              <Chip
-                label="On (Sudden Death)"
-                active={goldenPoint}
-                onPress={() => setGoldenPoint(true)}
-              />
-            </ChipRow>
-          </View>
+              {/* Golden point is tennis-style only — rally sports (badminton,
+                  pickleball, table tennis) run on their engine defaults. */}
+              {isTennisStyle ? (
+                <View>
+                  <SectionLabel>GOLDEN POINT</SectionLabel>
+                  <ChipRow>
+                    <Chip
+                      label="Off (Advantage)"
+                      active={!goldenPoint}
+                      onPress={() => setGoldenPoint(false)}
+                    />
+                    <Chip
+                      label="On (Sudden Death)"
+                      active={goldenPoint}
+                      onPress={() => setGoldenPoint(true)}
+                    />
+                  </ChipRow>
+                </View>
+              ) : null}
+            </>
+          )}
         </Card>
         </Reveal>
         )}
@@ -648,8 +682,8 @@ export default function StreamSetupScreen({route, navigation}) {
       </ScrollView>
 
       {/* Next action — sidebar in landscape, sticky footer in portrait.
-          The overlay + position picker live on the next step, and the actual
-          GO LIVE button (plus bandwidth check) is on the preview screen. */}
+          Hands off to the live screen: the camera starts there, and the
+          actual broadcast begins with its GO LIVE button. */}
       <View
         style={[
           isLandscape ? styles.footerLandscape : styles.footerPortrait,
@@ -660,7 +694,7 @@ export default function StreamSetupScreen({route, navigation}) {
         <Button
           variant="primary"
           size="lg"
-          label="NEXT: PICK OVERLAY"
+          label="CONTINUE TO CAMERA"
           onPress={handleNext}
           loading={resolvingDest}
           style={styles.goLiveBtn}

@@ -1,5 +1,5 @@
-import React, {useState, useMemo, useCallback, useEffect} from 'react';
-import {View, Text, Image, TouchableOpacity} from 'react-native';
+import React, {useState, useMemo, useCallback, useEffect, useRef} from 'react';
+import {View, Text, Image, TouchableOpacity, Animated, PanResponder} from 'react-native';
 import {getCatalogItem} from '../../../components/overlays/catalog';
 import OverlayStackCanvas from './OverlayStackCanvas';
 import {OVERLAY_POSITIONS} from '../overlayPosition';
@@ -13,13 +13,15 @@ import {
   Button,
   EyeIcon,
   EyeOffIcon,
-  ChevronUpIcon,
-  ChevronDownIcon,
   GripIcon,
   EditIcon,
   TrashIcon,
 } from '../../../components/ui';
 import styles from './OverlayManager.styles';
+
+// Vertical gap between layer rows — must match styles.list `gap` so the drag
+// maths (row pitch = height + gap) lines up with what's on screen.
+const LIST_GAP = 8;
 
 const CATEGORY_LABEL = {
   scoreboard: 'Scoreboard',
@@ -68,6 +70,9 @@ const FIXED_PLACE_LABEL = {
  *                   a composited PREVIEW of the editable stack is shown on top so
  *                   the operator sees what TAKE will push before committing.
  *   previewWidth    width of that preview canvas
+ *   onDragActiveChange  (bool) => void — fires when a layer drag starts/ends.
+ *                   Host screens use it to set scrollEnabled={false} on their
+ *                   ScrollView so the page doesn't scroll under the drag.
  */
 export default function OverlayManager({
   overlay,
@@ -75,6 +80,7 @@ export default function OverlayManager({
   onAddPress,
   previewContext = null,
   previewWidth = 260,
+  onDragActiveChange,
 }) {
   const {palette: t} = useTheme();
   const {
@@ -116,6 +122,104 @@ export default function OverlayManager({
     id => setSelectedId(prev => (prev === id ? null : id)),
     [],
   );
+
+  // ── Long-press drag-to-reorder ──────────────────────────────────────────
+  // Long-press a row (grip or body) to lift it, drag vertically, release to
+  // drop. The pan responder on the list CAPTURES move events only while a row
+  // is lifted, which steals the gesture from both the row's touchable and any
+  // parent ScrollView (both host screens scroll).
+  const [dragIndex, setDragIndex] = useState(null);
+  const [dropIndex, setDropIndex] = useState(null);
+  const dragIndexRef = useRef(null);
+  const dropIndexRef = useRef(null);
+  const containerGrantedRef = useRef(false);
+  const stackLenRef = useRef(stack.length);
+  stackLenRef.current = stack.length;
+  const rowHRef = useRef(52); // measured from the first row's onLayout
+  const dragY = useRef(new Animated.Value(0)).current;
+  const reorderRef = useRef(reorder);
+  reorderRef.current = reorder;
+  const onDragActiveRef = useRef(onDragActiveChange);
+  onDragActiveRef.current = onDragActiveChange;
+
+  const finishDrag = useCallback(
+    commit => {
+      const from = dragIndexRef.current;
+      const to = dropIndexRef.current;
+      dragIndexRef.current = null;
+      dropIndexRef.current = null;
+      containerGrantedRef.current = false;
+      setDragIndex(null);
+      setDropIndex(null);
+      dragY.setValue(0);
+      onDragActiveRef.current?.(false);
+      if (commit && from != null && to != null && from !== to) {
+        reorderRef.current(from, to);
+      }
+    },
+    [dragY],
+  );
+
+  const startDrag = useCallback(
+    i => {
+      dragIndexRef.current = i;
+      dropIndexRef.current = i;
+      containerGrantedRef.current = false;
+      dragY.setValue(0);
+      setDragIndex(i);
+      setDropIndex(i);
+      // Tell the host to freeze its ScrollView — a JS pan responder can't
+      // reliably out-wrestle the native scroll gesture on its own.
+      onDragActiveRef.current?.(true);
+    },
+    [dragY],
+  );
+
+  // Long-press that never moves: the pan responder never activates, so the
+  // row's own pressOut has to put the lifted row back down.
+  const onRowPressOut = useCallback(() => {
+    if (dragIndexRef.current != null && !containerGrantedRef.current) {
+      finishDrag(false);
+    }
+  }, [finishDrag]);
+
+  const listPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: () => {
+        if (dragIndexRef.current == null) return false;
+        // Flag before the row's touchable gets terminated, so its pressOut
+        // (fired by the cancellation) doesn't end the drag we're starting.
+        containerGrantedRef.current = true;
+        return true;
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => {
+        const from = dragIndexRef.current;
+        if (from == null) return;
+        dragY.setValue(g.dy);
+        const pitch = rowHRef.current + LIST_GAP;
+        const to = Math.max(
+          0,
+          Math.min(stackLenRef.current - 1, from + Math.round(g.dy / pitch)),
+        );
+        if (to !== dropIndexRef.current) {
+          dropIndexRef.current = to;
+          setDropIndex(to);
+        }
+      },
+      onPanResponderRelease: () => finishDrag(true),
+      onPanResponderTerminate: () => finishDrag(false),
+    }),
+  ).current;
+
+  // Neighbours step aside so the drop slot is always visible while dragging.
+  const shiftFor = i => {
+    if (dragIndex == null || dropIndex == null || i === dragIndex) return 0;
+    const pitch = rowHRef.current + LIST_GAP;
+    if (dragIndex < dropIndex && i > dragIndex && i <= dropIndex) return -pitch;
+    if (dragIndex > dropIndex && i >= dropIndex && i < dragIndex) return pitch;
+    return 0;
+  };
 
   return (
     <View>
@@ -183,86 +287,103 @@ export default function OverlayManager({
           </Text>
         </View>
       ) : (
-        <View style={styles.list}>
-          {stack.map((inst, i) => {
-            const item = getCatalogItem(inst.catalogId);
-            const isSel = inst.instanceId === selectedId;
-            return (
-              <View
-                key={inst.instanceId}
-                style={[
-                  styles.layerRow,
-                  {
-                    backgroundColor: t.elevated,
-                    borderColor: isSel ? t.accent : t.hairline,
-                  },
-                ]}>
-                <GripIcon size={16} color={t.textFaint} style={styles.grip} />
-
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  onPress={() => toggleVisible(inst.instanceId)}
-                  accessibilityLabel={inst.visible ? 'Hide layer' : 'Show layer'}>
-                  {inst.visible ? (
-                    <EyeIcon size={18} color={t.text} />
-                  ) : (
-                    <EyeOffIcon size={18} color={t.textFaint} />
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.flex1}
-                  activeOpacity={0.7}
-                  onPress={() => onSelect(inst.instanceId)}>
-                  <Text
+        <>
+          {stack.length > 1 ? (
+            <Text style={[styles.reorderHint, {color: t.textFaint}]}>
+              Hold and drag a layer to reorder — top of the list is in front.
+            </Text>
+          ) : null}
+          <View style={styles.list} {...listPan.panHandlers}>
+            {stack.map((inst, i) => {
+              const item = getCatalogItem(inst.catalogId);
+              const isSel = inst.instanceId === selectedId;
+              const isDragging = i === dragIndex;
+              // Long-press (grip or row body) lifts the row for dragging.
+              const dragHandleProps = {
+                onLongPress: () => startDrag(i),
+                delayLongPress: 180,
+                onPressOut: onRowPressOut,
+              };
+              return (
+                <Animated.View
+                  key={inst.instanceId}
+                  onLayout={
+                    i === 0
+                      ? e => {
+                          rowHRef.current = e.nativeEvent.layout.height;
+                        }
+                      : undefined
+                  }
+                  style={
+                    isDragging
+                      ? [styles.rowLift, {transform: [{translateY: dragY}], shadowColor: t.shadow}]
+                      : {transform: [{translateY: shiftFor(i)}]}
+                  }>
+                  <View
                     style={[
-                      styles.layerName,
-                      {color: t.text},
-                      !inst.visible && styles.layerNameOff,
-                    ]}
-                    numberOfLines={1}>
-                    {item?.name || inst.catalogId}
-                  </Text>
-                  <Text style={[styles.layerCat, {color: t.textSubtle}]}>
-                    {CATEGORY_LABEL[inst.category] || inst.category}
-                  </Text>
-                </TouchableOpacity>
+                      styles.layerRow,
+                      {
+                        backgroundColor: t.elevated,
+                        borderColor: isDragging || isSel ? t.accent : t.hairline,
+                      },
+                    ]}>
+                    <TouchableOpacity
+                      {...dragHandleProps}
+                      style={styles.gripBtn}
+                      accessibilityLabel="Hold and drag to reorder">
+                      <GripIcon size={16} color={t.textFaint} style={styles.grip} />
+                    </TouchableOpacity>
 
-                <View style={styles.layerBtns}>
-                  <TouchableOpacity
-                    style={[styles.iconBtn, i === 0 && styles.iconBtnDisabled]}
-                    disabled={i === 0}
-                    onPress={() => reorder(i, i - 1)}
-                    accessibilityLabel="Bring forward">
-                    <ChevronUpIcon size={18} color={t.textMuted} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.iconBtn,
-                      i === stack.length - 1 && styles.iconBtnDisabled,
-                    ]}
-                    disabled={i === stack.length - 1}
-                    onPress={() => reorder(i, i + 1)}
-                    accessibilityLabel="Send backward">
-                    <ChevronDownIcon size={18} color={t.textMuted} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.iconBtn}
-                    onPress={() => onSelect(inst.instanceId)}
-                    accessibilityLabel="Edit layer">
-                    <EditIcon size={16} color={isSel ? t.accent : t.textMuted} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.iconBtn}
-                    onPress={() => removeOverlay(inst.instanceId)}
-                    accessibilityLabel="Remove layer">
-                    <TrashIcon size={16} color={t.danger} />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            );
-          })}
-        </View>
+                    <TouchableOpacity
+                      style={styles.iconBtn}
+                      onPress={() => toggleVisible(inst.instanceId)}
+                      accessibilityLabel={inst.visible ? 'Hide layer' : 'Show layer'}>
+                      {inst.visible ? (
+                        <EyeIcon size={18} color={t.text} />
+                      ) : (
+                        <EyeOffIcon size={18} color={t.textFaint} />
+                      )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.flex1}
+                      activeOpacity={0.7}
+                      onPress={() => onSelect(inst.instanceId)}
+                      {...dragHandleProps}>
+                      <Text
+                        style={[
+                          styles.layerName,
+                          {color: t.text},
+                          !inst.visible && styles.layerNameOff,
+                        ]}
+                        numberOfLines={1}>
+                        {item?.name || inst.catalogId}
+                      </Text>
+                      <Text style={[styles.layerCat, {color: t.textSubtle}]}>
+                        {CATEGORY_LABEL[inst.category] || inst.category}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <View style={styles.layerBtns}>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => onSelect(inst.instanceId)}
+                        accessibilityLabel="Edit layer">
+                        <EditIcon size={16} color={isSel ? t.accent : t.textMuted} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => removeOverlay(inst.instanceId)}
+                        accessibilityLabel="Remove layer">
+                        <TrashIcon size={16} color={t.danger} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </Animated.View>
+              );
+            })}
+          </View>
+        </>
       )}
 
       {selected && selectedItem ? (

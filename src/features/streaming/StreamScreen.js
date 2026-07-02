@@ -73,10 +73,10 @@ import {
   dialog,
 } from '../../components/ui';
 
-// Base content width of the right control column. The live safe-area inset on
-// the notch side is ADDED to this at render time so the usable column never
-// shrinks behind the notch (which was truncating team names in landscape).
-const SIDEBAR_WIDTH = 196;
+// Height of the bottom score HUD bar (excluding the bottom safe-area inset,
+// which is added as padding at render time). Floating elements that sit above
+// the bar offset themselves by HUD_H + inset.
+const HUD_H = 60;
 
 export default function StreamScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
@@ -164,6 +164,7 @@ export default function StreamScreen({ route, navigation }) {
     // Rally sports (badminton/pickleball/table tennis) carry their config here.
     ...(scoringConfig?.pointsToWin ? {pointsToWin: scoringConfig.pointsToWin} : {}),
     ...(scoringConfig?.gamesToWin ? {gamesToWin: scoringConfig.gamesToWin} : {}),
+    ...(scoringConfig?.initialServer ? {initialServer: scoringConfig.initialServer} : {}),
   });
 
   // Live overlay-stack store (Program/Preview). Edits stage in preview; TAKE
@@ -186,6 +187,9 @@ export default function StreamScreen({ route, navigation }) {
 
   const [overlayPanelOpen, setOverlayPanelOpen] = useState(false);
   const [overlayLibraryOpen, setOverlayLibraryOpen] = useState(false);
+  // True while a layer row is being drag-reordered in the panel — freezes the
+  // panel's scroll so the drag gesture doesn't fight the ScrollView.
+  const [overlayPanelDragging, setOverlayPanelDragging] = useState(false);
   // Closing the panel commits any staged PREVIEW edits to PROGRAM (on air) so
   // the changes actually show on the live screen — otherwise Done looked like a
   // no-op (edits stayed in preview behind the Program/Preview/TAKE split). The
@@ -249,17 +253,27 @@ export default function StreamScreen({ route, navigation }) {
         finalState.inTiebreak ||
         finalState.pointsA > 0 ||
         finalState.pointsB > 0;
+      // Rally sports have no games-within-a-set tier: setHistory entries hold
+      // the finished game's POINT score in gamesA/gamesB (uniform shape across
+      // engines), so an in-progress game must persist its points there too —
+      // otherwise a mid-game save records a meaningless 0-0.
       const currentSet = hasPartialSet
-        ? {
-          gamesA: finalState.gamesA,
-          gamesB: finalState.gamesB,
-          pointsA: finalState.pointsA,
-          pointsB: finalState.pointsB,
-          inTiebreak: !!finalState.inTiebreak,
-          tiebreakA: finalState.tiebreakA ?? 0,
-          tiebreakB: finalState.tiebreakB ?? 0,
-          incomplete: true,
-        }
+        ? isRally
+          ? {
+            gamesA: finalState.pointsA,
+            gamesB: finalState.pointsB,
+            incomplete: true,
+          }
+          : {
+            gamesA: finalState.gamesA,
+            gamesB: finalState.gamesB,
+            pointsA: finalState.pointsA,
+            pointsB: finalState.pointsB,
+            inTiebreak: !!finalState.inTiebreak,
+            tiebreakA: finalState.tiebreakA ?? 0,
+            tiebreakB: finalState.tiebreakB ?? 0,
+            incomplete: true,
+          }
         : null;
 
       // Mirror the completed sets and append the partial set (if any) so a
@@ -291,7 +305,7 @@ export default function StreamScreen({ route, navigation }) {
         dialog.alert('Save failed', e?.message || 'Could not save match.');
       }
     },
-    [teamA, teamB, sport, sourceTemplateId, goldenPoint, platform, watchUrl],
+    [teamA, teamB, sport, sourceTemplateId, goldenPoint, platform, watchUrl, isRally],
   );
 
   const [overlayVisible, setOverlayVisible] = useState(true);
@@ -478,8 +492,10 @@ export default function StreamScreen({ route, navigation }) {
     loop.start();
     return () => loop.stop();
   }, [livePulse]);
-  const goHaloScale = livePulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] });
-  const goHaloOpacity = livePulse.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.5, 0, 0] });
+  // Halo now sits behind the 62px round GO LIVE button — a gentle 1.45x
+  // breath, not the 2.6x burst the old 10px dot needed to be visible.
+  const goHaloScale = livePulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.45] });
+  const goHaloOpacity = livePulse.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.45, 0, 0] });
 
   const cameraGestureResponder = useRef(
     PanResponder.create({
@@ -780,6 +796,25 @@ export default function StreamScreen({ route, navigation }) {
   const canStart =
     status === STREAM_STATUS.IDLE || status === STREAM_STATUS.ERROR;
 
+  // Props for one half of the bottom score HUD. Rally engines keep games-won
+  // in setsA/setsB (no games-within-a-set tier), so the meta line differs.
+  const teamHUDProps = team => {
+    const isA = team === 'A';
+    return {
+      label: ((isA ? teamA : teamB) || `Team ${team}`).toUpperCase(),
+      point: isA ? display.pointsA : display.pointsB,
+      meta: isRally
+        ? `GAMES ${isA ? score.setsA : score.setsB}`
+        : `G ${isA ? score.gamesA : score.gamesB} · S ${isA ? score.setsA : score.setsB}`,
+      tint: isA ? '#4DABF7' : '#22C55E',
+      serving: score.servingTeam === team,
+      disabled: score.matchOver,
+      onPress: () => awardPoint(team),
+    };
+  };
+  const leftTeam = isCourtSwapped ? 'B' : 'A';
+  const rightTeam = isCourtSwapped ? 'A' : 'B';
+
   return (
     <View style={styles.root}>
       {/* Camera Preview — fills the screen. Wrapper view captures gestures
@@ -854,8 +889,8 @@ export default function StreamScreen({ route, navigation }) {
         <View style={styles.topBarSpacer} pointerEvents="none" />
       </View>
 
-      {/* Zoom Presets — bottom-left, stacked vertically above quick controls */}
-      <View style={[styles.zoomHUD, { left: insets.left + 17, bottom: insets.bottom + 176 }]}>
+      {/* Zoom presets — compact chip row tucked just above the score HUD. */}
+      <View style={[styles.zoomRow, { left: insets.left + 12, bottom: HUD_H + insets.bottom + 12 }]}>
         {[1.0, 1.5, 2.5].map((factor) => {
           const isSelected = Math.abs(zoomFactor - factor) < 0.1;
           return (
@@ -873,8 +908,11 @@ export default function StreamScreen({ route, navigation }) {
         })}
       </View>
 
-      {/* Quick controls — bottom-left over the feed: flash · mic · flip. */}
-      <View style={[styles.leftControls, { left: insets.left + 14, bottom: insets.bottom + 14 }]}>
+      {/* Camera quick controls — vertically centred on the left edge (mirrors
+          the action cluster on the right): flash · mic · flip. */}
+      <View
+        style={[styles.leftCluster, { left: insets.left + 10, bottom: HUD_H + insets.bottom }]}
+        pointerEvents="box-none">
         <TouchableOpacity
           onPress={handleToggleFlash}
           style={[styles.ctrlBtn, torchOn && styles.ctrlBtnActive]}
@@ -993,139 +1031,151 @@ export default function StreamScreen({ route, navigation }) {
             transition fires. Controller-only — never burned into the stream. */}
       <ScoringToast event={lastEvent} teamA={teamA} teamB={teamB} rally={isRally} />
 
-      {/* ── RIGHT SIDEBAR ──
-           Operator scoring controls + primary stream toggle. Secondary
-           actions (overlay toggle, share, reset) live in the More sheet
-           to keep this column high-contrast and uncluttered. */}
+      {/* ── RIGHT ACTION CLUSTER ──
+           Game-HUD layout: a vertically-centred stack hugging the right edge —
+           Overlays (stack streams), the round GO LIVE / END control, and More.
+           Secondary actions live in sheets so the feed stays unobstructed. */}
+      <View
+        style={[styles.rightCluster, { right: insets.right + 10, bottom: HUD_H + insets.bottom }]}
+        pointerEvents="box-none">
+        {hasStack ? (
+          <TouchableOpacity
+            style={styles.hudRoundBtn}
+            onPress={() => setOverlayPanelOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Manage overlays">
+            <LayersIcon size={18} color="#F4F2EE" />
+            {overlayStore.dirty ? <View style={styles.hudDirtyDot} /> : null}
+          </TouchableOpacity>
+        ) : null}
+
+        {canStart ? (
+          <View style={styles.goWrap}>
+            <TouchableOpacity
+              style={[styles.goBtn, cameraStarting && styles.goBtnDisabled]}
+              onPress={handleStart}
+              disabled={cameraStarting}
+              accessibilityRole="button"
+              accessibilityLabel="Go live">
+              <Animated.View
+                style={[styles.goHalo, { opacity: goHaloOpacity, transform: [{ scale: goHaloScale }] }]}
+              />
+              <LiveIcon size={22} color="#fff" />
+            </TouchableOpacity>
+            <Text style={styles.goCaption}>GO LIVE</Text>
+          </View>
+        ) : (
+          <View style={styles.goWrap}>
+            <TouchableOpacity
+              style={[styles.goBtn, styles.goBtnStop]}
+              onPress={handleStop}
+              disabled={status === STREAM_STATUS.CONNECTING}
+              accessibilityRole="button"
+              accessibilityLabel="Stop stream">
+              {status === STREAM_STATUS.CONNECTING ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <StopIcon size={18} color="#F23B47" strokeWidth={2.5} />
+              )}
+            </TouchableOpacity>
+            <Text style={styles.goCaption}>
+              {status === STREAM_STATUS.CONNECTING ? 'CONNECTING' : 'END'}
+            </Text>
+          </View>
+        )}
+
+        <TouchableOpacity
+          style={styles.hudRoundBtn}
+          onPress={() => setMoreOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="More actions">
+          <MoreIcon size={18} color="#F4F2EE" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Critical-point / match-over badge — floats centred above the HUD. */}
+      {!isCommon && (criticalPoint && !score.matchOver ? (
+        <View
+          style={[styles.criticalFloat, { bottom: HUD_H + insets.bottom + 10 }]}
+          pointerEvents="none">
+          <View style={[styles.criticalBadge, criticalStyle(criticalPoint.type)]}>
+            <Text style={styles.criticalBadgeText} numberOfLines={1}>
+              {criticalLabel(criticalPoint, teamA, teamB, isRally)}
+            </Text>
+          </View>
+        </View>
+      ) : score.matchOver ? (
+        <View
+          style={[styles.criticalFloat, { bottom: HUD_H + insets.bottom + 10 }]}
+          pointerEvents="none">
+          <View style={[styles.criticalBadge, styles.matchOverBadge]}>
+            <Text style={styles.criticalBadgeText} numberOfLines={1}>
+              MATCH · {(score.winner === 'A' ? teamA : teamB) || score.winner}
+            </Text>
+          </View>
+        </View>
+      ) : null)}
+
+      {/* ── BOTTOM SCORE HUD ──
+           One slim glass bar, notch to notch (the bar itself is full-bleed;
+           content is inset-padded). "+" buttons sit at the outer edges under
+           each thumb; the two live point values face each other at the centre,
+           flanking Undo/Redo — reads like a game scoreboard. Common streams
+           swap the scorebar for their trigger chips. */}
       <View
         style={[
-          styles.sidebar,
-          { width: SIDEBAR_WIDTH + insets.right, paddingRight: insets.right + 10 },
+          styles.scoreHUD,
+          {
+            paddingLeft: insets.left + 8,
+            paddingRight: insets.right + 8,
+            paddingBottom: Math.max(insets.bottom, 8),
+          },
         ]}>
-        {/* Critical-point badge slots above the team cards. Reserves space
-            even when empty so the cards don't reflow as state changes. */}
-        <View style={styles.criticalSlot}>
-          {isCommon ? null : criticalPoint && !score.matchOver ? (
-            <View style={[styles.criticalBadge, criticalStyle(criticalPoint.type)]}>
-              <Text style={styles.criticalBadgeText} numberOfLines={1}>
-                {criticalLabel(criticalPoint, teamA, teamB, isRally)}
-              </Text>
-            </View>
-          ) : score.matchOver ? (
-            <View style={[styles.criticalBadge, { backgroundColor: '#F59E0B' }]}>
-              <Text style={styles.criticalBadgeText} numberOfLines={1}>
-                MATCH · {(score.winner === 'A' ? teamA : teamB) || score.winner}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        <ScrollView
-          style={styles.sidebarScroll}
-          contentContainerStyle={styles.sidebarScrollContent}
-          showsVerticalScrollIndicator={false}>
-          {isCommon ? (
-            <View style={{gap: 8}}>
-              {COMMON_OVERLAYS.filter(
-                o => o.behaviour === 'triggered' && commonConfig?.[o.id]?.enabled,
-              ).map(o => {
-                const on = !!commonTriggers[o.id];
-                return (
-                  <TouchableOpacity
-                    key={o.id}
-                    onPress={() => setCommonTriggers(p => ({...p, [o.id]: !p[o.id]}))}
-                    style={{
-                      paddingVertical: 12,
-                      paddingHorizontal: 12,
-                      borderRadius: 10,
-                      backgroundColor: on ? '#1c6ccb' : 'rgba(255,255,255,0.08)',
-                    }}>
-                    <Text style={{color: '#F4F2EE', fontWeight: '700', fontSize: 13}}>
-                      {on ? 'Hide' : 'Show'} {o.name}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-              <Text style={{color: '#9aa3b2', fontSize: 11, marginTop: 4}}>
-                Timed graphics (countdown, ticker) run automatically.
-              </Text>
-            </View>
-          ) : (
-            (isCourtSwapped ? ['B', 'A'] : ['A', 'B']).map(team => {
-              const isA = team === 'A';
+        {isCommon ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.triggerRow}>
+            {COMMON_OVERLAYS.filter(
+              o => o.behaviour === 'triggered' && commonConfig?.[o.id]?.enabled,
+            ).map(o => {
+              const on = !!commonTriggers[o.id];
               return (
-                <TeamScoreCard
-                  key={team}
-                  label={((isA ? teamA : teamB) || `Team ${team}`).toUpperCase()}
-                  point={isA ? display.pointsA : display.pointsB}
-                  // Rally engines keep games-won in setsA/setsB and never use
-                  // gamesA/gamesB — one GAMES stat, not GAMES + SETS.
-                  meta={
-                    isRally
-                      ? [{ key: 'GAMES', val: isA ? score.setsA : score.setsB }]
-                      : [
-                          { key: 'GAMES', val: isA ? score.gamesA : score.gamesB },
-                          { key: 'SETS', val: isA ? score.setsA : score.setsB },
-                        ]
-                  }
-                  tint={isA ? '#4DABF7' : '#22C55E'}
-                  serving={score.servingTeam === team}
-                  disabled={score.matchOver}
-                  onPress={() => awardPoint(team)}
-                />
+                <TouchableOpacity
+                  key={o.id}
+                  onPress={() => setCommonTriggers(p => ({ ...p, [o.id]: !p[o.id] }))}
+                  style={[styles.triggerChip, on && styles.triggerChipOn]}>
+                  <Text style={styles.triggerChipText}>
+                    {on ? `Hide ${o.name}` : `Show ${o.name}`}
+                  </Text>
+                </TouchableOpacity>
               );
-            })
-          )}
-
-          {hasStack ? (
-            <TouchableOpacity
-              style={styles.overlaysSidebarBtn}
-              onPress={() => setOverlayPanelOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Manage overlays">
-              <LayersIcon size={17} color="#F4F2EE" />
-              <Text style={styles.overlaysSidebarText}>OVERLAYS</Text>
-              {overlayStore.dirty ? <View style={styles.overlaysSidebarDot} /> : null}
-            </TouchableOpacity>
-          ) : null}
-
-          <View style={styles.actionRow}>
-            {!isCommon ? (
-              <>
-                <SquareIconBtn Icon={UndoIcon} caption="Undo" onPress={undo} disabled={!canUndo} />
-                <SquareIconBtn Icon={RedoIcon} caption="Redo" onPress={redo} disabled={!canRedo} />
-              </>
-            ) : null}
-            <SquareIconBtn Icon={MoreIcon} caption="More" onPress={() => setMoreOpen(true)} />
-          </View>
-        </ScrollView>
-
-        {/* Primary CTA — GO LIVE / STOP. Always the most prominent control. */}
-        {canStart ? (
-          <TouchableOpacity
-            style={[styles.goLiveBtn, cameraStarting && styles.goLiveBtnDisabled]}
-            onPress={handleStart}
-            disabled={cameraStarting}>
-            <View style={styles.goLiveDotWrap}>
-              <Animated.View
-                style={[styles.goLiveHalo, { opacity: goHaloOpacity, transform: [{ scale: goHaloScale }] }]}
-              />
-              <View style={styles.goLiveDot} />
-            </View>
-            <Text style={styles.goLiveBtnText}>GO LIVE</Text>
-          </TouchableOpacity>
+            })}
+            <Text style={styles.triggerHint}>Timed graphics run automatically</Text>
+          </ScrollView>
         ) : (
-          <TouchableOpacity
-            style={[styles.goLiveBtn, styles.stopBtn]}
-            onPress={handleStop}
-            disabled={status === STREAM_STATUS.CONNECTING}>
-            {status !== STREAM_STATUS.CONNECTING ? (
-              <StopIcon size={13} color="#F4F2EE" strokeWidth={2.5} />
-            ) : null}
-            <Text style={styles.goLiveBtnText}>
-              {status === STREAM_STATUS.CONNECTING ? 'CONNECTING…' : 'STOP STREAM'}
-            </Text>
-          </TouchableOpacity>
+          <>
+            <HUDTeamControl align="left" {...teamHUDProps(leftTeam)} />
+            <View style={styles.hudCenter}>
+              <TouchableOpacity
+                style={[styles.hudMiniBtn, !canUndo && styles.hudMiniBtnDisabled]}
+                onPress={undo}
+                disabled={!canUndo}
+                accessibilityRole="button"
+                accessibilityLabel="Undo">
+                <UndoIcon size={16} color={canUndo ? '#F4F2EE' : '#566070'} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.hudMiniBtn, !canRedo && styles.hudMiniBtnDisabled]}
+                onPress={redo}
+                disabled={!canRedo}
+                accessibilityRole="button"
+                accessibilityLabel="Redo">
+                <RedoIcon size={16} color={canRedo ? '#F4F2EE' : '#566070'} />
+              </TouchableOpacity>
+            </View>
+            <HUDTeamControl align="right" {...teamHUDProps(rightTeam)} />
+          </>
         )}
       </View>
 
@@ -1198,13 +1248,16 @@ export default function StreamScreen({ route, navigation }) {
                   <Text style={overlayPanelStyles.done}>Done</Text>
                 </TouchableOpacity>
               </View>
-              <ScrollView showsVerticalScrollIndicator={false}>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                scrollEnabled={!overlayPanelDragging}>
                 <OverlayManager
                   overlay={overlayStore}
                   sport={sport}
                   onAddPress={() => setOverlayLibraryOpen(true)}
                   previewContext={stackContext}
                   previewWidth={300}
+                  onDragActiveChange={setOverlayPanelDragging}
                 />
               </ScrollView>
             </View>
@@ -1227,9 +1280,17 @@ export default function StreamScreen({ route, navigation }) {
         </Modal>
       ) : null}
 
-      {/* Error Banner */}
+      {/* Error Banner — sits above the score HUD, clear of the right cluster. */}
       {error && (
-        <View style={[styles.errorBanner, { right: SIDEBAR_WIDTH + insets.right + 12 }]}>
+        <View
+          style={[
+            styles.errorBanner,
+            {
+              left: insets.left + 12,
+              right: insets.right + 96,
+              bottom: HUD_H + insets.bottom + 14,
+            },
+          ]}>
           <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
@@ -1355,16 +1416,12 @@ function formatClock(seconds) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-// Operator-facing team card. The explicit "+" button to the left of the team
-// name is the score-increase control — making the gesture obvious during a
-// fast rally rather than relying on a whole-card tap. Card colour tints the
-// edge, the + button, and the serve dot so blue/green teams read at a glance.
-function TeamScoreCard({ label, point, meta, tint, serving, disabled, onPress }) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const press = to =>
-    Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
-
-  // Pop the point digit whenever it changes, so a scored point is visible.
+// One half of the bottom score HUD. `align="left"` puts the tinted "+" at the
+// far (thumb-side) edge with the live point value facing the centre;
+// `align="right"` mirrors it. The "+" is the only tap target — a fast rally
+// needs one obvious, generous button per team, not a whole-card hit area.
+function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, onPress }) {
+  // Pop the point value whenever it changes so a scored point is visible.
   const pop = useRef(new Animated.Value(0)).current;
   const prevPoint = useRef(point);
   useEffect(() => {
@@ -1376,78 +1433,38 @@ function TeamScoreCard({ label, point, meta, tint, serving, disabled, onPress })
       Animated.spring(pop, { toValue: 0, useNativeDriver: true, speed: 12, bounciness: 14 }),
     ]).start();
   }, [point, pop]);
-  const pointScale = pop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.32] });
+  const pointScale = pop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.28] });
 
   return (
-    <View
-      style={[
-        teamCardStyles.card,
-        { borderColor: tint },
-        disabled && teamCardStyles.cardDisabled,
-      ]}>
-      <View style={teamCardStyles.headerRow}>
-        <Animated.View style={{ transform: [{ scale }] }}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={[
-              teamCardStyles.plusBtn,
-              { backgroundColor: tint },
-              disabled && teamCardStyles.plusBtnDisabled,
-            ]}
-            onPress={onPress}
-            onPressIn={() => press(0.9)}
-            onPressOut={() => press(1)}
-            disabled={disabled}
-            accessibilityRole="button"
-            accessibilityLabel={`Add point to ${label}`}>
-            <PlusIcon size={22} color="#fff" strokeWidth={2.75} />
-          </TouchableOpacity>
-        </Animated.View>
-        <Text style={teamCardStyles.name} numberOfLines={1}>{label}</Text>
-        {serving ? (
-          <View style={[teamCardStyles.servePill, { borderColor: tint }]}>
-            <View style={[teamCardStyles.serveDot, { backgroundColor: tint }]} />
-            <Text style={[teamCardStyles.serveText, { color: tint }]}>SERVE</Text>
-          </View>
-        ) : null}
-      </View>
-      <View style={teamCardStyles.mainRow}>
-        <Animated.Text
-          style={[teamCardStyles.point, { transform: [{ scale: pointScale }] }]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.5}>
-          {String(point)}
-        </Animated.Text>
-        <View style={teamCardStyles.metaCol}>
-          {(meta || []).map(m => (
-            <View key={m.key} style={teamCardStyles.metaGroup}>
-              <Text style={teamCardStyles.metaKey}>{m.key}</Text>
-              <Text style={teamCardStyles.metaVal}>{m.val}</Text>
-            </View>
-          ))}
+    <View style={[hudStyles.team, align === 'right' && hudStyles.teamRight]}>
+      <TouchableOpacity
+        activeOpacity={0.8}
+        style={[
+          hudStyles.plusBtn,
+          { backgroundColor: tint },
+          disabled && hudStyles.plusBtnDisabled,
+        ]}
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={`Add point to ${label}`}>
+        <PlusIcon size={20} color="#fff" strokeWidth={2.75} />
+      </TouchableOpacity>
+      <View style={[hudStyles.info, align === 'right' && hudStyles.infoRight]}>
+        <View style={hudStyles.nameRow}>
+          {serving ? <View style={[hudStyles.serveDot, { backgroundColor: tint }]} /> : null}
+          <Text style={hudStyles.name} numberOfLines={1}>{label}</Text>
         </View>
+        <Text style={hudStyles.meta} numberOfLines={1}>{meta}</Text>
       </View>
+      <Animated.Text
+        style={[hudStyles.point, { transform: [{ scale: pointScale }] }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}>
+        {String(point)}
+      </Animated.Text>
     </View>
-  );
-}
-
-// Square icon button — used for Undo / Redo / More. Fills the action row at
-// equal flex, has a clearly visible filled background, and dims when
-// disabled so it's still distinguishable from the active state.
-function SquareIconBtn({ Icon, caption, onPress, disabled }) {
-  const color = disabled ? '#566070' : '#F4F2EE';
-  return (
-    <TouchableOpacity
-      activeOpacity={0.7}
-      style={[squareBtnStyles.btn, disabled && squareBtnStyles.btnDisabled]}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={caption}>
-      <Icon size={19} color={color} />
-      <Text style={[squareBtnStyles.caption, { color }]}>{caption}</Text>
-    </TouchableOpacity>
   );
 }
 
@@ -1478,6 +1495,14 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
           <View style={sheetStyles.grip} />
           <Text style={sheetStyles.title}>More actions</Text>
 
+          {/* Rows scroll — in landscape the full list is taller than the
+              screen, and a fixed sheet was clipping the top options. Cancel
+              stays pinned below the scroll area. */}
+          <ScrollView
+            style={sheetStyles.scroll}
+            contentContainerStyle={sheetStyles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            bounces={false}>
           <SheetRow
             icon={overlayVisible ? <EyeIcon size={18} color="#fff" /> : <EyeOffIcon size={18} color="#fff" />}
             label={overlayVisible ? 'Hide overlay from stream' : 'Show overlay on stream'}
@@ -1528,6 +1553,7 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
             danger
             onPress={onResetScore}
           />
+          </ScrollView>
 
           <TouchableOpacity style={sheetStyles.cancel} onPress={onClose}>
             <Text style={sheetStyles.cancelText}>Cancel</Text>
@@ -1562,78 +1588,47 @@ function SheetRow({ icon, label, sub, danger, onPress }) {
   );
 }
 
-const teamCardStyles = StyleSheet.create({
-  card: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1.5,
-    borderRadius: 12,
-    padding: 10,
-    gap: 6,
+const hudStyles = StyleSheet.create({
+  // One team half of the score bar. row-reverse mirrors the layout so the
+  // "+" always sits at the outer (thumb) edge and the point faces the centre.
+  team: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  cardDisabled: { opacity: 0.45 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  // Explicit, tinted "+" button — the obvious score-increase control, sat to
-  // the left of the team name.
+  teamRight: { flexDirection: 'row-reverse' },
   plusBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   plusBtnDisabled: { opacity: 0.4 },
+  info: { flex: 1, gap: 1 },
+  infoRight: { alignItems: 'flex-end' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  serveDot: { width: 6, height: 6, borderRadius: 3 },
   name: {
-    flex: 1,
     color: '#F4F2EE',
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.8,
+    flexShrink: 1,
   },
-  // Clear "SERVE" indicator — a tinted pill reads at a glance during a rally.
-  servePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    flexShrink: 0,
-    paddingHorizontal: 6,
-    paddingVertical: 2.5,
-    borderRadius: 6,
-    borderWidth: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  serveDot: { width: 5, height: 5, borderRadius: 2.5 },
-  serveText: { fontSize: 8, fontWeight: '800', letterSpacing: 0.6 },
-  mainRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 },
-  // flex:1 + adjustsFontSizeToFit so word-points like "Deuce"/"Adv" shrink to
-  // fit instead of overflowing and pushing the GAMES/SETS column off-card.
+  meta: { color: '#8A929C', fontSize: 9.5, fontWeight: '700', letterSpacing: 0.6 },
+  // adjustsFontSizeToFit so word-points ("Deuce"/"Adv") shrink instead of
+  // overflowing the fixed slot.
   point: {
-    flex: 1,
     color: '#F4F2EE',
-    fontSize: 38,
+    fontSize: 27,
     fontWeight: '900',
     letterSpacing: 0.5,
+    fontVariant: ['tabular-nums'],
+    minWidth: 46,
+    textAlign: 'center',
   },
-  metaCol: { flexDirection: 'row', gap: 14, paddingBottom: 4, flexShrink: 0 },
-  metaGroup: { alignItems: 'center' },
-  metaKey: { color: '#8A929C', fontSize: 8, fontWeight: '800', letterSpacing: 1 },
-  metaVal: { color: '#E4E7EA', fontSize: 15, fontWeight: '800', marginTop: 1 },
-});
-
-const squareBtnStyles = StyleSheet.create({
-  btn: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.10)',
-    borderRadius: 10,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
-  },
-  btnDisabled: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderColor: 'rgba(255,255,255,0.04)',
-  },
-  caption: { fontSize: 9, fontWeight: '700', letterSpacing: 1, marginTop: 3 },
 });
 
 const sheetStyles = StyleSheet.create({
@@ -1657,7 +1652,14 @@ const sheetStyles = StyleSheet.create({
     alignSelf: 'center',
     width: '100%',
     maxWidth: 540,
+    // Landscape: the full option list is taller than the screen — cap the
+    // sheet and let the rows scroll (see ScrollView in the sheet body).
+    maxHeight: '94%',
   },
+  // flexShrink lets the row list give way to the pinned title + Cancel when
+  // the sheet hits maxHeight; flexGrow 0 keeps short lists hugging the bottom.
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  scrollContent: { gap: 8 },
   grip: {
     alignSelf: 'center',
     width: 36,
@@ -1801,50 +1803,27 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   topBarSpacer: { flex: 1 },
-  // "Overlays" control lives in the right sidebar (the top-right corner is
-  // covered by the sidebar, so a top-bar button there isn't tappable).
-  overlaysSidebarBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 11,
-    borderRadius: 10,
-    marginBottom: 10,
-    backgroundColor: 'rgba(28,126,214,0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(77,171,247,0.5)',
-  },
-  overlaysSidebarText: {
-    color: '#F4F2EE',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  overlaysSidebarDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#4DABF7',
-  },
-  // Quick-control cluster — floats bottom-left over the feed (left/bottom set
-  // inline from the safe-area insets): flash · mic · flip.
-  leftControls: {
+  // Camera quick-control cluster — vertically centred on the left edge
+  // (top 56 clears the top bar; `bottom` is set inline to clear the HUD).
+  leftCluster: {
     position: 'absolute',
+    top: 56,
+    justifyContent: 'center',
     alignItems: 'center',
     gap: 10,
     zIndex: 15,
   },
-  zoomHUD: {
+  zoomRow: {
     position: 'absolute',
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     zIndex: 15,
   },
   zoomBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(15,15,18,0.78)',
@@ -1857,16 +1836,16 @@ const styles = StyleSheet.create({
   },
   zoomBtnText: {
     color: '#F4F2EE',
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
   },
   zoomBtnTextActive: {
     color: '#0C1116',
   },
   ctrlBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(15,15,18,0.78)',
@@ -1917,46 +1896,126 @@ const styles = StyleSheet.create({
     left: 0,
     opacity: 0,
   },
-  // ── Sidebar ──
-  // The sidebar is structurally three vertical regions:
-  //   1. criticalSlot — reserved vertical space for the badge so the cards
-  //      below don't shift as critical/match-over state changes.
-  //   2. sidebarBody — team cards + Undo/Redo/More action row.
-  //   3. goLiveBtn — primary CTA pinned to the bottom.
-  // Dark translucent fill with a hairline accent edge so it reads as a
-  // proper panel against the camera feed underneath.
-  sidebar: {
+  // ── Right action cluster ──
+  // Vertically centred stack on the right edge: Overlays · GO LIVE · More.
+  // `right`/`bottom` are set inline from the safe-area insets + HUD height.
+  rightCluster: {
     position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
+    top: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
     zIndex: 20,
-    // width is set inline (SIDEBAR_WIDTH + safe-area inset). The top bar's
-    // content (back button left, status pill centre) never reaches this right
-    // column, so it only needs a small top inset — not full top-bar clearance.
-    paddingTop: 16,
-    paddingBottom: 14,
-    paddingLeft: 12,
-    backgroundColor: 'rgba(10,11,14,0.84)',
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: 'rgba(255,255,255,0.10)',
   },
-  // Reserves space above the cards so they don't reflow when the badge
-  // appears. Plain flow (no `top` offset) so it never overlaps the ScrollView
-  // below it — a positional offset here intercepted the first card's touches.
-  criticalSlot: {minHeight: 22, justifyContent: 'center', marginBottom: 8},
-  // Cards + action row scroll if a device is too short, so they can never
-  // overlap the GO LIVE button pinned below. Top-aligned so they sit directly
-  // under the critical-point slot instead of floating in the vertical centre.
-  sidebarScroll: { flex: 1 },
-  sidebarScrollContent: { flexGrow: 1, justifyContent: 'flex-start', gap: 12, paddingVertical: 4, },
-  actionRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  hudRoundBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15,15,18,0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  hudDirtyDot: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: '#4DABF7',
+    borderWidth: 1.5,
+    borderColor: '#0B0E13',
+  },
+  // Round GO LIVE "shutter" — the camera-app pattern: big red circle with a
+  // white ring, pulsing halo behind, tiny caption below.
+  goWrap: { alignItems: 'center', gap: 5 },
+  goBtn: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F23B47',
+    borderWidth: 3,
+    borderColor: 'rgba(255,255,255,0.92)',
+    shadowColor: '#F23B47',
+    shadowOpacity: 0.55,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 10,
+  },
+  goHalo: {
+    position: 'absolute',
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: '#F23B47',
+  },
+  // Camera not up yet — GO LIVE is momentarily disabled so a broadcast can't
+  // start on a black feed.
+  goBtnDisabled: { opacity: 0.5, shadowOpacity: 0, elevation: 0 },
+  goBtnStop: {
+    backgroundColor: '#1B232E',
+    borderColor: 'rgba(242,59,71,0.85)',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  goCaption: {
+    color: '#F4F2EE',
+    fontSize: 8.5,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
 
-  // Critical-point badge. Background colour comes inline from criticalStyle().
+  // ── Bottom score HUD ──
+  // Full-bleed glass bar (left/right 0 so it touches the notch edges);
+  // content is safe-area padded inline.
+  scoreHUD: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    minHeight: HUD_H,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 8,
+    backgroundColor: 'rgba(8,10,14,0.88)',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.10)',
+    zIndex: 20,
+  },
+  hudCenter: { flexDirection: 'row', gap: 8, paddingHorizontal: 4 },
+  hudMiniBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  hudMiniBtnDisabled: {
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: 'transparent',
+  },
+
+  // Critical-point badge floats centred above the HUD (bottom set inline).
+  // Background colour comes inline from criticalStyle().
+  criticalFloat: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 19,
+  },
   criticalBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
     alignItems: 'center',
   },
   criticalBadgeText: {
@@ -1965,48 +2024,25 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1.2,
   },
+  matchOverBadge: { backgroundColor: '#F59E0B' },
 
-  // Primary CTA — solid red, prominent. Stop variant is muted grey so it
-  // reads as a destructive-but-active state, not "off".
-  goLiveBtn: {
-    marginTop: 12,
-    backgroundColor: '#F23B47',
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 9,
-    shadowColor: '#F23B47',
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
-  },
-  // Camera not up yet — GO LIVE is momentarily disabled so a broadcast can't
-  // start on a black feed.
-  goLiveBtnDisabled: { opacity: 0.55, shadowOpacity: 0, elevation: 0 },
-  goLiveDotWrap: { width: 10, height: 10, alignItems: 'center', justifyContent: 'center' },
-  goLiveHalo: { position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
-  goLiveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
-  stopBtn: {
-    backgroundColor: '#1B232E',
+  // Common-stream trigger chips (replace the scorebar inside the HUD).
+  triggerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
+  triggerChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)',
-    shadowOpacity: 0,
-    elevation: 0,
   },
-  goLiveBtnText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-  },
+  triggerChipOn: { backgroundColor: '#1c6ccb', borderColor: '#1c6ccb' },
+  triggerChipText: { color: '#F4F2EE', fontSize: 12, fontWeight: '700' },
+  triggerHint: { color: '#8A97A5', fontSize: 10.5, marginLeft: 4 },
+
   errorBanner: {
     position: 'absolute',
-    bottom: 60,
-    left: 20,
-    // right is set inline to clear the sidebar (SIDEBAR_WIDTH + inset + gap).
+    // left / right / bottom are set inline (safe-area + HUD clearance).
     backgroundColor: 'rgba(183,28,28,0.92)',
     borderRadius: 8,
     padding: 10,

@@ -59,6 +59,9 @@ export default function StreamDetailScreen({route, navigation}) {
   const [flagPicker, setFlagPicker] = useState(null); // 'A' | 'B' | null
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // True while a layer row is being drag-reordered — freezes the page scroll
+  // so the drag gesture doesn't fight the ScrollView.
+  const [layersDragging, setLayersDragging] = useState(false);
 
   const overlay = useOverlayStack({initialStack: [], staged: false});
   const {setStack, stack, addOverlay} = overlay;
@@ -224,16 +227,10 @@ export default function StreamDetailScreen({route, navigation}) {
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.titleRow}>
-          <View style={[styles.sportBadge, {backgroundColor: t.info}]}>
-            <Text style={[styles.sportBadgeText, {color: t.accentOn}]}>
-              {sportMeta.label?.toUpperCase()}
-            </Text>
-          </View>
-        </View>
-
-        {/* Preview — the whole overlay stack composited over a court background.
+        keyboardShouldPersistTaps="handled"
+        scrollEnabled={!layersDragging}>
+        {/* Preview — the whole overlay stack composited over a court background,
+            with the sport badge riding on it (no separate title row needed).
             Re-renders live as overlays are added/edited (staged=false). */}
         <View style={[styles.preview, {borderColor: t.hairline}]}>
           {stack.length ? (
@@ -245,30 +242,20 @@ export default function StreamDetailScreen({route, navigation}) {
               Add an overlay to preview it here.
             </Text>
           )}
+          <View style={[styles.previewBadge, styles.sportBadge, {backgroundColor: t.info}]}>
+            <Text style={[styles.sportBadgeText, {color: t.accentOn}]}>
+              {sportMeta.label?.toUpperCase()}
+            </Text>
+          </View>
         </View>
 
-        {/* Details */}
-        <Card style={styles.card}>
-          <View style={styles.field}>
-            <SectionLabel>STREAM NAME</SectionLabel>
-            <TextField value={name} onChangeText={setName} placeholder="Stream name" />
-          </View>
-          <View style={styles.field}>
-            <SectionLabel>DESCRIPTION</SectionLabel>
-            <TextField
-              value={description}
-              onChangeText={setDescription}
-              placeholder="Optional description"
-            />
-          </View>
-        </Card>
-
-        {/* Overlays — the stack */}
+        {/* Overlays — the stack. First card: it's what the preview shows. */}
         <Card style={styles.card}>
           <OverlayManager
             overlay={overlay}
             sport={sport}
             onAddPress={() => setLibraryOpen(true)}
+            onDragActiveChange={setLayersDragging}
           />
         </Card>
 
@@ -364,14 +351,51 @@ export default function StreamDetailScreen({route, navigation}) {
               </View>
             </>
           )}
+          {/* Who serves first — engines derive the whole serve rotation from
+              this (table tennis alternates off it), so it applies to every
+              sport. Defaults to Team A, the engines' historical behaviour. */}
+          <View style={styles.field}>
+            <SectionLabel tone="sub">First serve</SectionLabel>
+            <ChipRow>
+              <Chip
+                label={template?.teamA || 'Team A'}
+                active={(scoring.initialServer ?? 'A') === 'A'}
+                onPress={() => setScoring(s => ({...s, initialServer: 'A'}))}
+              />
+              <Chip
+                label={template?.teamB || 'Team B'}
+                active={scoring.initialServer === 'B'}
+                onPress={() => setScoring(s => ({...s, initialServer: 'B'}))}
+              />
+            </ChipRow>
+          </View>
+        </Card>
+
+        {/* Details — name is already in the header, so this sits last. */}
+        <Card style={styles.card}>
+          <View style={styles.field}>
+            <SectionLabel>STREAM NAME</SectionLabel>
+            <TextField value={name} onChangeText={setName} placeholder="Stream name" />
+          </View>
+          <View style={styles.field}>
+            <SectionLabel>DESCRIPTION</SectionLabel>
+            <TextField
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Optional description"
+            />
+          </View>
         </Card>
       </ScrollView>
 
+      {/* Saves, then hands off to StreamSetup (destination + quality) — the
+          broadcast itself starts on the live screen's GO LIVE. Label reflects
+          that there's one more step. */}
       <View style={[styles.footer, {borderTopColor: t.hairline, backgroundColor: t.bg}]}>
         <Button
           variant="primary"
           size="lg"
-          label="GO LIVE"
+          label="SET UP & GO LIVE"
           onPress={handleGoLive}
           style={styles.footerBtn}
         />

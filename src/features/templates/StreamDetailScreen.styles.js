@@ -5,14 +5,14 @@ export default StyleSheet.create({
   scroll: {paddingHorizontal: 20, paddingTop: 4, paddingBottom: 40, gap: 16},
   loadingWrap: {flex: 1, justifyContent: 'center'},
 
-  // Title / sport row
-  titleRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  // Sport badge — rides on the preview stage, top-left.
   sportBadge: {
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 7,
   },
   sportBadgeText: {fontSize: 11, fontWeight: '800', letterSpacing: 0.5},
+  previewBadge: {position: 'absolute', top: 8, left: 8, zIndex: 2},
 
   // Preview
   preview: {

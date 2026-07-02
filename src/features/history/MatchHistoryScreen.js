@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import {listMatches, deleteMatch, subscribeMatches} from './data';
 import {useTheme} from '../../theme/ThemeContext';
+import {getSport} from '../streaming/scoring';
 import {PlatformGlyph} from '../streaming/platformIcons';
 import {
   Screen,
@@ -139,8 +140,12 @@ export default function MatchHistoryScreen({navigation}) {
               : m.winner === 'B'
               ? m.teamB || 'Team B'
               : null;
+          // Rally-point sports (badminton, pickleball, table tennis) have no
+          // sets — each setHistory entry is a completed game's point score.
+          const isRallySport =
+            getSport(m.sport || 'padel').currentField === 'points';
           const pills = [
-            `Sets ${setSummary(m.setHistory)}`,
+            `${isRallySport ? 'Games' : 'Sets'} ${setSummary(m.setHistory)}`,
             formatDuration(m.durationSec),
             ...(m.goldenPoint ? ['Golden Point'] : []),
           ];

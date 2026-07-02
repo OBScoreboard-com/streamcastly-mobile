@@ -19,6 +19,10 @@ export default StyleSheet.create({
   // in portrait instead of cramming labels into the previous field.
   cardGroup: {gap: 18},
 
+  // Read-only "Team A vs Team B" line shown when the match was configured on
+  // the Stream Detail hub (this screen must not duplicate those controls).
+  matchSummary: {fontSize: 16, fontWeight: '700', marginTop: 2, marginBottom: 4},
+
   // Two-column row used for Team A / Team B inputs.
   teamsRow: {flexDirection: 'row', gap: 12},
   halfCol: {flex: 1},

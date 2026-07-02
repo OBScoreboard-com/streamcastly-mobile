@@ -5,13 +5,13 @@ import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
   ScreenHeader,
-  Card,
+  Button,
   Chip,
   ChipRow,
   TextField,
   EmptyState,
+  OptionPickerSheet,
   ImageIcon,
-  UploadIcon,
   TrashIcon,
   dialog,
 } from '../../components/ui';
@@ -21,7 +21,6 @@ import {
   subscribeMedia,
   createMedia,
   deleteMedia,
-  mediaUsage,
   formatBytes,
   padGrid,
   MEDIA_CATEGORIES,
@@ -31,18 +30,28 @@ import styles from './MediaScreen.styles';
 const TABS = [{id: 'all', label: 'All'}, ...MEDIA_CATEGORIES];
 const COLS = 2;
 
+// One-line hint per category in the "Upload as" sheet, so images land in the
+// right bucket (the old inline chip row was easy to overlook).
+const CATEGORY_HINTS = {
+  crest: 'Team logos on scoreboards and lower thirds',
+  sponsor: 'Logos for sponsor strips and banners',
+  flag: 'Flags shown beside player names',
+  player: 'Headshots for player cards',
+};
+
 // Centralized Media Library — every crest, sponsor image and player photo the
 // user uploads, reusable across scoreboards, overlays and teams (via
-// MediaPickerSheet). Mirrors the web library: stats, upload, filter, grid.
+// MediaPickerSheet). Content-first: search + filter + grid; upload lives in
+// the header and asks for the category in a focused sheet.
 // One FlatList (header as ListHeaderComponent) so the grid is windowed.
 export default function MediaScreen() {
   const {palette: t} = useTheme();
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState('all');
-  const [uploadCat, setUploadCat] = useState('crest');
   const [query, setQuery] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadSheetOpen, setUploadSheetOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,8 +84,6 @@ export default function MediaScreen() {
     };
   }, []);
 
-  const usage = useMemo(() => mediaUsage(items), [items]);
-
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items
@@ -87,7 +94,7 @@ export default function MediaScreen() {
   // Pad to whole rows so a partial last row keeps uniform tile widths.
   const gridData = useMemo(() => (loaded ? padGrid(visible, COLS) : []), [visible, loaded]);
 
-  const handleUpload = useCallback(async () => {
+  const handleUpload = useCallback(async category => {
     let res;
     try {
       res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1, includeBase64: true});
@@ -102,14 +109,27 @@ export default function MediaScreen() {
     try {
       // Prepend immediately so the new item shows without waiting on realtime;
       // a realtime refresh (full list) reconciles afterward with no dupes.
-      const item = await createMedia({category: uploadCat, name: asset.fileName, base64: asset.base64, uri: asset.uri, type: asset.type});
+      const item = await createMedia({category, name: asset.fileName, base64: asset.base64, uri: asset.uri, type: asset.type});
       setItems(prev => [item, ...prev]);
     } catch (e) {
       dialog.alert('Upload failed', e?.message || 'Try a different image.');
     } finally {
       setUploading(false);
     }
-  }, [uploadCat]);
+  }, []);
+
+  // Upload = pick a category (sheet), then the image. The picked category
+  // defaults to the active filter tab — if you're looking at Flags, you're
+  // most likely uploading a flag.
+  const handlePickUploadCategory = useCallback(
+    category => {
+      setUploadSheetOpen(false);
+      // Let the sheet finish dismissing before presenting the native photo
+      // picker — iOS won't present over a modal that's still animating out.
+      setTimeout(() => handleUpload(category), 420);
+    },
+    [handleUpload],
+  );
 
   const handleDelete = useCallback(item => {
     dialog.alert('Delete media?', `Remove “${item.name}” from your library? This can't be undone.`, [
@@ -136,83 +156,68 @@ export default function MediaScreen() {
       if (item.spacer) return <View style={styles.tileSpacer} />;
       return (
         <View style={[styles.tile, {backgroundColor: t.elevated, borderColor: t.hairline}]}>
-          <View style={[styles.badge, {backgroundColor: t.surfaceMuted}]}>
-            <Text style={[styles.badgeText, {color: t.textMuted}]}>{catMeta(item.category)?.singular || item.category}</Text>
-          </View>
           <View style={[styles.thumbWrap, {backgroundColor: t.surfaceMuted}]}>
             <MediaThumb url={item.url} width={300} style={styles.thumb} />
+            {/* Category tag only on the mixed "All" view — inside a filtered
+                tab every tile is that category, so the tag is just noise. */}
+            {tab === 'all' ? (
+              <View style={[styles.badge, {backgroundColor: t.surface, borderColor: t.hairline}]}>
+                <Text style={[styles.badgeText, {color: t.textMuted}]}>
+                  {catMeta(item.category)?.singular || item.category}
+                </Text>
+              </View>
+            ) : null}
           </View>
           <View style={styles.tileFooter}>
             <View style={styles.tileMeta}>
               <Text style={[styles.tileName, {color: t.text}]} numberOfLines={1}>{item.name}</Text>
               <Text style={[styles.tileSize, {color: t.textSubtle}]}>{formatBytes(item.sizeBytes)}</Text>
             </View>
-            <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item)} accessibilityLabel="Delete">
-              <TrashIcon size={16} color={t.danger} />
+            <TouchableOpacity
+              style={styles.deleteBtn}
+              onPress={() => handleDelete(item)}
+              hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+              accessibilityLabel="Delete">
+              <TrashIcon size={15} color={t.textSubtle} />
             </TouchableOpacity>
           </View>
         </View>
       );
     },
-    [t, handleDelete],
+    [t, handleDelete, tab],
+  );
+
+  // Bytes for what's on screen, so the meta line tracks the active filter.
+  const visibleBytes = useMemo(
+    () => visible.reduce((sum, m) => sum + (m.sizeBytes || 0), 0),
+    [visible],
   );
 
   const header = (
     <View style={styles.header}>
-      <Text style={[styles.intro, {color: t.textMuted}]}>
-        Crests, sponsor images and player photos uploaded across your account. Upload once, then
-        reuse them on scoreboards, overlays and teams.
-      </Text>
+      <TextField
+        placeholder="Search your library"
+        value={query}
+        onChangeText={setQuery}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
 
-      {/* Upload zone */}
-      <Card style={styles.uploadCard}>
-        <View style={[styles.uploadIconWrap, {backgroundColor: t.surfaceMuted}]}>
-          <UploadIcon size={22} color={t.accent} />
-        </View>
-        <Text style={[styles.uploadTitle, {color: t.text}]}>Add to your library</Text>
-        <Text style={[styles.uploadSub, {color: t.textSubtle}]}>PNG · JPG · WEBP · SVG, up to ~2 MB.</Text>
-        <Text style={[styles.uploadAsLabel, {color: t.textSubtle}]}>UPLOAD AS</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <ChipRow>
-          {MEDIA_CATEGORIES.map(c => (
-            <Chip key={c.id} label={c.singular} active={uploadCat === c.id} onPress={() => setUploadCat(c.id)} />
+          {TABS.map(tb => (
+            <Chip key={tb.id} label={tb.label} active={tab === tb.id} onPress={() => setTab(tb.id)} />
           ))}
         </ChipRow>
-        <TouchableOpacity
-          style={[styles.uploadBtn, {backgroundColor: t.accent}]}
-          onPress={handleUpload}
-          disabled={uploading}
-          activeOpacity={0.85}>
-          {uploading ? (
-            <ActivityIndicator color={t.accentOn} />
-          ) : (
-            <>
-              <UploadIcon size={16} color={t.accentOn} />
-              <Text style={[styles.uploadBtnText, {color: t.accentOn}]}>Choose file</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </Card>
+      </ScrollView>
 
-      {/* Usage stats */}
-      <View style={styles.statsRow}>
-        <StatPill t={t} label={`${usage.total.count} item${usage.total.count === 1 ? '' : 's'}`} sub={formatBytes(usage.total.bytes)} />
-        {MEDIA_CATEGORIES.map(c => (
-          <StatPill key={c.id} t={t} label={`${usage[c.id].count} ${c.label.toLowerCase()}`} sub={formatBytes(usage[c.id].bytes)} />
-        ))}
-      </View>
-
-      {/* Filter + search */}
-      <View style={styles.tabsRow}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <ChipRow>
-            {TABS.map(tb => {
-              const n = tb.id === 'all' ? usage.total.count : usage[tb.id]?.count ?? 0;
-              return <Chip key={tb.id} label={`${tb.label} ${n}`} active={tab === tb.id} onPress={() => setTab(tb.id)} />;
-            })}
-          </ChipRow>
-        </ScrollView>
-      </View>
-      <TextField placeholder="Search by name" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} />
+      {/* One quiet meta line instead of a wall of stat pills — reflects the
+          active filter/search so it doubles as a result count. */}
+      {loaded && visible.length > 0 ? (
+        <Text style={[styles.metaLine, {color: t.textSubtle}]}>
+          {visible.length} {visible.length === 1 ? 'item' : 'items'} · {formatBytes(visibleBytes)}
+        </Text>
+      ) : null}
     </View>
   );
 
@@ -222,13 +227,36 @@ export default function MediaScreen() {
     <EmptyState
       icon={<ImageIcon size={26} color={t.accent} />}
       title={items.length === 0 ? 'Your library is empty' : 'Nothing matches'}
-      subtitle={items.length === 0 ? 'Upload a crest, sponsor or player photo to get started.' : 'Try a different filter or search.'}
-    />
+      subtitle={
+        items.length === 0
+          ? 'Crests, sponsor logos, flags and player photos — upload once, reuse everywhere.'
+          : 'Try a different filter or search.'
+      }>
+      {items.length === 0 ? (
+        <Button
+          size="sm"
+          label="Upload an image"
+          loading={uploading}
+          onPress={() => setUploadSheetOpen(true)}
+        />
+      ) : null}
+    </EmptyState>
   );
 
   return (
     <Screen backdrop padded tabBar>
-      <ScreenHeader align="left" title="Media Library" />
+      <ScreenHeader
+        align="left"
+        title="Media Library"
+        right={
+          <Button
+            size="sm"
+            label="Upload"
+            loading={uploading}
+            onPress={() => setUploadSheetOpen(true)}
+          />
+        }
+      />
       <FlatList
         data={gridData}
         keyExtractor={m => m.id}
@@ -245,15 +273,20 @@ export default function MediaScreen() {
         windowSize={7}
         removeClippedSubviews
       />
-    </Screen>
-  );
-}
 
-function StatPill({t, label, sub}) {
-  return (
-    <View style={[styles.statPill, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
-      <Text style={[styles.statLabel, {color: t.text}]} numberOfLines={1}>{label}</Text>
-      <Text style={[styles.statSub, {color: t.textSubtle}]}>{sub}</Text>
-    </View>
+      {/* "Upload as" — category first, then the photo picker. */}
+      <OptionPickerSheet
+        visible={uploadSheetOpen}
+        title="Upload as"
+        options={MEDIA_CATEGORIES.map(c => ({
+          label: c.singular,
+          value: c.id,
+          sublabel: CATEGORY_HINTS[c.id],
+        }))}
+        selectedValue={tab !== 'all' ? tab : null}
+        onSelect={handlePickUploadCategory}
+        onClose={() => setUploadSheetOpen(false)}
+      />
+    </Screen>
   );
 }
