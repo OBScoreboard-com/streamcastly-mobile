@@ -7,24 +7,45 @@ import {AnimatedEntrance} from './anim';
 
 /**
  * PadelFullScreen — the full-screen padel scoreboard (1920×1080), rendered
- * edge-to-edge over the camera. Live match values are swapped into the SVG's
- * <text> nodes and a serve ball is drawn next to the serving team.
+ * edge-to-edge over the camera.
  *
- * Lightweight by design: the art (`padelFullScreenLite`) ships with NO embedded
- * raster images — its three Figma base64 PNGs (two sponsors + a flag, ~700KB,
- * one of them 3840×2160) were stripped out. The sponsor/flag boxes are filled by
- * the user's own assets via native <Image> overlays; empty boxes show a small
- * placeholder. So nothing heavy is parsed or decoded on the JS thread, and the
- * board stays smooth when added and while scoring.
+ * Performance-critical design: the ~190KB SVG art is made fully STATIC at
+ * module load (every dynamic <tspan> blanked once), so react-native-svg parses
+ * it exactly once for the life of the component. All live values — names, set
+ * digits, points, serve ball, clock — are native <Text>/<View> overlays
+ * absolutely positioned in art space. The previous approach regex-swapped
+ * values into the XML per score change, forcing a full re-parse of the whole
+ * 1920×1080 vector tree on the JS thread (twice: on-screen + the hidden
+ * capture copy), which visibly froze the live screen on every point.
+ *
+ * The art also ships with NO embedded raster images (its Figma base64 PNGs
+ * were stripped); sponsor/flag boxes are filled by the user's assets via
+ * native <Image> overlays.
  *
  * Live values arrive as the normalised board props (via OverlayStackCanvas →
  * buildScoreboardProps): teamA/teamB names, sets [{a,b}], pointsA/pointsB,
- * servingTeam. Sponsor/flag assets come from the *Override fields (Media Library)
- * or the team data (flagA/flagB, sponsors[]).
+ * servingTeam, clock.
  */
 
-// Blank the SVG's embedded match-clock tspan so the RN Text clock sits on top.
-const CLEAN_ART = art.replace('<tspan x="823.309" y="133">06:24</tspan>', '<tspan x="823.309" y="133"></tspan>');
+// Blank every dynamic tspan ONCE at module load so the XML string never
+// changes at runtime (SvgArt memoises on xml identity → single parse).
+// Markers are the unique x/y coords of each tspan in the 1920×1080 art.
+const STATIC_MARKERS = [
+  'y="402"', // team A name line 1
+  'y="487"', // team A name line 2
+  'y="675"', // team B name line 1
+  'y="760"', // team B name line 2
+  'x="954.112" y="473"', // A set 1
+  'x="1135.8" y="473"', // A set 2
+  'x="1337.3" y="473"', // A set 3
+  'x="954.112" y="746"', // B set 1
+  'x="1146.3" y="746"', // B set 2
+  'x="1358.3" y="746"', // B set 3
+  'x="1615.27" y="456"', // A points
+  'x="1615.27" y="729"', // B points
+  'x="823.309" y="133"', // match clock
+];
+const STATIC_ART = STATIC_MARKERS.reduce((s, m) => setTspan(m, '')(s), art);
 
 // Split a team name into the board's two stacked lines.
 function nameLines(name) {
@@ -34,17 +55,41 @@ function nameLines(name) {
   return [`${s.slice(0, i).trim()} /`, s.slice(i + 1).trim()];
 }
 
-// Set-column tspan coordinates (Team A row / Team B row).
-const SET_X_A = ['954.112', '1135.8', '1337.3'];
-const SET_X_B = ['954.112', '1146.3', '1358.3'];
+// Approximate SVG text baseline from an RN Text top edge. The art font (Sora)
+// isn't bundled — SvgXml already fell back to a system face — so we render the
+// app font and convert baseline→top with a typical ~0.78em ascent.
+const ASCENT = 0.78;
 
-// Draw the serve ball just left of the serving team's points pill.
-function injectServeBall(servingTeam) {
-  if (servingTeam !== 'A' && servingTeam !== 'B') return s => s;
-  const cy = servingTeam === 'A' ? 421 : 694;
-  const ball = `<circle cx="1486" cy="${cy}" r="26" fill="#ccff33" stroke="#fff" stroke-width="5"/>`;
-  return s => s.replace('</svg>', `${ball}</svg>`);
+// Native text pinned in art space. x/y/size are 1920×1080 art units; y is the
+// SVG baseline. Mirrors the art's negative letter-spacing (-.05em).
+function ArtText({x, y, size, scale, color = '#fff', bold, children}) {
+  const fs = size * scale;
+  return (
+    <Text
+      numberOfLines={1}
+      allowFontScaling={false}
+      style={[
+        styles.artText,
+        bold && styles.artTextBold,
+        {
+          left: x * scale,
+          top: (y - size * ASCENT) * scale,
+          fontSize: fs,
+          letterSpacing: -0.05 * fs,
+          color,
+        },
+      ]}>
+      {children}
+    </Text>
+  );
 }
+
+// Set-column x coords (Team A row / Team B row) in art space.
+const SET_X_A = [954, 1136, 1337];
+const SET_X_B = [954, 1146, 1358];
+
+// Serve ball (circle) in art space, next to the serving team's points pill.
+const BALL = {x: 1486, r: 26, yA: 421, yB: 694};
 
 // Image boxes in 1920×1080 art space: [x, y, w, h, resizeMode, placeholder].
 const FLAG_A_BOX = [120, 352.5, 210, 131, 'cover', 'FLAG'];
@@ -91,34 +136,11 @@ const PadelFullScreen = React.memo(
     },
     ref,
   ) {
-    const setsHash = JSON.stringify(sets);
-
-    // Text-only transforms — no images, so the SvgXml parse stays small and only
-    // re-runs on a name/score/serve change.
-    const transforms = useMemo(() => {
-      const [a1, a2] = nameLines(teamA);
-      const [b1, b2] = nameLines(teamB);
-      const cell = (col, key) =>
-        col && col[key] != null && col[key] !== '' ? String(col[key]) : '';
-
-      const t = [
-        setTspan('y="402"', a1),
-        setTspan('y="487"', a2),
-        setTspan('y="675"', b1),
-        setTspan('y="760"', b2),
-        setTspan('x="1615.27" y="456"', showPoints ? String(pointsA ?? '') : ''),
-        setTspan('x="1615.27" y="729"', showPoints ? String(pointsB ?? '') : ''),
-      ];
-      for (let i = 0; i < 3; i++) {
-        t.push(setTspan(`x="${SET_X_A[i]}" y="473"`, cell(sets[i], 'a')));
-        t.push(setTspan(`x="${SET_X_B[i]}" y="746"`, cell(sets[i], 'b')));
-      }
-      t.push(injectServeBall(servingTeam));
-      return t;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [teamA, teamB, setsHash, pointsA, pointsB, showPoints, servingTeam]);
-
     const scale = width / 1920;
+    const [a1, a2] = nameLines(teamA);
+    const [b1, b2] = nameLines(teamB);
+    const cell = (col, key) =>
+      col && col[key] != null && col[key] !== '' ? String(col[key]) : '';
     const displayClock = clock != null ? String(clock) : '06:24';
 
     const effFlagA = flagAOverride || flagA;
@@ -126,33 +148,79 @@ const PadelFullScreen = React.memo(
     const effSponsorLeft = sponsorLeftOverride || (sponsors && sponsors[0]) || '';
     const effSponsorRight = sponsorRightOverride || (sponsors && sponsors[1]) || '';
 
-    const clockContainerStyle = useMemo(() => ({
-      position: 'absolute',
-      left: (1920 / 2 - 250) * scale,
-      top: 52 * scale,
-      width: 500 * scale,
-      height: 100 * scale,
-      justifyContent: 'center',
-      alignItems: 'center',
-    }), [scale]);
-
-    const clockTextStyle = useMemo(() => ({
-      color: '#ffffff',
-      fontSize: 78 * scale,
-      fontWeight: '700',
-      textAlign: 'center',
-    }), [scale]);
+    const ballStyle = useMemo(() => {
+      if (servingTeam !== 'A' && servingTeam !== 'B') return null;
+      const cy = servingTeam === 'A' ? BALL.yA : BALL.yB;
+      const r = BALL.r * scale;
+      return {
+        position: 'absolute',
+        left: BALL.x * scale - r,
+        top: cy * scale - r,
+        width: r * 2,
+        height: r * 2,
+        borderRadius: r,
+        backgroundColor: '#ccff33',
+        borderWidth: Math.max(1.5, 5 * scale),
+        borderColor: '#fff',
+      };
+    }, [servingTeam, scale]);
 
     return (
       <AnimatedEntrance enabled={animated} from="bottom" distance={24} style={{width}}>
         <View ref={ref} collapsable={false} style={[styles.wrap, {width, height: width * 0.5625}]}>
-          <SvgArt xml={CLEAN_ART} width={width} transforms={transforms} />
+          {/* Static art — parsed once, never touched again. */}
+          <SvgArt xml={STATIC_ART} width={width} />
+
+          {/* Team names (two stacked lines each). */}
+          <ArtText x={373} y={402} size={75} scale={scale}>{a1}</ArtText>
+          <ArtText x={373} y={487} size={75} scale={scale}>{a2}</ArtText>
+          <ArtText x={385} y={675} size={75} scale={scale}>{b1}</ArtText>
+          <ArtText x={385} y={760} size={75} scale={scale}>{b2}</ArtText>
+
+          {/* Set columns. */}
+          {SET_X_A.map((x, i) => (
+            <ArtText key={`a${i}`} x={x} y={473} size={150} scale={scale} bold>
+              {cell(sets[i], 'a')}
+            </ArtText>
+          ))}
+          {SET_X_B.map((x, i) => (
+            <ArtText key={`b${i}`} x={x} y={746} size={150} scale={scale} bold>
+              {cell(sets[i], 'b')}
+            </ArtText>
+          ))}
+
+          {/* Current-game points (dark text on the yellow pills). */}
+          {showPoints ? (
+            <>
+              <ArtText x={1615} y={456} size={100} scale={scale} bold color="#002261">
+                {String(pointsA ?? '')}
+              </ArtText>
+              <ArtText x={1615} y={729} size={100} scale={scale} bold color="#002261">
+                {String(pointsB ?? '')}
+              </ArtText>
+            </>
+          ) : null}
+
+          {/* Serve ball. */}
+          {ballStyle ? <View style={ballStyle} /> : null}
+
           <Slot uri={effFlagA} box={FLAG_A_BOX} scale={scale} />
           <Slot uri={effFlagB} box={FLAG_B_BOX} scale={scale} />
           <Slot uri={effSponsorLeft} box={SPONSOR_L_BOX} scale={scale} />
           <Slot uri={effSponsorRight} box={SPONSOR_R_BOX} scale={scale} />
-          <View style={clockContainerStyle}>
-            <Text style={clockTextStyle}>{displayClock}</Text>
+
+          {/* Match clock (top center). */}
+          <View
+            style={[
+              styles.clockBox,
+              {
+                left: (1920 / 2 - 250) * scale,
+                top: 52 * scale,
+                width: 500 * scale,
+                height: 100 * scale,
+              },
+            ]}>
+            <Text style={[styles.clockText, {fontSize: 78 * scale}]}>{displayClock}</Text>
           </View>
         </View>
       </AnimatedEntrance>
@@ -165,6 +233,7 @@ const PadelFullScreen = React.memo(
       prevProps.teamB === nextProps.teamB &&
       prevProps.pointsA === nextProps.pointsA &&
       prevProps.pointsB === nextProps.pointsB &&
+      prevProps.showPoints === nextProps.showPoints &&
       prevProps.servingTeam === nextProps.servingTeam &&
       prevProps.flagAOverride === nextProps.flagAOverride &&
       prevProps.flagBOverride === nextProps.flagBOverride &&
@@ -183,6 +252,13 @@ const PadelFullScreen = React.memo(
 const styles = StyleSheet.create({
   wrap: {backgroundColor: 'transparent', position: 'relative'},
   absImg: {position: 'absolute'},
+  artText: {
+    position: 'absolute',
+    fontFamily: FONT_FAMILY,
+    fontWeight: '400',
+    includeFontPadding: false, // Android: top-align like an SVG baseline
+  },
+  artTextBold: {fontWeight: '700'},
   placeholder: {
     borderRadius: 6,
     borderWidth: 1,
@@ -192,6 +268,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   phText: {color: 'rgba(255,255,255,0.4)', fontFamily: FONT_FAMILY, fontWeight: '700', letterSpacing: 1},
+  clockBox: {position: 'absolute', justifyContent: 'center', alignItems: 'center'},
+  clockText: {color: '#ffffff', fontWeight: '700', textAlign: 'center'},
 });
 
 export default PadelFullScreen;
