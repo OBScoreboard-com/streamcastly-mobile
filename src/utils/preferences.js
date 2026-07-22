@@ -8,6 +8,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const NS = 'pref:';
 
+// First-launch gate flag ('1' once onboarding completes). Read/written by
+// AppNavigator; kept out of PREF_KEYS so getPreferences() stays a pure
+// Settings-surface API.
+export const ONBOARDING_DONE_KEY = `${NS}onboardingDone`;
+
 export const PREF_KEYS = {
   defaultPlatform: `${NS}defaultPlatform`,
   defaultResolution: `${NS}defaultResolution`, // '720p' | '1080p'

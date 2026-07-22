@@ -207,7 +207,7 @@ export default function LoginScreen({navigation}) {
                 disabled={busy}>
                 <Text style={[styles.linkText, {color: t.textMuted}]}>
                   Don't have an account?{' '}
-                  <Text style={{color: t.accent, fontWeight: '700'}}>
+                  <Text style={[styles.linkStrong, {color: t.accent}]}>
                     Create one
                   </Text>
                 </Text>

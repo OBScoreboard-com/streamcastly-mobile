@@ -70,8 +70,11 @@ import {
   WifiOffIcon,
   SwapIcon,
   LayersIcon,
+  EditIcon,
+  RepeatIcon,
   dialog,
 } from '../../components/ui';
+import ManualScoreSheet from './ManualScoreSheet';
 
 // Height of the bottom score HUD bar (excluding the bottom safe-area inset,
 // which is added as padding at render time). Floating elements that sit above
@@ -99,6 +102,10 @@ export default function StreamScreen({ route, navigation }) {
     seedA = null,
     seedB = null,
     sponsors = [],
+    teamAColor = null,
+    teamBColor = null,
+    teamALogoUrl = null,
+    teamBLogoUrl = null,
     streamType,
     commonConfig = null,
     overlays = null,
@@ -153,6 +160,7 @@ export default function StreamScreen({ route, navigation }) {
     undo,
     redo,
     reset: resetScoreRaw,
+    applyState,
     canUndo,
     canRedo,
     lastEvent,
@@ -165,7 +173,25 @@ export default function StreamScreen({ route, navigation }) {
     ...(scoringConfig?.pointsToWin ? {pointsToWin: scoringConfig.pointsToWin} : {}),
     ...(scoringConfig?.gamesToWin ? {gamesToWin: scoringConfig.gamesToWin} : {}),
     ...(scoringConfig?.initialServer ? {initialServer: scoringConfig.initialServer} : {}),
+    ...(scoringConfig?.tiebreak !== undefined ? {tiebreak: scoringConfig.tiebreak} : {}),
+    ...(scoringConfig?.tiebreakTo ? {tiebreakTo: scoringConfig.tiebreakTo} : {}),
   });
+
+  // Effective config for the manual score editor (mirrors the hook's inputs).
+  const manualConfig = useMemo(
+    () => ({
+      ...sportMeta.config,
+      goldenPoint: scoringConfig?.goldenPoint ?? !!goldenPoint,
+      setsToWin: scoringConfig?.setsToWin ?? setsToWin ?? 2,
+      ...(scoringConfig || {}),
+    }),
+    [sportMeta, scoringConfig, goldenPoint, setsToWin],
+  );
+  const [editScoreOpen, setEditScoreOpen] = useState(false);
+  const switchServer = useCallback(
+    () => applyState(s => ({...s, servingTeam: s.servingTeam === 'A' ? 'B' : 'A'})),
+    [applyState],
+  );
 
   // Live overlay-stack store (Program/Preview). Edits stage in preview; TAKE
   // commits to program. Score actions feed the canvas context directly, so
@@ -342,17 +368,6 @@ export default function StreamScreen({ route, navigation }) {
     },
     [flagPicker, sourceTemplateId],
   );
-  const onClearFlag = useCallback(
-    side => {
-      if (side === 'A') setFlagA(null);
-      else setFlagB(null);
-      if (sourceTemplateId) {
-        setTemplateFlags(sourceTemplateId, side === 'A' ? {flagA: ''} : {flagB: ''}).catch(() => {});
-      }
-    },
-    [sourceTemplateId],
-  );
-
   const scoreBoardRef = useRef(null);
   const viewShotRef = useRef(null);
   // True once this stream has gone live (drives the draft → live → previous
@@ -580,10 +595,14 @@ export default function StreamScreen({ route, navigation }) {
       flagB: isCourtSwapped ? effFlagA : effFlagB,
       seedA: isCourtSwapped ? seedB : seedA,
       seedB: isCourtSwapped ? seedA : seedB,
+      teamAColor: isCourtSwapped ? teamBColor : teamAColor,
+      teamBColor: isCourtSwapped ? teamAColor : teamBColor,
+      logoA: isCourtSwapped ? teamBLogoUrl : teamALogoUrl,
+      logoB: isCourtSwapped ? teamALogoUrl : teamBLogoUrl,
       sponsors,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board, isCourtSwapped, flagA, flagB, seedA, seedB, sponsors]);
+  }, [board, isCourtSwapped, flagA, flagB, seedA, seedB, teamAColor, teamBColor, teamALogoUrl, teamBLogoUrl, sponsors]);
 
   // Live match clock (MM:SS) — counts from the first point (matchStartRef) and
   // is re-derived every commonTick (1 Hz). Boards that show a clock (e.g. the
@@ -608,13 +627,17 @@ export default function StreamScreen({ route, navigation }) {
       flagB,
       seedA,
       seedB,
+      teamAColor,
+      teamBColor,
+      logoA: teamALogoUrl,
+      logoB: teamBLogoUrl,
       sponsors,
       isCourtSwapped,
       tick: commonTick,
       triggers: commonTriggers,
       clock: matchClock,
     }),
-    [board, display, score, teamA, teamB, flagA, flagB, seedA, seedB, sponsors, isCourtSwapped, commonTick, commonTriggers, matchClock],
+    [board, display, score, teamA, teamB, flagA, flagB, seedA, seedB, teamAColor, teamBColor, teamALogoUrl, teamBLogoUrl, sponsors, isCourtSwapped, commonTick, commonTriggers, matchClock],
   );
 
   // Throttle window. Padel scoring is sparse but undo/reset can fire fast, and
@@ -1197,6 +1220,16 @@ export default function StreamScreen({ route, navigation }) {
           setMoreOpen(false);
           handleResetScore();
         }}
+        showScoring={!isCommon}
+        servingName={(score.servingTeam === 'B' ? teamB : teamA) || `Team ${score.servingTeam}`}
+        onSwitchServer={() => {
+          switchServer();
+          setMoreOpen(false);
+        }}
+        onEditScore={() => {
+          setMoreOpen(false);
+          setEditScoreOpen(true);
+        }}
         watchUrl={watchUrl}
         canShare={status === STREAM_STATUS.LIVE && !!watchUrl}
         onShare={() => {
@@ -1212,6 +1245,19 @@ export default function StreamScreen({ route, navigation }) {
           setMoreOpen(false);
           setFlagPicker(side);
         }}
+      />
+
+      {/* Manual score correction / quick-set states. Applies via the hook's
+          applyState, so a wrong edit is one Undo away. */}
+      <ManualScoreSheet
+        visible={editScoreOpen}
+        onClose={() => setEditScoreOpen(false)}
+        sport={sport ?? 'padel'}
+        teamA={teamA}
+        teamB={teamB}
+        state={score}
+        config={manualConfig}
+        onApply={applyState}
       />
 
       {/* Team flag picker (Media Library, category 'flag') — live editing. */}
@@ -1472,7 +1518,7 @@ function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, on
 // share). Backdrop dismisses. `supportedOrientations` lists every
 // orientation the host screen allows — StreamScreen is landscape-locked,
 // so only landscape values are needed.
-function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag }) {
+function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -1519,6 +1565,23 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
               onClose();
             }}
           />
+
+          {showScoring ? (
+            <>
+              <SheetRow
+                icon={<EditIcon size={18} color="#fff" />}
+                label="Edit score"
+                sub="Correct sets, games or points manually"
+                onPress={onEditScore}
+              />
+              <SheetRow
+                icon={<RepeatIcon size={18} color="#fff" />}
+                label="Switch server"
+                sub={`Serving now: ${servingName}`}
+                onPress={onSwitchServer}
+              />
+            </>
+          ) : null}
 
           {showFlags ? (
             <>

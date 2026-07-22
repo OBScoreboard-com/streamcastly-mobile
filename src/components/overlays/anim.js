@@ -181,9 +181,9 @@ export function Marquee({
   return (
     <RNView style={[marqueeStyles.clip, {width: visibleWidth, height}]}>
       <Animated.View style={[marqueeStyles.row, {transform: [{translateX}]}]}>
-        <RNText numberOfLines={1} style={[textStyle, {flexShrink: 0}]}>{text}</RNText>
+        <RNText numberOfLines={1} style={[textStyle, marqueeStyles.noShrink]}>{text}</RNText>
         <RNView style={{width: gap}} />
-        <RNText numberOfLines={1} style={[textStyle, {flexShrink: 0}]}>{text}</RNText>
+        <RNText numberOfLines={1} style={[textStyle, marqueeStyles.noShrink]}>{text}</RNText>
         <RNView style={{width: gap}} />
       </Animated.View>
     </RNView>
@@ -193,4 +193,5 @@ export function Marquee({
 const marqueeStyles = StyleSheet.create({
   clip: {overflow: 'hidden', justifyContent: 'center'},
   row: {flexDirection: 'row', position: 'absolute'},
+  noShrink: {flexShrink: 0},
 });

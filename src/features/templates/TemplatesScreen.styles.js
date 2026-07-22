@@ -3,6 +3,36 @@ import {StyleSheet} from 'react-native';
 // Layout-only styles for TemplatesScreen — colours come from the theme at
 // render time (see LoginScreen.styles.js for the convention).
 export default StyleSheet.create({
+  // Quick-create bottom sheet
+  sheetFill: {flex: 1},
+  sheetVeil: {...StyleSheet.absoluteFillObject},
+  sheetKav: {flex: 1, justifyContent: 'flex-end'},
+  sheetPanel: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    paddingTop: 10,
+    paddingHorizontal: 20,
+  },
+  sheetGrabber: {width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 14},
+  sheetTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  sheetTitle: {fontSize: 18, fontWeight: '800', letterSpacing: -0.3},
+  sheetClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetCta: {marginTop: 20},
+  sheetGhost: {marginTop: 6},
+
   loadingWrap: {flex: 1, justifyContent: 'center'},
   list: {paddingHorizontal: 20, paddingTop: 4, paddingBottom: 48, gap: 14},
 

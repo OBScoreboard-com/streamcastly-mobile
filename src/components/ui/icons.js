@@ -44,6 +44,25 @@ import {
   Image as ImageLucide,
   UploadCloud,
   Search,
+  Megaphone,
+  Globe,
+  Tv,
+  SlidersHorizontal,
+  Clapperboard,
+  Calendar,
+  CalendarDays,
+  Wrench,
+  TrendingDown,
+  TrendingUp,
+  Heart,
+  Video,
+  Smartphone,
+  Repeat,
+  Gift,
+  PartyPopper,
+  Star,
+  X,
+  Palette,
 } from 'lucide-react-native';
 
 // Single source of truth for line icons across the app. Every glyph comes
@@ -110,4 +129,23 @@ export const FrameRateIcon = make(Film);
 export const MicOffIcon = make(MicOff);
 export const FlashlightIcon = make(Flashlight);
 export const SwapIcon = make(ArrowUpDown);
+export const MegaphoneIcon = make(Megaphone);
+export const GlobeIcon = make(Globe);
+export const TvIcon = make(Tv);
+export const SlidersIcon = make(SlidersHorizontal);
+export const ClapperboardIcon = make(Clapperboard);
+export const CalendarIcon = make(Calendar);
+export const CalendarDaysIcon = make(CalendarDays);
+export const WrenchIcon = make(Wrench);
+export const TrendingDownIcon = make(TrendingDown);
+export const TrendingUpIcon = make(TrendingUp);
+export const HeartIcon = make(Heart);
+export const VideoIcon = make(Video);
+export const SmartphoneIcon = make(Smartphone);
+export const RepeatIcon = make(Repeat);
+export const GiftIcon = make(Gift);
+export const PartyPopperIcon = make(PartyPopper);
+export const StarIcon = make(Star);
+export const CloseIcon = make(X);
+export const PaletteIcon = make(Palette);
 

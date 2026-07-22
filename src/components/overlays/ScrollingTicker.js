@@ -117,7 +117,7 @@ const ScrollingTicker = forwardRef(function ScrollingTicker(
             height={laneH}
             tick={tick}
             enabled={animated}
-            textStyle={{color: d.msgColor, fontFamily: FONT_FAMILY, fontSize: msgFs, fontWeight: '600'}}
+            textStyle={[styles.msgText, {color: d.msgColor, fontFamily: FONT_FAMILY, fontSize: msgFs}]}
           />
         </View>
       </View>
@@ -132,6 +132,7 @@ export const TickerMono = forwardRef((p, ref) => <ScrollingTicker ref={ref} vari
 
 const styles = StyleSheet.create({
   lane: {position: 'absolute', overflow: 'hidden'},
+  msgText: {fontWeight: '600'},
 });
 
 export default ScrollingTicker;

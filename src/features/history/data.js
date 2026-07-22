@@ -43,7 +43,7 @@ export async function saveMatch(match) {
     set_history: match.setHistory ?? [],
     winner: match.winner ?? null,
     golden_point: !!match.goldenPoint,
-    duration_sec: Math.max(0, match.durationSec | 0),
+    duration_sec: Math.max(0, Math.floor(match.durationSec || 0)),
     streamed_to: match.streamedTo ?? null,
     watch_url: match.watchUrl ?? null,
     ended_at: match.endedAt ?? new Date().toISOString(),

@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   View,
   Text,
+  Image,
   ScrollView,
   ActivityIndicator,
   ImageBackground,
@@ -9,6 +10,7 @@ import {
 } from 'react-native';
 import {getTemplate, updateTemplate} from './data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
+import TeamPicker from '../teams/TeamPicker';
 import {getSport} from '../streaming/scoring';
 import {
   useOverlayStack,
@@ -54,6 +56,11 @@ export default function StreamDetailScreen({route, navigation}) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [scoring, setScoring] = useState({});
+  const [teamA, setTeamA] = useState('');
+  const [teamB, setTeamB] = useState('');
+  const [logoA, setLogoA] = useState(null);
+  const [logoB, setLogoB] = useState(null);
+  const [teamPicker, setTeamPicker] = useState(null); // 'A' | 'B' | null
   const [flagA, setFlagA] = useState('');
   const [flagB, setFlagB] = useState('');
   const [flagPicker, setFlagPicker] = useState(null); // 'A' | 'B' | null
@@ -80,6 +87,10 @@ export default function StreamDetailScreen({route, navigation}) {
         setName(tpl.name || '');
         setDescription(tpl.description || '');
         setScoring(tpl.scoringConfig || {});
+        setTeamA(tpl.teamA || '');
+        setTeamB(tpl.teamB || '');
+        setLogoA(tpl.teamALogoUrl || null);
+        setLogoB(tpl.teamBLogoUrl || null);
         setFlagA(tpl.flagA || '');
         setFlagB(tpl.flagB || '');
         setStack(tpl.overlays || []);
@@ -114,13 +125,17 @@ export default function StreamDetailScreen({route, navigation}) {
       },
       display: {pointsA: '40', pointsB: '30'},
       score: {gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A'},
-      teamA: template?.teamA || 'Team A',
-      teamB: template?.teamB || 'Team B',
+      teamA: teamA || 'Team A',
+      teamB: teamB || 'Team B',
       flagA,
       flagB,
+      teamAColor: template?.teamAColor || null,
+      teamBColor: template?.teamBColor || null,
+      logoA,
+      logoB,
       sponsors: template?.sponsorLogos || [],
     }),
-    [template, flagA, flagB],
+    [template, teamA, teamB, flagA, flagB, logoA, logoB],
   );
 
   const onPickFlag = useCallback(
@@ -138,6 +153,10 @@ export default function StreamDetailScreen({route, navigation}) {
       description,
       overlays: stack,
       scoringConfig: scoring,
+      teamA: teamA.trim(),
+      teamB: teamB.trim(),
+      teamALogoUrl: logoA,
+      teamBLogoUrl: logoB,
       flagA: flagA || null,
       flagB: flagB || null,
       // Mirror into the legacy columns so the current live path keeps working.
@@ -145,7 +164,7 @@ export default function StreamDetailScreen({route, navigation}) {
       setsToWin: scoring.setsToWin ?? template?.setsToWin ?? 2,
       scoreboardId: primaryScoreboardId ?? template?.scoreboardId ?? null,
     }),
-    [template, name, description, stack, scoring, primaryScoreboardId, flagA, flagB],
+    [template, name, description, stack, scoring, primaryScoreboardId, teamA, teamB, logoA, logoB, flagA, flagB],
   );
 
   const save = useCallback(async () => {
@@ -189,10 +208,12 @@ export default function StreamDetailScreen({route, navigation}) {
         scoringConfig: scoring,
         goldenPoint: scoring.goldenPoint ?? false,
         setsToWin: scoring.setsToWin ?? 2,
-        teamA: template?.teamA,
-        teamB: template?.teamB,
-        teamALogoUrl: template?.teamALogoUrl,
-        teamBLogoUrl: template?.teamBLogoUrl,
+        teamA: teamA.trim(),
+        teamB: teamB.trim(),
+        teamALogoUrl: logoA,
+        teamBLogoUrl: logoB,
+        teamAColor: template?.teamAColor ?? null,
+        teamBColor: template?.teamBColor ?? null,
         flagA: flagA || null,
         flagB: flagB || null,
         seedA: template?.seedA,
@@ -201,7 +222,7 @@ export default function StreamDetailScreen({route, navigation}) {
         streamPlatform: template?.streamPlatform,
       },
     });
-  }, [save, template, navigation, templateId, name, sport, primaryScoreboardId, stack, scoring, flagA, flagB]);
+  }, [save, template, navigation, templateId, name, sport, primaryScoreboardId, stack, scoring, teamA, teamB, logoA, logoB, flagA, flagB]);
 
   if (loading) {
     return (
@@ -259,32 +280,34 @@ export default function StreamDetailScreen({route, navigation}) {
           />
         </Card>
 
-        {/* Players */}
+        {/* Players — web-style slots: type a one-off name, or pull a team from
+            the library (which also lets you create one inline). */}
         <Card style={styles.card}>
           <SectionLabel>PLAYERS</SectionLabel>
-          <View style={styles.playersRow}>
-            <Text style={[styles.playerName, {color: t.text}]} numberOfLines={1}>
-              {template?.teamA || 'Team A'}
-            </Text>
-            <Text style={[styles.vs, {color: t.textFaint}]}>VS</Text>
-            <Text style={[styles.playerName, {color: t.text}]} numberOfLines={1}>
-              {template?.teamB || 'Team B'}
-            </Text>
-          </View>
+          <TeamSlot
+            t={t}
+            label="TEAM A"
+            name={teamA}
+            logo={logoA}
+            onChangeName={setTeamA}
+            onChoose={() => setTeamPicker('A')}
+          />
+          <TeamSlot
+            t={t}
+            label="TEAM B"
+            name={teamB}
+            logo={logoB}
+            onChangeName={setTeamB}
+            onChoose={() => setTeamPicker('B')}
+          />
           <View style={styles.field}>
-            <SectionLabel tone="sub">{(template?.teamA || 'Team A')} flag</SectionLabel>
+            <SectionLabel tone="sub">{(teamA || 'Team A') + ' flag'}</SectionLabel>
             <FlagControl flag={flagA} onChoose={() => setFlagPicker('A')} onClear={() => setFlagA('')} />
           </View>
           <View style={styles.field}>
-            <SectionLabel tone="sub">{(template?.teamB || 'Team B')} flag</SectionLabel>
+            <SectionLabel tone="sub">{(teamB || 'Team B') + ' flag'}</SectionLabel>
             <FlagControl flag={flagB} onChoose={() => setFlagPicker('B')} onClear={() => setFlagB('')} />
           </View>
-          <Button
-            variant="secondary"
-            size="sm"
-            label="Edit teams & branding"
-            onPress={() => navigation.navigate('TemplateEditor', {templateId})}
-          />
         </Card>
 
         {/* Scoring settings */}
@@ -320,6 +343,36 @@ export default function StreamDetailScreen({route, navigation}) {
                   ))}
                 </ChipRow>
               </View>
+              <View style={styles.field}>
+                <SectionLabel tone="sub">Tiebreak at 6-6</SectionLabel>
+                <ChipRow>
+                  <Chip
+                    label="Tiebreak"
+                    active={scoring.tiebreak !== false}
+                    onPress={() => setScoring(s => ({...s, tiebreak: true}))}
+                  />
+                  <Chip
+                    label="Play on (2-game lead)"
+                    active={scoring.tiebreak === false}
+                    onPress={() => setScoring(s => ({...s, tiebreak: false}))}
+                  />
+                </ChipRow>
+              </View>
+              {scoring.tiebreak !== false ? (
+                <View style={styles.field}>
+                  <SectionLabel tone="sub">Tiebreak points</SectionLabel>
+                  <ChipRow>
+                    {[7, 10].map(n => (
+                      <Chip
+                        key={n}
+                        label={`To ${n}`}
+                        active={(scoring.tiebreakTo ?? 7) === n}
+                        onPress={() => setScoring(s => ({...s, tiebreakTo: n}))}
+                      />
+                    ))}
+                  </ChipRow>
+                </View>
+              ) : null}
             </>
           ) : (
             <>
@@ -358,12 +411,12 @@ export default function StreamDetailScreen({route, navigation}) {
             <SectionLabel tone="sub">First serve</SectionLabel>
             <ChipRow>
               <Chip
-                label={template?.teamA || 'Team A'}
+                label={teamA || 'Team A'}
                 active={(scoring.initialServer ?? 'A') === 'A'}
                 onPress={() => setScoring(s => ({...s, initialServer: 'A'}))}
               />
               <Chip
-                label={template?.teamB || 'Team B'}
+                label={teamB || 'Team B'}
                 active={scoring.initialServer === 'B'}
                 onPress={() => setScoring(s => ({...s, initialServer: 'B'}))}
               />
@@ -385,6 +438,12 @@ export default function StreamDetailScreen({route, navigation}) {
               placeholder="Optional description"
             />
           </View>
+          <Button
+            variant="secondary"
+            size="sm"
+            label="Stream settings — logos, colours, quality"
+            onPress={() => navigation.navigate('TemplateEditor', {templateId})}
+          />
         </Card>
       </ScrollView>
 
@@ -416,10 +475,57 @@ export default function StreamDetailScreen({route, navigation}) {
         visible={flagPicker !== null}
         onClose={() => setFlagPicker(null)}
         category="flag"
-        title={`${flagPicker === 'B' ? template?.teamB || 'Team B' : template?.teamA || 'Team A'} Flag`}
+        title={`${flagPicker === 'B' ? teamB || 'Team B' : teamA || 'Team A'} Flag`}
         selectedUrl={flagPicker === 'B' ? flagB : flagA}
         onSelect={onPickFlag}
       />
+
+      <TeamPicker
+        visible={teamPicker !== null}
+        title={`Select Team ${teamPicker || ''}`}
+        sport={sport}
+        onClose={() => setTeamPicker(null)}
+        onSelect={team => {
+          if (teamPicker === 'A') {
+            setTeamA(team.name);
+            setLogoA(team.crestUrl || null);
+          } else if (teamPicker === 'B') {
+            setTeamB(team.name);
+            setLogoB(team.crestUrl || null);
+          }
+          setTeamPicker(null);
+        }}
+      />
     </Screen>
+  );
+}
+
+// One player/team slot: crest (or initial), an editable name for one-off
+// matches, and a Choose button into the team library (create-inline included).
+function TeamSlot({t, label, name, logo, onChangeName, onChoose}) {
+  return (
+    <View style={styles.field}>
+      <SectionLabel tone="sub">{label}</SectionLabel>
+      <View style={styles.slotRow}>
+        {logo ? (
+          <Image source={{uri: logo}} style={[styles.slotCrest, {borderColor: t.hairline}]} />
+        ) : (
+          <View style={[styles.slotCrest, styles.slotCrestEmpty, {backgroundColor: t.glowSoft, borderColor: t.hairline}]}>
+            <Text style={[styles.slotInitial, {color: t.accent}]}>
+              {(name || '?').trim().charAt(0).toUpperCase() || '?'}
+            </Text>
+          </View>
+        )}
+        <TextField
+          value={name}
+          onChangeText={onChangeName}
+          placeholder={label === 'TEAM A' ? 'Player or team A' : 'Player or team B'}
+          style={styles.slotField}
+          autoCapitalize="words"
+          autoCorrect={false}
+        />
+        <Button variant="secondary" size="sm" label="Choose" onPress={onChoose} />
+      </View>
+    </View>
   );
 }

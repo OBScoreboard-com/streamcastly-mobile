@@ -109,15 +109,6 @@ describe('padel — set scoring', () => {
 });
 
 describe('padel — tiebreak', () => {
-  function force6_6(state, config = defaultConfig()) {
-    let s = state;
-    // Win 6 games each, alternating
-    for (let i = 0; i < 6; i++) s = play(s, 'AAAA', config);
-    for (let i = 0; i < 6; i++) s = play(s, 'BBBB', config);
-    // After 6-0 to A, A wins set. We need 6-6 in same set.
-    return s;
-  }
-
   test('At 6-6 inTiebreak becomes true', () => {
     // Build 6-6 by alternating each game.
     let s = createInitialState();
@@ -195,5 +186,49 @@ describe('padel — server alternation', () => {
     expect(s.servingTeam).toBe(TEAM.B);
     s = play(s, 'BBBB'); // game 2 done
     expect(s.servingTeam).toBe(TEAM.A);
+  });
+});
+
+describe('padel — tiebreak config', () => {
+  function to66(config) {
+    let s = createInitialState(config);
+    for (let i = 0; i < 12; i++) {
+      const team = i % 2 === 0 ? TEAM.A : TEAM.B;
+      s = play(s, team.repeat(4), config);
+    }
+    return s;
+  }
+
+  test('tiebreak: false → advantage set plays past 6-6 to a two-game lead', () => {
+    const config = defaultConfig({tiebreak: false});
+    let s = to66(config);
+    expect(s.inTiebreak).toBe(false);
+    s = play(s, 'AAAA', config); // 7-6, set not over
+    expect(s.gamesA).toBe(7);
+    expect(s.setHistory).toHaveLength(0);
+    s = play(s, 'AAAA', config); // 8-6 → set won
+    expect(s.setHistory).toEqual([{gamesA: 8, gamesB: 6}]);
+    expect(s.setsA).toBe(1);
+  });
+
+  test('tiebreakTo: 10 → tiebreak runs to ten points', () => {
+    const config = defaultConfig({tiebreakTo: 10});
+    let s = to66(config);
+    expect(s.inTiebreak).toBe(true);
+    s = play(s, 'AAAAAAA', config); // 7-0 — would win at default target
+    expect(s.inTiebreak).toBe(true);
+    expect(s.tiebreakA).toBe(7);
+    s = play(s, 'AAA', config); // 10-0 → set 7-6
+    expect(s.setHistory).toEqual([{gamesA: 7, gamesB: 6}]);
+    expect(s.setsA).toBe(1);
+  });
+
+  test('default config keeps the classic 6-6 → 7-point tiebreak', () => {
+    const config = defaultConfig();
+    let s = to66(config);
+    expect(s.inTiebreak).toBe(true);
+    s = play(s, 'AAAAAAA', config);
+    expect(s.setsA).toBe(1);
+    expect(s.setHistory).toEqual([{gamesA: 7, gamesB: 6}]);
   });
 });

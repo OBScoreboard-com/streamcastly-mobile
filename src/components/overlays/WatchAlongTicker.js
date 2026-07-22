@@ -35,7 +35,7 @@ export const WatchAlongTicker = forwardRef(function WatchAlongTicker(
   return (
     <View ref={ref} collapsable={false} style={{ width, height }}>
       <SvgArt xml={cleanXml} width={width} transforms={transforms} />
-      <View style={[styles.lane, { left, top: 0, width: laneW, height: laneH, justifyContent: 'center' }]}>
+      <View style={[styles.lane, { left, width: laneW, height: laneH }]}>
         <Marquee
           text={f1}
           fontSize={msgFs}
@@ -43,12 +43,7 @@ export const WatchAlongTicker = forwardRef(function WatchAlongTicker(
           height={laneH}
           tick={tick}
           enabled={animated}
-          textStyle={{
-            color: '#ffffff',
-            fontFamily,
-            fontSize: msgFs,
-            fontWeight,
-          }}
+          textStyle={[styles.msgText, { fontFamily, fontSize: msgFs, fontWeight }]}
         />
       </View>
     </View>
@@ -64,5 +59,6 @@ export const WatchAlongTickerTeal = forwardRef((props, ref) => (
 ));
 
 const styles = StyleSheet.create({
-  lane: { position: 'absolute', overflow: 'hidden' },
+  lane: { position: 'absolute', top: 0, overflow: 'hidden', justifyContent: 'center' },
+  msgText: { color: '#ffffff' },
 });

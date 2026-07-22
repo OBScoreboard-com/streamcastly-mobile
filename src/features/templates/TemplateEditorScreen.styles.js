@@ -28,6 +28,51 @@ export default StyleSheet.create({
   logoActions: {flex: 1, gap: 6},
 
   // Colour swatches
+  // Overlays section — visual scoreboard card + layer rows + big add CTA
+  sbCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
+    paddingTop: 14,
+    marginBottom: 10,
+  },
+  sbThumb: {alignItems: 'center', marginBottom: 10},
+  sbMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+  },
+  sbMetaText: {flex: 1},
+  sbName: {fontSize: 15, fontWeight: '700'},
+  sbSub: {fontSize: 11.5, fontWeight: '600', letterSpacing: 0.6, marginTop: 1},
+  sbChange: {fontSize: 13.5, fontWeight: '700'},
+  layerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  layerText: {flex: 1},
+  layerName: {fontSize: 14, fontWeight: '600'},
+  layerCat: {fontSize: 10.5, fontWeight: '700', letterSpacing: 0.8, marginTop: 1},
+  addOverlayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1.5,
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginTop: 2,
+  },
+  addOverlayText: {fontSize: 15, fontWeight: '800', letterSpacing: 0.3},
+
   swatchRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   swatch: {
     width: 30,

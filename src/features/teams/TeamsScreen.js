@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {listTeams, deleteTeam, subscribeTeams} from './data';
+import {useSubscription} from '../billing/SubscriptionContext';
+import {limitFor, planLabel} from '../billing/config';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
@@ -77,11 +79,29 @@ export default function TeamsScreen({navigation}) {
     );
   }, [teams, query]);
 
+  const {plan} = useSubscription();
+  // Plan gate for the team library — at the limit → upsell into the paywall.
+  const guardCreate = useCallback(() => {
+    const limit = limitFor(plan, 'teams');
+    if (teams.length >= limit) {
+      dialog.alert(
+        'Team limit reached',
+        `The ${planLabel(plan)} plan includes ${limit} teams. Upgrade to add more.`,
+        [
+          {text: 'Not now', style: 'cancel'},
+          {text: 'View plans', onPress: () => navigation.navigate('Paywall')},
+        ],
+      );
+      return false;
+    }
+    return true;
+  }, [plan, teams.length, navigation]);
+
   const headerRight = (
     <IconButton
       icon={<PlusIcon color={t.text} />}
       accessibilityLabel="New team"
-      onPress={() => navigation.navigate('TeamEditor')}
+      onPress={() => guardCreate() && navigation.navigate('TeamEditor')}
     />
   );
 
@@ -102,11 +122,11 @@ export default function TeamsScreen({navigation}) {
         <EmptyState
           icon={<TeamsIcon size={40} color={t.accent} strokeWidth={1.75} />}
           title="No teams yet"
-          subtitle="Create a team once (name & crest) and reuse it across templates and streams.">
+          subtitle="Create a team once (name & crest) and reuse it across all your streams.">
           <Button
             size="lg"
             label="Create your first team"
-            onPress={() => navigation.navigate('TeamEditor')}
+            onPress={() => guardCreate() && navigation.navigate('TeamEditor')}
           />
         </EmptyState>
       ) : (

@@ -27,8 +27,8 @@ export default function ReconnectNotice({
   return (
     <View style={styles.wrap} pointerEvents={failed ? 'auto' : 'none'}>
       {failed ? (
-        <View style={[styles.card, {borderColor: 'rgba(242,59,71,0.4)', shadowColor: '#F23B47'}]}>
-          <View style={[styles.iconBadge, {backgroundColor: 'rgba(242,59,71,0.16)'}]}>
+        <View style={[styles.card, styles.cardFailed]}>
+          <View style={[styles.iconBadge, styles.badgeFailed]}>
             <WifiOffIcon size={22} color="#F23B47" />
           </View>
           <Text style={styles.title}>Failed to connect</Text>
@@ -43,20 +43,20 @@ export default function ReconnectNotice({
           </View>
         </View>
       ) : connected ? (
-        <View style={[styles.pill, {borderColor: 'rgba(34,197,94,0.4)', shadowColor: '#22C55E'}]}>
-          <View style={[styles.iconBadge, {backgroundColor: 'rgba(34,197,94,0.16)'}]}>
+        <View style={[styles.pill, styles.pillConnected]}>
+          <View style={[styles.iconBadge, styles.badgeConnected]}>
             <CheckIcon size={20} color="#22C55E" strokeWidth={2.5} />
           </View>
           <View>
-            <Text style={[styles.pillTitle, {color: '#22C55E'}]}>CONNECTED</Text>
+            <Text style={[styles.pillTitle, styles.titleConnected]}>CONNECTED</Text>
             <Text style={styles.pillSub}>Stream restored</Text>
           </View>
         </View>
       ) : (
-        <View style={[styles.pill, {borderColor: 'rgba(245,158,11,0.4)', shadowColor: '#F59E0B'}]}>
+        <View style={[styles.pill, styles.pillReconnecting]}>
           <ActivityIndicator color="#F59E0B" />
           <View>
-            <Text style={[styles.pillTitle, {color: '#F59E0B'}]}>RECONNECTING…</Text>
+            <Text style={[styles.pillTitle, styles.titleReconnecting]}>RECONNECTING…</Text>
             <Text style={styles.pillSub}>
               {reconnectAttempt > 0
                 ? `Attempt ${reconnectAttempt} of ${reconnectMax}`
@@ -116,6 +116,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 0,
   },
+  cardFailed: {borderColor: 'rgba(242,59,71,0.4)', shadowColor: '#F23B47'},
+  badgeFailed: {backgroundColor: 'rgba(242,59,71,0.16)'},
+  pillConnected: {borderColor: 'rgba(34,197,94,0.4)', shadowColor: '#22C55E'},
+  badgeConnected: {backgroundColor: 'rgba(34,197,94,0.16)'},
+  titleConnected: {color: '#22C55E'},
+  pillReconnecting: {borderColor: 'rgba(245,158,11,0.4)', shadowColor: '#F59E0B'},
+  titleReconnecting: {color: '#F59E0B'},
   title: {color: '#F4F2EE', fontSize: 17, fontWeight: '800', letterSpacing: 0.3, marginTop: 12},
   sub: {color: '#99A1AB', fontSize: 12.5, marginTop: 4, textAlign: 'center'},
   pillTitle: {fontSize: 13, fontWeight: '800', letterSpacing: 1.5},

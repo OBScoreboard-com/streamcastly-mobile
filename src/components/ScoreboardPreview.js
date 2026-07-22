@@ -73,6 +73,10 @@ export default function ScoreboardPreview({
   flagB,
   seedA,
   seedB,
+  teamAColor = null,
+  teamBColor = null,
+  logoA = null,
+  logoB = null,
   sponsors,
   style,
 }) {
@@ -91,6 +95,10 @@ export default function ScoreboardPreview({
         flagB={flagB ?? sample.flagB}
         seedA={seedA ?? sample.seedA}
         seedB={seedB ?? sample.seedB}
+        teamAColor={teamAColor}
+        teamBColor={teamBColor}
+        logoA={logoA}
+        logoB={logoB}
         sponsors={sponsors ?? sample.sponsors}
         width={width}
       />

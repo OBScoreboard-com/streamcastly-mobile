@@ -134,6 +134,7 @@ export default function StreamPreviewScreen({ route, navigation }) {
   const [checkingBandwidth, setCheckingBandwidth] = useState(false);
   const [ovSize, setOvSize] = useState({ w: 0, h: 0 });
   const [ready, setReady] = useState(false);
+  const dragOpacity = ready ? 1 : 0;
   const isNavigatingToStreamRef = useRef(false);
 
   // Own the camera only while this screen is focused. On push to Stream the
@@ -414,7 +415,7 @@ export default function StreamPreviewScreen({ route, navigation }) {
                 }}
                 style={[
                   styles.overlayDrag,
-                  { opacity: ready ? 1 : 0, left: pan.x, top: pan.y },
+                  { opacity: dragOpacity, left: pan.x, top: pan.y },
                 ]}>
                 <View style={styles.overlayHandle}>
                   <ScoreboardPreview

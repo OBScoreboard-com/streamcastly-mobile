@@ -18,6 +18,7 @@ import Backdrop from './Backdrop';
 export default function Screen({children, padded = false, backdrop = false, tabBar = false, style}) {
   const {palette: t} = useTheme();
   const insets = useSafeAreaInsets();
+  const bottomInset = tabBar ? 0 : insets.bottom;
 
   const content = (
     <View
@@ -25,7 +26,7 @@ export default function Screen({children, padded = false, backdrop = false, tabB
         styles.content,
         {
           paddingTop: insets.top,
-          paddingBottom: tabBar ? 0 : insets.bottom,
+          paddingBottom: bottomInset,
           paddingLeft: insets.left + (padded ? 16 : 0),
           paddingRight: insets.right + (padded ? 16 : 0),
         },

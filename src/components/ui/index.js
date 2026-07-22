@@ -22,6 +22,7 @@ export {default as ListRow} from './ListRow';
 export {default as OptionPickerSheet} from './OptionPickerSheet';
 export {default as EmptyState} from './EmptyState';
 export {default as Screen} from './Screen';
+export {default as ColorPickerSheet, isLightColor} from './ColorPickerSheet';
 export {default as Backdrop} from './Backdrop';
 export {default as Reveal} from './Reveal';
 // Line-icon set (lucide-react-native). Brand marks stay in features/auth/icons.

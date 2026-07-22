@@ -2,7 +2,7 @@ import React, {forwardRef} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import Svg, {Rect, Defs, LinearGradient, RadialGradient, Stop, Line, Polygon, G} from 'react-native-svg';
 import {FONT_FAMILY} from '../../theme/fonts';
-import {AnimatedEntrance, ShimmerSweep, Pulse} from './anim';
+import {AnimatedEntrance, ShimmerSweep} from './anim';
 
 /**
  * StreamStartingCard — full-frame countdown card. Two themes from the Figma

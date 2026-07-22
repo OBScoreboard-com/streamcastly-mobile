@@ -31,9 +31,11 @@ export default StyleSheet.create({
   card: {gap: 14},
   field: {gap: 6},
 
-  playersRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  playerName: {fontSize: 15, fontWeight: '700', flexShrink: 1},
-  vs: {fontSize: 12, fontWeight: '700', letterSpacing: 0.5, marginHorizontal: 2},
+  slotRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  slotCrest: {width: 44, height: 44, borderRadius: 12, borderWidth: 1, resizeMode: 'cover'},
+  slotCrestEmpty: {alignItems: 'center', justifyContent: 'center'},
+  slotInitial: {fontSize: 17, fontWeight: '800'},
+  slotField: {flex: 1},
 
   rallyNote: {fontSize: 13, lineHeight: 19},
 

@@ -52,6 +52,10 @@ export function defaultConfig(overrides = {}) {
     goldenPoint: false,
     setsToWin: 2,
     initialServer: TEAM.A,
+    // Tiebreak at 6-6 (off = advantage set, play on until a 2-game lead) and
+    // the points needed to take it (win by 2 always applies).
+    tiebreak: true,
+    tiebreakTo: 7,
     ...overrides,
   };
 }
@@ -137,8 +141,9 @@ function finalizeGame(state, winningTeam, config) {
     return finalizeSet(state, setWinner, gamesA, gamesB, config);
   }
 
-  // Tiebreak entry at 6-6.
-  if (gamesA === 6 && gamesB === 6) {
+  // Tiebreak entry at 6-6 (unless disabled — then the set plays on and
+  // checkSetWin's win-by-two rule eventually decides it).
+  if (config.tiebreak !== false && gamesA === 6 && gamesB === 6) {
     return {
       ...state,
       pointsA: 0,
@@ -177,10 +182,11 @@ function awardTiebreakPoint(state, team, config) {
   const tiebreakA = state.tiebreakA + (team === TEAM.A ? 1 : 0);
   const tiebreakB = state.tiebreakB + (team === TEAM.B ? 1 : 0);
 
-  // Tiebreak won: 7+ points and 2-point lead.
+  // Tiebreak won: target points (config, default 7) and a 2-point lead.
+  const target = config.tiebreakTo ?? 7;
   let tiebreakWinner = null;
-  if (tiebreakA >= 7 && tiebreakA - tiebreakB >= 2) tiebreakWinner = TEAM.A;
-  if (tiebreakB >= 7 && tiebreakB - tiebreakA >= 2) tiebreakWinner = TEAM.B;
+  if (tiebreakA >= target && tiebreakA - tiebreakB >= 2) tiebreakWinner = TEAM.A;
+  if (tiebreakB >= target && tiebreakB - tiebreakA >= 2) tiebreakWinner = TEAM.B;
 
   if (tiebreakWinner) {
     // Winner takes the set 7-6.

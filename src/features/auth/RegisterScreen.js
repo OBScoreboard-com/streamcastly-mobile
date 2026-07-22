@@ -240,7 +240,7 @@ export default function RegisterScreen({ navigation }) {
                     disabled={busy}>
                     <Text style={[styles.linkText, { color: t.textMuted }]}>
                       Already have an account?{' '}
-                      <Text style={{ color: t.accent, fontWeight: '700' }}>
+                      <Text style={[styles.linkStrong, { color: t.accent }]}>
                         Sign in
                       </Text>
                     </Text>

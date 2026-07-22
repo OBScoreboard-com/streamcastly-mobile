@@ -68,10 +68,7 @@ export default function StreamStatusIndicator({
     <View style={styles.container}>
       {/* Status chip — tinted red when live for the REC look. */}
       <View
-        style={[
-          styles.statusChip,
-          isLive && {backgroundColor: 'rgba(242,59,71,0.16)', borderColor: 'rgba(242,59,71,0.45)'},
-        ]}>
+        style={[styles.statusChip, isLive && styles.statusChipLive]}>
         <Animated.View style={[styles.dot, {backgroundColor: config.color, opacity: pulseAnim}]} />
         <Text style={[styles.label, {color: config.color}]}>{label}</Text>
         {isLive && (
@@ -123,6 +120,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'transparent',
+  },
+  statusChipLive: {
+    backgroundColor: 'rgba(242,59,71,0.16)',
+    borderColor: 'rgba(242,59,71,0.45)',
   },
   dot: {width: 8, height: 8, borderRadius: 4},
   label: {fontSize: 11, fontWeight: '800', letterSpacing: 1},

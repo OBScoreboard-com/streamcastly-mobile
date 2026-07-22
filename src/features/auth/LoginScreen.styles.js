@@ -64,4 +64,5 @@ export default StyleSheet.create({
   disabled: {opacity: 0.5},
   linkBtn: {marginTop: 26, alignItems: 'center'},
   linkText: {fontSize: 13.5},
+  linkStrong: {fontWeight: '700'},
 });

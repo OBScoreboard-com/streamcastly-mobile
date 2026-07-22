@@ -69,6 +69,53 @@ function rowToTemplate(r) {
   };
 }
 
+// camelCase key → column(s), with the same coercions templateToRow applies.
+// Drives PARTIAL updates: only keys actually present on a patch are written,
+// so a caller can never clobber columns owned by another screen (e.g. the
+// editor renaming a template must not reset `overlays`, `status` or
+// `scoring_config` it never touched).
+const PATCH_COLUMNS = {
+  name: v => ({name: v ?? ''}),
+  status: v => ({status: v ?? 'draft'}),
+  description: v => ({description: v ?? null}),
+  streamType: v => ({stream_type: v ?? 'sports'}),
+  sport: v => ({sport: v ?? null}),
+  commonConfig: v => ({common_config: v ?? {}}),
+  overlays: v => ({overlays: v ?? []}),
+  scoringConfig: v => ({scoring_config: v ?? {}}),
+  sponsorLogos: v => ({sponsor_logos: v ?? []}),
+  flagA: v => ({flag_a: v ?? null}),
+  flagB: v => ({flag_b: v ?? null}),
+  seedA: v => ({seed_a: v ?? null}),
+  seedB: v => ({seed_b: v ?? null}),
+  teamA: v => ({team_a: v ?? ''}),
+  teamB: v => ({team_b: v ?? ''}),
+  scoreboardId: v => ({scoreboard_id: v ?? 'broadcast-pro-dark'}),
+  overlayPosition: v => ({overlay_position: v ?? 'bottom-left'}),
+  goldenPoint: v => ({golden_point: !!v}),
+  setsToWin: v => ({sets_to_win: v ?? 2}),
+  teamALogoUrl: v => ({team_a_logo_url: v ?? null}),
+  teamBLogoUrl: v => ({team_b_logo_url: v ?? null}),
+  teamAColor: v => ({team_a_color: v ?? null}),
+  teamBColor: v => ({team_b_color: v ?? null}),
+  streamPlatform: v => ({stream_platform: v ?? null}),
+  streamHandle: v => ({stream_handle: v ?? null}),
+  videoWidth: v => ({video_width: v ?? null}),
+  videoHeight: v => ({video_height: v ?? null}),
+  videoFps: v => ({video_fps: v ?? null}),
+  videoBitrate: v => ({video_bitrate: v ?? null}),
+};
+
+export function templatePatchToRow(patch) {
+  const row = {};
+  for (const key of Object.keys(PATCH_COLUMNS)) {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) {
+      Object.assign(row, PATCH_COLUMNS[key](patch[key]));
+    }
+  }
+  return row;
+}
+
 function templateToRow(t) {
   return {
     name: t.name ?? '',
@@ -175,10 +222,13 @@ export async function createTemplate(template) {
   return rowToTemplate(data);
 }
 
-export async function updateTemplate(id, template) {
+// PARTIAL update — only columns for keys present on `patch` are written.
+export async function updateTemplate(id, patch) {
+  const row = templatePatchToRow(patch);
+  if (!Object.keys(row).length) return getTemplate(id);
   const {data, error} = await supabase
     .from('templates')
-    .update(templateToRow(template))
+    .update(row)
     .eq('id', id)
     .select()
     .single();

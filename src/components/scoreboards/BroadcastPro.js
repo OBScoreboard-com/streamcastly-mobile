@@ -84,6 +84,10 @@ const BroadcastPro = forwardRef(function BroadcastPro(
     flagB = null,
     seedA = null,
     seedB = null,
+    teamAColor = null,
+    teamBColor = null,
+    logoA = null,
+    logoB = null,
     theme = 'green',
     width = 500,
     animated = true,
@@ -144,10 +148,24 @@ const BroadcastPro = forwardRef(function BroadcastPro(
 
   const renderRow = (name, seed, flag, i, serving) => {
     const side = i === 0 ? 'a' : 'b';
+    const teamColor = i === 0 ? teamAColor : teamBColor;
+    const logo = i === 0 ? logoA : logoB;
+    const mark = flag || logo;
     return (
       <React.Fragment key={i}>
-        {flag ? <FlagMark flag={flag} x={t.leftStripe ? 20 : 14} y={center(i) + 12} fontSize={34} /> : null}
-        <SvgText x={flag ? NAME_X : 24} y={nameY(i)} fill={t.name} fontFamily={FONT} fontWeight="800" fontSize="30">
+        {teamColor ? (
+          <Rect x="2" y={rowTop(i) + 4} width="6" height={ROW_H - 8} rx="2" fill={teamColor} />
+        ) : null}
+        {mark ? (
+          <FlagMark
+            flag={mark}
+            square={!flag}
+            x={t.leftStripe || teamColor ? 20 : 14}
+            y={center(i) + 12}
+            fontSize={34}
+          />
+        ) : null}
+        <SvgText x={mark ? NAME_X : 24} y={nameY(i)} fill={t.name} fontFamily={FONT} fontWeight="800" fontSize="30">
           {fitName(name)}
           {seed ? <SvgText fill={t.seed} fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}
         </SvgText>

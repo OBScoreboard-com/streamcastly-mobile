@@ -36,8 +36,17 @@ import {
   LayersIcon,
   ResolutionIcon,
   BitrateIcon,
+  PaletteIcon,
+  ColorPickerSheet,
+  isLightColor,
+  PlusIcon,
+  TrashIcon,
+  ChevronRightIcon,
   dialog,
 } from '../../components/ui';
+import {OverlayLibrarySheet} from '../streaming/overlays';
+import {getCatalogItem, createOverlayInstance} from '../../components/overlays/catalog';
+import ScoreboardPreview from '../../components/ScoreboardPreview';
 import styles from './TemplateEditorScreen.styles';
 
 // Curated swatches — keeps the UI simple without pulling in a full colour
@@ -124,6 +133,16 @@ export default function TemplateEditorScreen({route, navigation}) {
   // Which option-picker sheet is open: 'scoring'|'sets'|'platform'|'resolution'|'bitrate'|null
   const [editorPicker, setEditorPicker] = useState(null);
 
+  // The template's overlay STACK (scoreboard + lower thirds/sponsors/titles).
+  // Loaded and saved here so editing a template no longer wipes overlays added
+  // from the stream hub.
+  const [overlays, setOverlays] = useState([]);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  // Sport-driven scoring config owned by the stream hub — carried through the
+  // save so the editor's goldenPoint/setsToWin merge into it instead of
+  // replacing it.
+  const [scoringConfigBase, setScoringConfigBase] = useState({});
+
   useEffect(() => {
     if (!isEdit) return;
     let cancelled = false;
@@ -143,6 +162,8 @@ export default function TemplateEditorScreen({route, navigation}) {
         setSeedA(tpl.seedA ?? '');
         setSeedB(tpl.seedB ?? '');
         setSponsorLogos(Array.isArray(tpl.sponsorLogos) ? tpl.sponsorLogos : []);
+        setOverlays(Array.isArray(tpl.overlays) ? tpl.overlays : []);
+        setScoringConfigBase(tpl.scoringConfig ?? {});
         if (tpl.commonConfig && Object.keys(tpl.commonConfig).length) {
           setCommonConfig(prev => {
             const base = defaultCommonConfig();
@@ -164,7 +185,7 @@ export default function TemplateEditorScreen({route, navigation}) {
         setResolutionLabel(r?.label ?? null);
         setBitrate(tpl.videoBitrate ?? null);
       })
-      .catch(e => dialog.alert('Load failed', e?.message || 'Could not load template.'))
+      .catch(e => dialog.alert('Load failed', e?.message || 'Could not load stream.'))
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [isEdit, templateId]);
@@ -206,15 +227,54 @@ export default function TemplateEditorScreen({route, navigation}) {
     setSponsorLogos(prev => prev.filter(u => u !== url));
   }, []);
 
+  // Adding from the library: scoreboards swap the board; everything else
+  // appends a layer. The first non-board add materialises the stack with the
+  // current scoreboard so the board always renders on stream.
+  const addOverlayFromLibrary = useCallback(
+    id => {
+      const item = getCatalogItem(id);
+      if (!item) return;
+      if (item.category === 'scoreboard') {
+        setScoreboardId(id);
+        setOverlays(prev => prev.map(o => (o.category === 'scoreboard' ? {...o, catalogId: id} : o)));
+        return;
+      }
+      setOverlays(prev => {
+        const inst = createOverlayInstance(id);
+        if (!inst) return prev;
+        if (prev.length) return [...prev, inst];
+        const sb = createOverlayInstance(scoreboardId);
+        return sb ? [sb, inst] : [inst];
+      });
+    },
+    [scoreboardId],
+  );
+
+  const removeOverlayLayer = useCallback(instanceId => {
+    setOverlays(prev => prev.filter(o => o.instanceId !== instanceId));
+  }, []);
+
+  const extraOverlays = overlays.filter(o => o.category !== 'scoreboard');
+
   const handleSave = useCallback(async () => {
     if (!name.trim()) {
-      dialog.alert('Missing name', 'Give your template a name.');
+      dialog.alert('Missing name', 'Give your stream a name.');
       return;
     }
     setBusy(true);
     try {
       const resolution = RESOLUTION_OPTIONS.find(r => r.label === resolutionLabel);
+      // Keep the stack's scoreboard layer in lockstep with the picked board.
+      let syncedOverlays = isCommon
+        ? overlays
+        : overlays.map(o => (o.category === 'scoreboard' ? {...o, catalogId: scoreboardId} : o));
+      if (!isCommon && syncedOverlays.length && !syncedOverlays.some(o => o.category === 'scoreboard')) {
+        const sb = createOverlayInstance(scoreboardId);
+        if (sb) syncedOverlays = [sb, ...syncedOverlays];
+      }
       const payload = {
+        overlays: syncedOverlays,
+        scoringConfig: isCommon ? {} : {...scoringConfigBase, goldenPoint, setsToWin},
         name: name.trim(),
         streamType,
         sport: isCommon ? null : sport,
@@ -244,7 +304,7 @@ export default function TemplateEditorScreen({route, navigation}) {
       else await createTemplate(payload);
       navigation.goBack();
     } catch (e) {
-      dialog.alert('Save failed', e?.message || 'Could not save template.');
+      dialog.alert('Save failed', e?.message || 'Could not save stream.');
     } finally {
       setBusy(false);
     }
@@ -252,7 +312,7 @@ export default function TemplateEditorScreen({route, navigation}) {
     isEdit, templateId, name, streamType, sport, isCommon, teamA, teamB, scoreboardId,
     goldenPoint, setsToWin, flagA, flagB, seedA, seedB, sponsorLogos, commonConfig,
     teamALogoUrl, teamBLogoUrl, teamAColor, teamBColor,
-    streamPlatform, streamHandle, resolutionLabel, bitrate,
+    streamPlatform, streamHandle, resolutionLabel, bitrate, overlays, scoringConfigBase,
     navigation,
   ]);
 
@@ -269,7 +329,7 @@ export default function TemplateEditorScreen({route, navigation}) {
   return (
     <Screen backdrop>
       <ScreenHeader
-        title={isEdit ? 'Edit Template' : 'New Template'}
+        title={isEdit ? 'Stream Settings' : 'New Stream'}
         onBack={() => navigation.goBack()}
       />
 
@@ -280,7 +340,7 @@ export default function TemplateEditorScreen({route, navigation}) {
         keyboardShouldPersistTaps="handled">
         <Reveal delay={0}>
         <Card>
-          <SectionLabel>TEMPLATE NAME</SectionLabel>
+          <SectionLabel>STREAM NAME</SectionLabel>
           <TextField
             placeholder="e.g. Tuesday Club Match"
             value={name}
@@ -304,12 +364,66 @@ export default function TemplateEditorScreen({route, navigation}) {
                   <Chip key={s.id} label={s.label} active={sport === s.id} onPress={() => changeSport(s.id)} />
                 ))}
               </ChipRow>
-              <ListRow
-                icon={<LayersIcon size={19} color={t.accent} />}
-                label="Scoreboard"
-                value={scoreboardOptions.find(o => o.value === scoreboardId)?.label ?? 'Default'}
+              <SectionLabel tone="sub">Overlays</SectionLabel>
+              <TouchableOpacity
                 onPress={() => setEditorPicker('scoreboard')}
-              />
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Change scoreboard"
+                style={[styles.sbCard, {backgroundColor: t.surfaceMuted, borderColor: t.border}]}>
+                <View style={styles.sbThumb} pointerEvents="none">
+                  <ScoreboardPreview scoreboardId={scoreboardId} sport={sport} width={230} />
+                </View>
+                <View style={styles.sbMetaRow}>
+                  <View style={styles.sbMetaText}>
+                    <Text style={[styles.sbName, {color: t.text}]}>
+                      {scoreboardOptions.find(o => o.value === scoreboardId)?.label ?? 'Scoreboard'}
+                    </Text>
+                    <Text style={[styles.sbSub, {color: t.textSubtle}]}>Scoreboard</Text>
+                  </View>
+                  <Text style={[styles.sbChange, {color: t.accent}]}>Change</Text>
+                  <ChevronRightIcon size={17} color={t.accent} />
+                </View>
+              </TouchableOpacity>
+
+              {extraOverlays.map(o => {
+                const item = getCatalogItem(o.catalogId);
+                return (
+                  <View
+                    key={o.instanceId}
+                    style={[styles.layerRow, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+                    <LayersIcon size={17} color={t.accent} />
+                    <View style={styles.layerText}>
+                      <Text style={[styles.layerName, {color: t.text}]} numberOfLines={1}>
+                        {item?.name ?? o.catalogId}
+                      </Text>
+                      <Text style={[styles.layerCat, {color: t.textSubtle}]}>
+                        {(item?.category ?? 'overlay').toUpperCase()}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => removeOverlayLayer(o.instanceId)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove overlay"
+                      hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                      <TrashIcon size={17} color={t.danger} />
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+
+              <TouchableOpacity
+                onPress={() => setLibraryOpen(true)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                style={[styles.addOverlayBtn, {borderColor: t.accent, backgroundColor: t.glowSoft}]}>
+                <PlusIcon size={18} color={t.accent} strokeWidth={2.4} />
+                <Text style={[styles.addOverlayText, {color: t.accent}]}>Add Overlay</Text>
+              </TouchableOpacity>
+              <HelperText>
+                Lower thirds, sponsor cards and titles are composited into your stream along with the
+                scoreboard.
+              </HelperText>
             </>
           ) : (
             <HelperText>Common streams skip teams and scoring — pick the broadcast graphics below.</HelperText>
@@ -454,7 +568,7 @@ export default function TemplateEditorScreen({route, navigation}) {
         <Card>
           <SectionLabel>STREAM PRESET (OPTIONAL)</SectionLabel>
           <HelperText>
-            Picking these here means starting from this template jumps you straight into
+            Picking these here means starting from this stream jumps you straight into
             your usual platform and quality. Stream keys stay in the device Keychain.
           </HelperText>
 
@@ -499,7 +613,7 @@ export default function TemplateEditorScreen({route, navigation}) {
         <Button
           variant="primary"
           size="lg"
-          label={isEdit ? 'Save Changes' : 'Create Template'}
+          label={isEdit ? 'Save Changes' : 'Create Stream'}
           loading={busy}
           onPress={handleSave}
         />
@@ -618,6 +732,14 @@ export default function TemplateEditorScreen({route, navigation}) {
         selectedUrl={flagPicker === 'A' ? flagA : flagB}
         onSelect={onPickFlag}
       />
+
+      <OverlayLibrarySheet
+        visible={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        sport={sport}
+        addedIds={[scoreboardId, ...overlays.map(o => o.catalogId)]}
+        onAdd={addOverlayFromLibrary}
+      />
     </Screen>
   );
 }
@@ -691,6 +813,10 @@ function FlagControl({flag, onChoose, onClear}) {
 
 function ColorRow({selected, onSelect}) {
   const {palette: t} = useTheme();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // A colour set via the picker that isn't in the curated set lives on the
+  // palette swatch itself, which doubles as the "open picker" button.
+  const isCustom = !!selected && !COLOR_SWATCHES.includes(selected);
   return (
     <View style={styles.swatchRow}>
       {COLOR_SWATCHES.map((c, i) => {
@@ -716,6 +842,33 @@ function ColorRow({selected, onSelect}) {
           </TouchableOpacity>
         );
       })}
+      <TouchableOpacity
+        onPress={() => setPickerOpen(true)}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel="Custom colour"
+        accessibilityState={{selected: isCustom}}
+        style={[
+          styles.swatch,
+          isCustom
+            ? [{backgroundColor: selected, borderColor: t.accent}, styles.swatchSelected]
+            : [styles.swatchEmpty, {backgroundColor: t.surfaceMuted, borderColor: t.borderStrong}],
+        ]}>
+        {isCustom ? (
+          <CheckIcon size={14} color={isLightColor(selected) ? '#000' : '#fff'} strokeWidth={3} />
+        ) : (
+          <PaletteIcon size={15} color={t.textMuted} />
+        )}
+      </TouchableOpacity>
+      <ColorPickerSheet
+        visible={pickerOpen}
+        initialColor={selected || t.accent}
+        onClose={() => setPickerOpen(false)}
+        onConfirm={c => {
+          onSelect(c);
+          setPickerOpen(false);
+        }}
+      />
     </View>
   );
 }

@@ -15,14 +15,16 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../theme/ThemeContext';
-import {TextField, PlusIcon} from '../../components/ui';
+import {TextField, PlusIcon, dialog} from '../../components/ui';
 import {listTeams, createTeam} from './data';
+import {useSubscription} from '../billing/SubscriptionContext';
+import {limitFor, planLabel} from '../billing/config';
 
 // Search / select / create-one team picker, presented as a bottom sheet.
 // Returns the chosen team object via onSelect (incl. a freshly-created one).
 //
 //   <TeamPicker visible={open} title="Select Team A" onSelect={t => …} onClose={…} />
-export default function TeamPicker({visible, title = 'Select team', onSelect, onClose}) {
+export default function TeamPicker({visible, title = 'Select team', sport = 'padel', onSelect, onClose}) {
   const {palette: t} = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -75,11 +77,20 @@ export default function TeamPicker({visible, title = 'Select team', onSelect, on
   const exactExists = teams.some(tm => tm.name.toLowerCase() === trimmed.toLowerCase());
   const showCreate = trimmed.length > 0 && !exactExists;
 
+  const {plan} = useSubscription();
   const handleCreate = useCallback(async () => {
     if (!trimmed) return;
+    const limit = limitFor(plan, 'teams');
+    if (teams.length >= limit) {
+      dialog.alert(
+        'Team limit reached',
+        `The ${planLabel(plan)} plan includes ${limit} teams. Upgrade from Settings → Subscription to add more.`,
+      );
+      return;
+    }
     setCreating(true);
     try {
-      const team = await createTeam({name: trimmed, sport: 'padel'});
+      const team = await createTeam({name: trimmed, sport});
       onSelect(team);
     } catch (e) {
       // surface minimal — keep the sheet open on failure
@@ -87,7 +98,7 @@ export default function TeamPicker({visible, title = 'Select team', onSelect, on
       return;
     }
     setCreating(false);
-  }, [trimmed, onSelect]);
+  }, [trimmed, sport, plan, teams.length, onSelect]);
 
   if (!mounted) return null;
 

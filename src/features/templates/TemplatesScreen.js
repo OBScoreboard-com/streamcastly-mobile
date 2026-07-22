@@ -7,11 +7,19 @@ import {
   ActivityIndicator,
   RefreshControl,
   Image,
+  Modal,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {getTemplate as getScoreboardTemplate} from '../../components/scoreboards';
-import {getSport} from '../streaming/scoring';
-import {listTemplates, deleteTemplate, subscribeTemplates} from './data';
+import {getSport, SPORT_LIST} from '../streaming/scoring';
+import {listTemplates, deleteTemplate, subscribeTemplates, createTemplate} from './data';
+import {maybeSeedFirstTemplate, consumePlanIntent} from '../onboarding/profile';
+import {useSubscription} from '../billing/SubscriptionContext';
+import {limitFor, planLabel, isBillingConfigured} from '../billing/config';
 import {PlatformGlyph} from '../streaming/platformIcons';
 import {useTheme} from '../../theme/ThemeContext';
 import {
@@ -29,6 +37,9 @@ import {
   LayersIcon,
   EditIcon,
   TrashIcon,
+  TextField,
+  SectionLabel,
+  CloseIcon,
   dialog,
 } from '../../components/ui';
 import styles from './TemplatesScreen.styles';
@@ -56,9 +67,16 @@ export default function TemplatesScreen({navigation}) {
 
   const load = useCallback(async () => {
     try {
-      setTemplates(await listTemplates());
+      let rows = await listTemplates();
+      // First sign-in after onboarding: turn the funnel answers into the
+      // user's first template so the promised personalized setup is real.
+      if (rows.length === 0) {
+        const seeded = await maybeSeedFirstTemplate();
+        if (seeded) rows = [seeded];
+      }
+      setTemplates(rows);
     } catch (e) {
-      dialog.alert('Load failed', e?.message || 'Could not load templates.');
+      dialog.alert('Load failed', e?.message || 'Could not load streams.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -111,7 +129,7 @@ export default function TemplatesScreen({navigation}) {
   );
 
   const handleDelete = useCallback(tpl => {
-    dialog.alert('Delete template', `Delete "${tpl.name}"?`, [
+    dialog.alert('Delete stream', `Delete "${tpl.name}"?`, [
       {text: 'Cancel', style: 'cancel'},
       {
         text: 'Delete',
@@ -121,7 +139,7 @@ export default function TemplatesScreen({navigation}) {
             await deleteTemplate(tpl.id);
             setTemplates(prev => prev.filter(x => x.id !== tpl.id));
           } catch (e) {
-            dialog.alert('Delete failed', e?.message || 'Could not delete template.');
+            dialog.alert('Delete failed', e?.message || 'Could not delete stream.');
           }
         },
       },
@@ -152,11 +170,49 @@ export default function TemplatesScreen({navigation}) {
     [t],
   );
 
+  const {plan} = useSubscription();
+
+  // Onboarding's pricing pick becomes a real purchase: hand off to the paywall
+  // once, on first arrival after sign-in (no-op until billing is configured).
+  useEffect(() => {
+    (async () => {
+      const intent = await consumePlanIntent();
+      if (intent && isBillingConfigured()) navigation.navigate('Paywall');
+    })();
+  }, [navigation]);
+
+  // Plan gate for creating streams. At the limit → upsell into the paywall.
+  const guardCreate = useCallback(() => {
+    const limit = limitFor(plan, 'streams');
+    if (templates.length >= limit) {
+      dialog.alert(
+        'Stream limit reached',
+        `The ${planLabel(plan)} plan includes ${limit} stream${limit === 1 ? '' : 's'}. Upgrade to create more.`,
+        [
+          {text: 'Not now', style: 'cancel'},
+          {text: 'View plans', onPress: () => navigation.navigate('Paywall')},
+        ],
+      );
+      return false;
+    }
+    return true;
+  }, [plan, templates.length, navigation]);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const onQuickCreated = useCallback(
+    tpl => {
+      setCreateOpen(false);
+      setTemplates(prev => [tpl, ...prev]);
+      navigation.navigate('StreamDetail', {templateId: tpl.id});
+    },
+    [navigation],
+  );
+
   const headerRight = (
     <IconButton
       icon={<PlusIcon color={t.text} />}
-      accessibilityLabel="New template"
-      onPress={() => navigation.navigate('TemplateEditor')}
+      accessibilityLabel="New stream"
+      onPress={() => guardCreate() && setCreateOpen(true)}
     />
   );
 
@@ -164,8 +220,8 @@ export default function TemplatesScreen({navigation}) {
     <Screen backdrop tabBar>
       <ScreenHeader
         align="left"
-        title="Match Templates"
-        subtitle="Tap a preset to start streaming."
+        title="Your Streams"
+        subtitle="Create a stream, add overlays, go live."
         right={headerRight}
       />
 
@@ -191,17 +247,17 @@ export default function TemplatesScreen({navigation}) {
       ) : templates.length === 0 ? (
         <EmptyState
           icon={<LayersIcon size={40} color={t.accent} strokeWidth={1.75} />}
-          title="No templates yet"
-          subtitle="Create a preset (team names, scoring config, overlay) so you can jump straight to a stream next time.">
+          title="No streams yet"
+          subtitle="Name it, pick your sport, and you're in — teams, overlays and scoring live inside the stream.">
           <Button
             size="lg"
-            label="Create your first template"
-            onPress={() => navigation.navigate('TemplateEditor')}
+            label="Create your first stream"
+            onPress={() => guardCreate() && setCreateOpen(true)}
           />
           <Button
             variant="secondary"
             size="lg"
-            label="Quick start without a template"
+            label="Quick start without saving"
             onPress={handleQuickStart}
           />
         </EmptyState>
@@ -380,12 +436,152 @@ export default function TemplatesScreen({navigation}) {
           })}
           <Button
             variant="secondary"
-            label="Quick start (no template)"
+            label="Quick start (don't save)"
             onPress={handleQuickStart}
             style={styles.quickBtn}
           />
         </ScrollView>
       )}
+
+      <QuickCreateSheet
+        visible={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={onQuickCreated}
+        onCommonPress={() => {
+          setCreateOpen(false);
+          navigation.navigate('TemplateEditor');
+        }}
+      />
     </Screen>
+  );
+}
+
+// Web-style quick create: name + sport (+ optional description) and you're in
+// the Stream Detail hub with a draft. Everything else — teams, overlays,
+// scoring, quality — is configured there, not up front.
+function QuickCreateSheet({visible, onClose, onCreated, onCommonPress}) {
+  const {palette: t} = useTheme();
+  const insets = useSafeAreaInsets();
+  const [name, setName] = useState('');
+  const [sport, setSport] = useState('padel');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setName('');
+      setSport('padel');
+      setDescription('');
+      setBusy(false);
+    }
+  }, [visible]);
+
+  const create = async () => {
+    if (!name.trim()) {
+      dialog.alert('Missing name', 'Give your stream a name.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const tpl = await createTemplate({
+        name: name.trim(),
+        description: description.trim() || null,
+        streamType: 'sports',
+        sport,
+        scoreboardId: getSport(sport).defaultScoreboardId,
+        goldenPoint: false,
+        setsToWin: 2,
+      });
+      onCreated(tpl);
+    } catch (e) {
+      dialog.alert('Create failed', e?.message || 'Could not create the stream.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+      <View style={styles.sheetFill}>
+        <Pressable
+          style={[styles.sheetVeil, {backgroundColor: t.overlay}]}
+          onPress={onClose}
+          accessibilityLabel="Dismiss"
+        />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          pointerEvents="box-none"
+          style={styles.sheetKav}>
+          <View
+            style={[
+              styles.sheetPanel,
+              {
+                backgroundColor: t.elevated,
+                borderColor: t.hairline,
+                paddingBottom: insets.bottom + 16,
+              },
+            ]}>
+            <View style={[styles.sheetGrabber, {backgroundColor: t.border}]} />
+            <View style={styles.sheetTitleRow}>
+              <Text style={[styles.sheetTitle, {color: t.text}]}>New Stream</Text>
+              <TouchableOpacity
+                onPress={onClose}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
+                style={[styles.sheetClose, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+                <CloseIcon size={17} color={t.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <SectionLabel tone="sub">Name</SectionLabel>
+            <TextField
+              value={name}
+              onChangeText={setName}
+              placeholder="e.g. Tuesday Club Match"
+              autoFocus
+              autoCapitalize="words"
+              returnKeyType="next"
+            />
+
+            <SectionLabel tone="sub">Sport</SectionLabel>
+            <ChipRow>
+              {SPORT_LIST.map(s => (
+                <Chip key={s.id} label={s.label} active={sport === s.id} onPress={() => setSport(s.id)} />
+              ))}
+            </ChipRow>
+
+            <SectionLabel tone="sub">Description (optional)</SectionLabel>
+            <TextField
+              value={description}
+              onChangeText={setDescription}
+              placeholder="What's this stream for?"
+            />
+
+            <Button
+              variant="primary"
+              size="lg"
+              label="Create Stream"
+              onPress={create}
+              loading={busy}
+              style={styles.sheetCta}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Need a common (non-sport) stream?"
+              onPress={onCommonPress}
+              style={styles.sheetGhost}
+            />
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
   );
 }

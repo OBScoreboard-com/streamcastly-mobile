@@ -39,6 +39,7 @@ const DARK = {
   info: '#64748B',       // slate, secondary highlights
   success: '#22C55E',
   danger: '#EF4444',     // Go Live / destructive (vivid)
+  gold: '#FF9F0A',       // rating stars / celebratory highlights
   inputBg: '#141B23',
   placeholder: '#8A97A5',
   overlay: 'rgba(5,9,13,0.72)',
@@ -74,6 +75,7 @@ const LIGHT = {
   info: '#64748B',
   success: '#16A34A',
   danger: '#DC2626',
+  gold: '#F59F00',
   inputBg: '#FFFFFF',
   placeholder: '#94A3B8',
   overlay: 'rgba(15,23,42,0.40)',

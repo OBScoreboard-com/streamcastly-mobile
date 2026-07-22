@@ -51,6 +51,10 @@ const BroadcastViolet = forwardRef(function BroadcastViolet(
     flagB = null,
     seedA = null,
     seedB = null,
+    teamAColor = null,
+    teamBColor = null,
+    logoA = null,
+    logoB = null,
     width = 480,
     animated = true,
   },
@@ -84,8 +88,19 @@ const BroadcastViolet = forwardRef(function BroadcastViolet(
         {/* White divider before the final cell */}
         <Rect x="528" y={top} width="5" height="66" fill="#fff" />
 
-        {flag ? <FlagMark flag={flag} x={18} y={center(i) + 12} fontSize={36} /> : null}
-        <SvgText x={flag ? NAME_X : 24} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
+        {(i === 0 ? teamAColor : teamBColor) ? (
+          <Rect x="0" y={top} width="7" height="66" fill={i === 0 ? teamAColor : teamBColor} />
+        ) : null}
+        {(flag || (i === 0 ? logoA : logoB)) ? (
+          <FlagMark
+            flag={flag || (i === 0 ? logoA : logoB)}
+            square={!flag}
+            x={18}
+            y={center(i) + 12}
+            fontSize={36}
+          />
+        ) : null}
+        <SvgText x={flag || (i === 0 ? logoA : logoB) ? NAME_X : 24} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
           {fitName(name)}
           {seed ? <SvgText fill={ARROW} fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}
         </SvgText>

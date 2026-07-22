@@ -16,6 +16,10 @@ import {
 } from '../../components/ui';
 import styles from './CommonOverlaysScreen.styles';
 
+// The preview mimics the encoded video frame, so it stays broadcast-dark in
+// both themes (same rationale as the live StreamScreen).
+const PREVIEW_BG = '#0b0e16';
+
 // Merge any saved config (from a common template) over the registry defaults.
 function seedConfig(prefillConfig) {
   const base = defaultCommonConfig();
@@ -69,7 +73,7 @@ export default function CommonOverlaysScreen({route, navigation}) {
       />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Live preview */}
-        <View style={[styles.preview, {backgroundColor: '#0b0e16', borderColor: t.hairline}]}>
+        <View style={[styles.preview, {backgroundColor: PREVIEW_BG, borderColor: t.hairline}]}>
           <CommonOverlayLayer config={config} tick={5} triggers={previewTriggers} width={previewW} />
         </View>
         <HelperText>Toggle the graphics you want. Timed and triggered overlays activate while you’re live.</HelperText>

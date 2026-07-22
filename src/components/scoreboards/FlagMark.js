@@ -14,11 +14,13 @@ export function isImageFlag(flag) {
   return typeof flag === 'string' && /^https?:\/\//.test(flag);
 }
 
-export default function FlagMark({flag, x, y, fontSize = 34, ...textProps}) {
+// `square` draws the image in a 1:1 box — used when the mark is a team crest
+// rather than a landscape flag.
+export default function FlagMark({flag, x, y, fontSize = 34, square = false, ...textProps}) {
   if (!flag) return null;
   if (isImageFlag(flag)) {
     const size = Number(fontSize) || 34;
-    const w = Math.round(size * 1.34);
+    const w = square ? size : Math.round(size * 1.34);
     return (
       <SvgImage
         href={{uri: flag}}

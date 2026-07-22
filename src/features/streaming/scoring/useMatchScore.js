@@ -27,6 +27,8 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
       configOverrides.gamesToWin,
       configOverrides.pointsToWin,
       configOverrides.initialServer,
+      configOverrides.tiebreak,
+      configOverrides.tiebreakTo,
     ],
   );
 
@@ -78,6 +80,20 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
     setLastEvent(null);
   }, [engine, config]);
 
+  // Manual state override (score correction, switch server, quick-set states).
+  // Snapshots like awardPoint so a bad edit is one Undo away. Accepts either a
+  // state object or an updater fn receiving the current state.
+  const applyState = useCallback(
+    next => {
+      const resolved = typeof next === 'function' ? next(present) : next;
+      if (!resolved || resolved === present) return;
+      setPast(p => [...p, present]);
+      setPresent(resolved);
+      setFuture([]);
+    },
+    [present],
+  );
+
   const display = useMemo(
     () => engine.displayPoints(present, config),
     [engine, present, config],
@@ -98,6 +114,7 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
     undo,
     redo,
     reset,
+    applyState,
     canUndo: past.length > 0,
     canRedo: future.length > 0,
     lastEvent,

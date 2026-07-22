@@ -87,7 +87,7 @@ const StreamStartingMinimal = forwardRef(function StreamStartingMinimal(
         </Svg>
 
         <View style={styles.center} pointerEvents="none">
-          <View style={[styles.badge, { backgroundColor: t.badgeBg, marginBottom: 6 }]}>
+          <View style={[styles.badge, { backgroundColor: t.badgeBg }]}>
             <View style={[styles.dot, { backgroundColor: t.dotColor }]} />
             <Text style={[styles.badgeText, { color: t.badgeText }]}>UPCOMING</Text>
           </View>
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   fill: { ...StyleSheet.absoluteFillObject },
   fullBleed: { borderRadius: 0 },
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40 },
-  badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 },
+  badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, marginBottom: 6 },
   dot: { width: 6, height: 6, borderRadius: 3, marginRight: 6 },
   badgeText: { fontFamily: FONT_FAMILY, fontWeight: '700', fontSize: 10, letterSpacing: 1 },
   time: { color: '#ffffff', fontFamily: FONT_FAMILY, fontWeight: '900', letterSpacing: 1, marginBottom: 2 },

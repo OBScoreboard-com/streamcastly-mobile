@@ -8,6 +8,8 @@ import {
   Modal,
 } from 'react-native';
 import {useAuth} from '../auth/AuthContext';
+import {useSubscription} from '../billing/SubscriptionContext';
+import {BILLING_ENABLED, planLabel} from '../billing/config';
 import {PLATFORMS} from '../streaming/platforms';
 import {PlatformGlyph} from '../streaming/platformIcons';
 import {loadStreamKey, saveStreamKey, deleteStreamKey} from '../../utils/secureStorage';
@@ -112,6 +114,7 @@ function ProfileHeader({user, t}) {
 
 export default function SettingsScreen({navigation}) {
   const {user, signOut} = useAuth();
+  const {plan} = useSubscription();
   const {palette: t, mode: themeMode, setMode: setThemeMode} = useTheme();
   const [busy, setBusy] = useState(false);
 
@@ -236,6 +239,22 @@ export default function SettingsScreen({navigation}) {
           <ProfileHeader user={user} t={t} />
         </Reveal>
 
+        {/* ── Subscription — hidden while billing is parked (see
+            billing/config.js BILLING_ENABLED). ───────────────────── */}
+        {BILLING_ENABLED ? (
+          <Reveal delay={40}>
+          <Card>
+            <SectionLabel>SUBSCRIPTION</SectionLabel>
+            <ListRow
+              icon={<TrophyIcon size={19} color={t.accent} />}
+              label="Current plan"
+              value={planLabel(plan)}
+              onPress={() => navigation.navigate('Paywall')}
+            />
+          </Card>
+          </Reveal>
+        ) : null}
+
         {/* ── Streaming ──────────────────────────────────────────── */}
         <Reveal delay={60}>
         <Card>
@@ -252,7 +271,7 @@ export default function SettingsScreen({navigation}) {
         <Reveal delay={110}>
         <Card>
           <SectionLabel>DEFAULTS</SectionLabel>
-          <HelperText>Used when you start a stream without a template.</HelperText>
+          <HelperText>Used when you quick-start a stream without saved settings.</HelperText>
           {!prefsLoaded ? (
             <ActivityIndicator color={t.accent} style={styles.prefsSpinner} />
           ) : (

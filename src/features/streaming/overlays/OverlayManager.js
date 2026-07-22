@@ -16,6 +16,7 @@ import {
   GripIcon,
   EditIcon,
   TrashIcon,
+  PlusIcon,
 } from '../../../components/ui';
 import styles from './OverlayManager.styles';
 
@@ -277,14 +278,32 @@ export default function OverlayManager({
 
       <View style={styles.header}>
         <Text style={[styles.headerTitle, {color: t.textSubtle}]}>LAYERS</Text>
-        <Button variant="secondary" size="sm" label="+ Add" onPress={onAddPress} />
+        <Button variant="primary" size="sm" onPress={onAddPress} accessibilityLabel="Add overlay">
+          <View style={styles.addBtnInner}>
+            <PlusIcon size={15} color={t.accentOn} strokeWidth={2.6} />
+            <Text style={[styles.addBtnText, {color: t.accentOn}]}>Add Overlay</Text>
+          </View>
+        </Button>
       </View>
 
       {stack.length === 0 ? (
         <View style={styles.emptyWrap}>
           <Text style={[styles.emptyText, {color: t.textSubtle}]}>
-            No overlays yet. Tap “+ Add” to choose a scoreboard or graphic.
+            No overlays yet — add a scoreboard, lower third or sponsor card.
           </Text>
+          <Button
+            variant="primary"
+            size="lg"
+            onPress={onAddPress}
+            accessibilityLabel="Add your first overlay"
+            style={styles.emptyAddBtn}>
+            <View style={styles.addBtnInner}>
+              <PlusIcon size={18} color={t.accentOn} strokeWidth={2.6} />
+              <Text style={[styles.addBtnText, styles.addBtnTextLg, {color: t.accentOn}]}>
+                Add Your First Overlay
+              </Text>
+            </View>
+          </Button>
         </View>
       ) : (
         <>

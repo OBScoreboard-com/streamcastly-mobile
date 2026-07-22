@@ -2,6 +2,7 @@ import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Svg, {
   Path,
+  Rect,
   Circle,
   Text as SvgText,
   Defs,
@@ -50,6 +51,10 @@ const BroadcastDark = forwardRef(function BroadcastDark(
     flagB = null,
     seedA = null,
     seedB = null,
+    teamAColor = null,
+    teamBColor = null,
+    logoA = null,
+    logoB = null,
     width = 480,
     animated = true,
   },
@@ -84,10 +89,18 @@ const BroadcastDark = forwardRef(function BroadcastDark(
     );
   };
 
-  const renderRow = (name, seed, flag, i, serving) => (
+  // Team crest fills the flag slot when no flag is set — same geometry either way.
+  const renderRow = (name, seed, flag, i, serving, color, logo) => {
+    const mark = flag || logo;
+    return (
     <React.Fragment key={i}>
-      {flag ? <FlagMark flag={flag} x={24} y={nameY(i)} fontSize={34} /> : null}
-      <SvgText x={flag ? NAME_X : 30} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
+      {color ? (
+        <Rect x="13" y={i === 0 ? 15 : 80} width="6" height="55" rx="2" fill={color} />
+      ) : null}
+      {mark ? (
+        <FlagMark flag={mark} square={!flag} x={color ? 26 : 24} y={nameY(i)} fontSize={34} />
+      ) : null}
+      <SvgText x={mark ? NAME_X : color ? 30 : 30} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
         {fitName(name)}
         {seed ? <SvgText fill="#bdbdbd" fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}
       </SvgText>
@@ -99,7 +112,8 @@ const BroadcastDark = forwardRef(function BroadcastDark(
       ) : null}
       {renderScores(i)}
     </React.Fragment>
-  );
+    );
+  };
 
   return (
     <AnimatedEntrance enabled={animated} from="bottom" style={{width, height}}>
@@ -133,8 +147,8 @@ const BroadcastDark = forwardRef(function BroadcastDark(
           <Path fill="#fff" stroke="#000" strokeWidth="4" d="M575 11c12.703 0 23 10.297 23 23v39h-56V11h33Z" />
           <Path fill="#fff" stroke="#000" strokeWidth="4" d="M598 77v39c0 12.703-10.297 23-23 23h-33V77h56Z" />
 
-          {renderRow(teamA, seedA, flagA, 0, servingTeam === 'A')}
-          {renderRow(teamB, seedB, flagB, 1, servingTeam === 'B')}
+          {renderRow(teamA, seedA, flagA, 0, servingTeam === 'A', teamAColor, logoA)}
+          {renderRow(teamB, seedB, flagB, 1, servingTeam === 'B', teamBColor, logoB)}
         </Svg>
 
         {/* Pulse over the serving row's donut. */}

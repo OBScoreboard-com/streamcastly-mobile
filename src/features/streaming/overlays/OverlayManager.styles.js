@@ -79,8 +79,12 @@ export default StyleSheet.create({
   layerBtns: {flexDirection: 'row', alignItems: 'center', gap: 2},
   iconBtn: {padding: 6, borderRadius: 8},
 
-  emptyWrap: {paddingVertical: 24, alignItems: 'center'},
+  emptyWrap: {paddingVertical: 20, alignItems: 'center'},
   emptyText: {fontSize: 13, textAlign: 'center'},
+  addBtnInner: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  addBtnText: {fontSize: 13, fontWeight: '800', letterSpacing: 0.4},
+  addBtnTextLg: {fontSize: 15},
+  emptyAddBtn: {alignSelf: 'stretch', marginTop: 16},
 
   // Inspector
   inspector: {

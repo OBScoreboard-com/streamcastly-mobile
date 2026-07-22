@@ -24,15 +24,17 @@ import MatchHistoryScreen from '../features/history/MatchHistoryScreen';
 import TeamsScreen from '../features/teams/TeamsScreen';
 import MediaScreen from '../features/media/MediaScreen';
 import TeamEditorScreen from '../features/teams/TeamEditorScreen';
+import PaywallScreen from '../features/billing/PaywallScreen';
 import OnboardingScreen from '../features/onboarding/OnboardingScreen';
 import {useAuth} from '../features/auth/AuthContext';
 import {useTheme} from '../theme/ThemeContext';
 import {HomeIcon, TeamsIcon, HistoryIcon, SettingsIcon, ImageIcon} from '../components/ui';
+import {ONBOARDING_DONE_KEY} from '../utils/preferences';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-const ONBOARDING_KEY = 'pref:onboardingDone';
+const ONBOARDING_KEY = ONBOARDING_DONE_KEY;
 
 function tabIcon(routeName, color, size) {
   const props = {color, size: size ?? 23, strokeWidth: 2};
@@ -169,6 +171,7 @@ export default function AppNavigator() {
             options={{orientation: 'landscape', gestureEnabled: false}}
           />
           <Stack.Screen name="TeamEditor" component={TeamEditorScreen} options={{orientation: 'portrait'}} />
+          <Stack.Screen name="Paywall" component={PaywallScreen} options={{orientation: 'portrait'}} />
         </>
       ) : (
         <>
