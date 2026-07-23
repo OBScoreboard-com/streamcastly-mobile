@@ -128,8 +128,8 @@ const styles = StyleSheet.create({
   pillTitle: {fontSize: 13, fontWeight: '800', letterSpacing: 1.5},
   pillSub: {color: '#C5CFD9', fontSize: 12, fontWeight: '600', marginTop: 2},
   actions: {flexDirection: 'row', gap: 10, marginTop: 18},
-  btn: {paddingHorizontal: 22, paddingVertical: 11, borderRadius: 11},
+  btn: {paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999},
   btnPrimary: {backgroundColor: '#F23B47'},
   btnSecondary: {backgroundColor: '#1B232E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)'},
-  btnText: {color: '#fff', fontSize: 13, fontWeight: '800', letterSpacing: 1},
+  btnText: {color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 1},
 });

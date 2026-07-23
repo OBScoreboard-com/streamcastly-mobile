@@ -48,30 +48,6 @@ export default StyleSheet.create({
   sbName: {fontSize: 15, fontWeight: '700'},
   sbSub: {fontSize: 11.5, fontWeight: '600', letterSpacing: 0.6, marginTop: 1},
   sbChange: {fontSize: 13.5, fontWeight: '700'},
-  layerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    marginBottom: 10,
-  },
-  layerText: {flex: 1},
-  layerName: {fontSize: 14, fontWeight: '600'},
-  layerCat: {fontSize: 10.5, fontWeight: '700', letterSpacing: 0.8, marginTop: 1},
-  addOverlayBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1.5,
-    borderRadius: 12,
-    paddingVertical: 14,
-    marginTop: 2,
-  },
-  addOverlayText: {fontSize: 15, fontWeight: '800', letterSpacing: 0.3},
 
   swatchRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   swatch: {
@@ -87,13 +63,69 @@ export default StyleSheet.create({
   swatchSlash: {fontSize: 14},
 
   // Sponsor logos
-  sponsorRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4},
-  sponsorThumb: {width: 64, height: 40, borderRadius: 8, borderWidth: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
-  sponsorImg: {width: '100%', height: '100%'},
 
   // Common-overlay config list
   commonList: {gap: 14},
   commonHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   commonName: {fontSize: 15, fontWeight: '800'},
   multiline: {minHeight: 72, textAlignVertical: 'top'},
+
+  // ── New-stream wizard ──────────────────────────────────────────────
+  stepRail: {flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 14, gap: 4},
+  stepRailItem: {flex: 1, alignItems: 'center', gap: 5},
+  stepDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepDotText: {fontSize: 12, fontWeight: '800'},
+  stepDotLabel: {fontSize: 11, fontWeight: '700'},
+  stepConnector: {position: 'absolute', top: 13, left: '62%', right: -8, height: 2},
+
+  wizPreview: {
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    backgroundColor: '#0b0e16',
+    marginTop: 10,
+    marginBottom: 12,
+  },
+  wizPreviewImg: {resizeMode: 'cover'},
+  wizPreviewEmpty: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center'},
+  wizPreviewEmptyText: {
+    color: '#E6EDF5',
+    fontSize: 13,
+    fontWeight: '700',
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowRadius: 6,
+  },
+  wizFooter: {flexDirection: 'row', gap: 12},
+  wizBack: {flex: 1},
+  wizNext: {flex: 2},
+  setupCard: {gap: 18},
+  // Destination row — mirrors StreamSetupScreen's CONNECTION card.
+  destRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+  },
+  destGlyph: {width: 28, alignItems: 'center', justifyContent: 'center'},
+  destInfo: {flex: 1, gap: 3},
+  destTitle: {fontSize: 15, fontWeight: '700'},
+  destStatus: {fontSize: 12.5},
+  destAction: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+  },
+  destActionText: {fontSize: 13, fontWeight: '700'},
 });

@@ -15,27 +15,65 @@ export default StyleSheet.create({
   previewBadge: {position: 'absolute', top: 8, left: 8, zIndex: 2},
 
   // Preview
+  // 16:9 broadcast stage (height set inline from the measured width).
   preview: {
-    height: 150,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
-    alignItems: 'center',
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
     backgroundColor: '#0b0e16', // dark stage so overlays read like on camera
   },
-  previewBg: {flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center'},
   previewBgImage: {resizeMode: 'cover'},
-  previewEmpty: {fontSize: 13, fontWeight: '600'},
+  previewEmptyWrap: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewEmpty: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#E6EDF5',
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowRadius: 6,
+  },
+  // Source chip (CAMERA / PREVIEW) — fixed light-on-dark, it rides on video.
+  previewSourceBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    zIndex: 2,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  previewSourceLive: {backgroundColor: 'rgba(28,126,214,0.75)'},
+  previewSourceText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
 
   card: {gap: 14},
   field: {gap: 6},
 
-  slotRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  slotCrest: {width: 44, height: 44, borderRadius: 12, borderWidth: 1, resizeMode: 'cover'},
-  slotCrestEmpty: {alignItems: 'center', justifyContent: 'center'},
-  slotInitial: {fontSize: 17, fontWeight: '800'},
-  slotField: {flex: 1},
+  // Team branding columns (name / library pick / logo / colour / flag)
+  teamRow: {flexDirection: 'row', gap: 14},
+  teamCol: {flex: 1, gap: 8},
+  chooseTeamBtn: {alignSelf: 'flex-start'},
+  assetRow: {gap: 8},
+  assetPreview: {
+    height: 54,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  assetImage: {width: '100%', height: '100%', resizeMode: 'contain'},
+  assetPlaceholder: {fontSize: 11.5, fontWeight: '600'},
+  assetActions: {gap: 8},
 
   rallyNote: {fontSize: 13, lineHeight: 19},
 
@@ -48,4 +86,6 @@ export default StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   footerBtn: {flex: 1},
+  footerBtnInner: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8},
+  footerBtnText: {fontSize: 17, fontWeight: '800', letterSpacing: 0.3},
 });

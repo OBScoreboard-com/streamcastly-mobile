@@ -64,6 +64,7 @@ function rowToTemplate(r) {
     videoHeight: r.video_height ?? null,
     videoFps: r.video_fps ?? null,
     videoBitrate: r.video_bitrate ?? null,
+    lastStreamedAt: r.last_streamed_at ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -104,6 +105,7 @@ const PATCH_COLUMNS = {
   videoHeight: v => ({video_height: v ?? null}),
   videoFps: v => ({video_fps: v ?? null}),
   videoBitrate: v => ({video_bitrate: v ?? null}),
+  lastStreamedAt: v => ({last_streamed_at: v ?? null}),
 };
 
 export function templatePatchToRow(patch) {
@@ -170,7 +172,11 @@ export async function updateTemplateOverlay(id, {scoreboardId, overlayPosition})
 // swallow errors — we still throw here so a caller can log if it wants.
 export async function setTemplateStatus(id, status) {
   if (!id || !['draft', 'live', 'previous'].includes(status)) return;
-  const {error} = await supabase.from('templates').update({status}).eq('id', id);
+  // Going live also stamps last_streamed_at so Home can show "Last streamed …".
+  const patch = status === 'live'
+    ? {status, last_streamed_at: new Date().toISOString()}
+    : {status};
+  const {error} = await supabase.from('templates').update(patch).eq('id', id);
   if (error) throw error;
 }
 

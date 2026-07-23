@@ -78,7 +78,9 @@ const LIGHT = {
   gold: '#F59F00',
   inputBg: '#FFFFFF',
   placeholder: '#94A3B8',
-  overlay: 'rgba(15,23,42,0.40)',
+  // Scrim behind modals/sheets. Deep enough to clearly separate the sheet from
+  // the (light) page beneath it — 0.40 read as barely-there on white.
+  overlay: 'rgba(15,23,42,0.55)',
 
   gradientFrom: '#FFFFFF',
   gradientTo: '#EEF2F7',

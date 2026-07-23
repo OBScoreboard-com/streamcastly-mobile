@@ -6,7 +6,12 @@ import {
   ScrollView,
   ActivityIndicator,
   Modal,
+  Pressable,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAuth} from '../auth/AuthContext';
 import {useSubscription} from '../billing/SubscriptionContext';
 import {BILLING_ENABLED, planLabel} from '../billing/config';
@@ -38,6 +43,7 @@ import {
   BitrateIcon,
   TrophyIcon,
   LayersIcon,
+  TrashIcon,
   dialog,
 } from '../../components/ui';
 import pkg from '../../../package.json';
@@ -113,7 +119,7 @@ function ProfileHeader({user, t}) {
 }
 
 export default function SettingsScreen({navigation}) {
-  const {user, signOut} = useAuth();
+  const {user, signOut, deleteAccount} = useAuth();
   const {plan} = useSubscription();
   const {palette: t, mode: themeMode, setMode: setThemeMode} = useTheme();
   const [busy, setBusy] = useState(false);
@@ -205,6 +211,23 @@ export default function SettingsScreen({navigation}) {
       dialog.alert('Save failed', e?.message || 'Could not save preference.');
     }
   }, []);
+
+  // ── Delete account ──────────────────────────────────────────────────
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const handleDeleteAccount = useCallback(async () => {
+    try {
+      await deleteAccount();
+      // The auth listener swaps the navigator back to Login; the sheet unmounts
+      // with this screen, so there's nothing else to clean up here.
+    } catch (e) {
+      setDeleteOpen(false);
+      dialog.alert(
+        'Delete failed',
+        e?.message ||
+          'Could not delete your account. Check your connection and try again, or contact support.',
+      );
+    }
+  }, [deleteAccount]);
 
   // ── Sign out ────────────────────────────────────────────────────────
   const handleSignOut = () => {
@@ -399,7 +422,32 @@ export default function SettingsScreen({navigation}) {
             style={styles.signOut}
           />
         </Reveal>
+
+        {/* ── Danger zone ────────────────────────────────────────── */}
+        <Reveal delay={340}>
+          <Card style={[styles.dangerCard, {borderColor: t.danger}]}>
+            <SectionLabel>DANGER ZONE</SectionLabel>
+            <HelperText>
+              Deleting your account permanently removes your streams, teams, media and match
+              history. This can't be undone.
+            </HelperText>
+            <Button
+              variant="danger"
+              size="md"
+              label="Delete account"
+              onPress={() => setDeleteOpen(true)}
+              style={styles.deleteBtn}
+            />
+          </Card>
+        </Reveal>
       </ScrollView>
+
+      <DeleteAccountSheet
+        visible={deleteOpen}
+        email={user?.email}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={handleDeleteAccount}
+      />
 
       {/* ── Defaults pickers ──────────────────────────────────────── */}
       <OptionPickerSheet
@@ -500,5 +548,122 @@ export default function SettingsScreen({navigation}) {
         </View>
       </Modal>
     </Screen>
+  );
+}
+
+// Type-to-confirm deletion sheet. Account deletion is irreversible, so the
+// confirm button stays disabled until the user types DELETE — a deliberate
+// speed bump, not a decorative one.
+const CONFIRM_WORD = 'DELETE';
+
+function DeleteAccountSheet({visible, email, onClose, onConfirm}) {
+  const {palette: t} = useTheme();
+  const insets = useSafeAreaInsets();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setText('');
+      setBusy(false);
+    }
+  }, [visible]);
+
+  const armed = text.trim().toUpperCase() === CONFIRM_WORD;
+
+  const run = async () => {
+    if (!armed || busy) return;
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={busy ? undefined : onClose}
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+      <View style={styles.sheetFill}>
+        <Pressable
+          style={[StyleSheet.absoluteFill, {backgroundColor: t.overlay}]}
+          onPress={busy ? undefined : onClose}
+          accessibilityLabel="Dismiss"
+        />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          pointerEvents="box-none"
+          style={styles.sheetKav}>
+          <View
+            style={[
+              styles.sheetPanel,
+              {
+                backgroundColor: t.elevated,
+                borderColor: t.hairline,
+                paddingBottom: insets.bottom + 16,
+              },
+            ]}>
+            <View style={[styles.sheetGrabber, {backgroundColor: t.border}]} />
+
+            <View style={[styles.deleteIcon, {backgroundColor: t.surfaceMuted, borderColor: t.danger}]}>
+              <TrashIcon size={24} color={t.danger} />
+            </View>
+            <Text style={[styles.deleteTitle, {color: t.text}]}>Delete your account?</Text>
+            <Text style={[styles.deleteBody, {color: t.textMuted}]}>
+              This permanently deletes {email ? email : 'your account'} and everything in it:
+            </Text>
+
+            <View style={styles.deleteList}>
+              {['All your streams and overlays', 'Your teams and crests', 'Uploaded media', 'Match history'].map(
+                line => (
+                  <View key={line} style={styles.deleteListRow}>
+                    <View style={[styles.deleteBullet, {backgroundColor: t.danger}]} />
+                    <Text style={[styles.deleteListText, {color: t.textMuted}]}>{line}</Text>
+                  </View>
+                ),
+              )}
+            </View>
+
+            <Text style={[styles.deleteWarn, {color: t.textSubtle}]}>
+              This cannot be undone. If you have a paid subscription, cancel it in your app store
+              first — deleting the account here does not stop store billing.
+            </Text>
+
+            <SectionLabel tone="sub">{`Type ${CONFIRM_WORD} to confirm`}</SectionLabel>
+            <TextField
+              value={text}
+              onChangeText={setText}
+              placeholder={CONFIRM_WORD}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!busy}
+            />
+
+            <Button
+              variant="primary"
+              size="lg"
+              color={t.danger}
+              label="Delete my account"
+              onPress={run}
+              disabled={!armed}
+              loading={busy}
+              style={styles.deleteConfirmBtn}
+            />
+            <Button
+              variant="ghost"
+              size="md"
+              label="Cancel"
+              onPress={onClose}
+              disabled={busy}
+              style={styles.deleteCancelBtn}
+            />
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
   );
 }

@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -6,12 +6,17 @@ import {
   ScrollView,
   ActivityIndicator,
   ImageBackground,
+  StyleSheet,
   useWindowDimensions,
 } from 'react-native';
-import {getTemplate, updateTemplate} from './data';
+import { useFocusEffect } from '@react-navigation/native';
+import { getTemplate, updateTemplate } from './data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
 import TeamPicker from '../teams/TeamPicker';
-import {getSport} from '../streaming/scoring';
+import CameraPreviewView from '../streaming/CameraPreviewView';
+import useStreaming from '../streaming/useStreaming';
+import { ensureStreamPermissions } from '../streaming/permissions';
+import { getSport } from '../streaming/scoring';
 import {
   useOverlayStack,
   OverlayManager,
@@ -19,7 +24,7 @@ import {
   OverlayStackCanvas,
 } from '../streaming/overlays';
 import grassBg from '../../assets/images/padel-court-grass.jpg';
-import {useTheme} from '../../theme/ThemeContext';
+import { useTheme } from '../../theme/ThemeContext';
 import {
   Screen,
   ScreenHeader,
@@ -30,6 +35,8 @@ import {
   ChipRow,
   Button,
   FlagControl,
+  ColorSwatchRow,
+  ChevronRightIcon,
   dialog,
 } from '../../components/ui';
 import styles from './StreamDetailScreen.styles';
@@ -37,6 +44,7 @@ import styles from './StreamDetailScreen.styles';
 // Padel/tennis share tennis-style scoring (golden point + best-of-sets); the
 // rally sports are configured by their engine defaults (read-only here for now).
 const TENNIS_STYLE_SPORTS = ['padel', 'tennis'];
+
 const SETS_OPTIONS = [1, 2, 3];
 const POINTS_OPTIONS = [11, 15, 21];
 const GAMES_OPTIONS = [1, 2, 3, 4];
@@ -47,8 +55,8 @@ const GAMES_OPTIONS = [1, 2, 3, 4];
  * edits are immediate since nothing is live yet), basic match/scoring settings,
  * and a Go Live CTA that hands off to the existing streaming flow.
  */
-export default function StreamDetailScreen({route, navigation}) {
-  const {palette: t} = useTheme();
+export default function StreamDetailScreen({ route, navigation }) {
+  const { palette: t } = useTheme();
   const templateId = route?.params?.templateId;
 
   const [template, setTemplate] = useState(null);
@@ -61,6 +69,9 @@ export default function StreamDetailScreen({route, navigation}) {
   const [logoA, setLogoA] = useState(null);
   const [logoB, setLogoB] = useState(null);
   const [teamPicker, setTeamPicker] = useState(null); // 'A' | 'B' | null
+  const [colorA, setColorA] = useState(null);
+  const [colorB, setColorB] = useState(null);
+  const [logoPicker, setLogoPicker] = useState(null); // 'A' | 'B' | null
   const [flagA, setFlagA] = useState('');
   const [flagB, setFlagB] = useState('');
   const [flagPicker, setFlagPicker] = useState(null); // 'A' | 'B' | null
@@ -70,8 +81,38 @@ export default function StreamDetailScreen({route, navigation}) {
   // so the drag gesture doesn't fight the ScrollView.
   const [layersDragging, setLayersDragging] = useState(false);
 
-  const overlay = useOverlayStack({initialStack: [], staged: false});
-  const {setStack, stack, addOverlay} = overlay;
+  const overlay = useOverlayStack({ initialStack: [], staged: false });
+  const { setStack, stack, addOverlay } = overlay;
+
+  // Live camera behind the overlay stack — the preview reads like the real
+  // broadcast frame instead of a stock court photo. Falls back to the court
+  // image when permission is denied or the camera can't start.
+  const { startPreview, stopStream } = useStreaming();
+  const [cameraOn, setCameraOn] = useState(false);
+  const leavingToLiveRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      leavingToLiveRef.current = false;
+      (async () => {
+        const { granted } = await ensureStreamPermissions();
+        if (cancelled || !granted) return;
+        try {
+          await startPreview();
+          if (!cancelled) setCameraOn(true);
+        } catch {
+          // Camera unavailable — the court-image fallback stays.
+        }
+      })();
+      return () => {
+        cancelled = true;
+        setCameraOn(false);
+        // Hand the camera to the live flow instead of tearing it down.
+        if (!leavingToLiveRef.current) stopStream();
+      };
+    }, [startPreview, stopStream]),
+  );
 
   const sport = template?.sport || 'padel';
   const sportMeta = useMemo(() => getSport(sport), [sport]);
@@ -91,6 +132,8 @@ export default function StreamDetailScreen({route, navigation}) {
         setTeamB(tpl.teamB || '');
         setLogoA(tpl.teamALogoUrl || null);
         setLogoB(tpl.teamBLogoUrl || null);
+        setColorA(tpl.teamAColor || null);
+        setColorB(tpl.teamBColor || null);
         setFlagA(tpl.flagA || '');
         setFlagB(tpl.flagB || '');
         setStack(tpl.overlays || []);
@@ -115,27 +158,29 @@ export default function StreamDetailScreen({route, navigation}) {
 
   // Preview context: sample score/teams so scoreboard layers render with real-
   // looking values while editing (text overlays read their own fields).
-  const {width: winW} = useWindowDimensions();
+  const { width: winW } = useWindowDimensions();
   const previewW = winW - 40;
+  // 16:9 stage — matches the broadcast frame the overlays are composed for.
+  const previewH = Math.round(previewW * 9 / 16);
   const previewContext = useMemo(
     () => ({
       board: {
-        columns: [{a: 6, b: 4}, {a: 3, b: 2, current: true}],
-        points: {pointsA: '40', pointsB: '30'},
+        columns: [{ a: 6, b: 4 }, { a: 3, b: 2, current: true }],
+        points: { pointsA: '40', pointsB: '30' },
       },
-      display: {pointsA: '40', pointsB: '30'},
-      score: {gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A'},
+      display: { pointsA: '40', pointsB: '30' },
+      score: { gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A' },
       teamA: teamA || 'Team A',
       teamB: teamB || 'Team B',
       flagA,
       flagB,
-      teamAColor: template?.teamAColor || null,
-      teamBColor: template?.teamBColor || null,
+      teamAColor: colorA,
+      teamBColor: colorB,
       logoA,
       logoB,
       sponsors: template?.sponsorLogos || [],
     }),
-    [template, teamA, teamB, flagA, flagB, logoA, logoB],
+    [template, teamA, teamB, flagA, flagB, logoA, logoB, colorA, colorB],
   );
 
   const onPickFlag = useCallback(
@@ -157,6 +202,8 @@ export default function StreamDetailScreen({route, navigation}) {
       teamB: teamB.trim(),
       teamALogoUrl: logoA,
       teamBLogoUrl: logoB,
+      teamAColor: colorA,
+      teamBColor: colorB,
       flagA: flagA || null,
       flagB: flagB || null,
       // Mirror into the legacy columns so the current live path keeps working.
@@ -164,7 +211,7 @@ export default function StreamDetailScreen({route, navigation}) {
       setsToWin: scoring.setsToWin ?? template?.setsToWin ?? 2,
       scoreboardId: primaryScoreboardId ?? template?.scoreboardId ?? null,
     }),
-    [template, name, description, stack, scoring, primaryScoreboardId, teamA, teamB, logoA, logoB, flagA, flagB],
+    [template, name, description, stack, scoring, primaryScoreboardId, teamA, teamB, logoA, logoB, colorA, colorB, flagA, flagB],
   );
 
   const save = useCallback(async () => {
@@ -189,13 +236,15 @@ export default function StreamDetailScreen({route, navigation}) {
       return; // save surfaced its own error
     }
     if (template?.streamType === 'common') {
+      leavingToLiveRef.current = true;
       navigation.navigate('CommonOverlays', {
         streamType: 'common',
         sourceTemplateId: templateId,
-        prefill: {name, commonConfig: template.commonConfig},
+        prefill: { name, commonConfig: template.commonConfig },
       });
       return;
     }
+    leavingToLiveRef.current = true;
     navigation.navigate('StreamSetup', {
       streamType: 'sports',
       sport,
@@ -212,17 +261,22 @@ export default function StreamDetailScreen({route, navigation}) {
         teamB: teamB.trim(),
         teamALogoUrl: logoA,
         teamBLogoUrl: logoB,
-        teamAColor: template?.teamAColor ?? null,
-        teamBColor: template?.teamBColor ?? null,
+        teamAColor: colorA,
+        teamBColor: colorB,
         flagA: flagA || null,
         flagB: flagB || null,
         seedA: template?.seedA,
         seedB: template?.seedB,
         sponsorLogos: template?.sponsorLogos,
-        streamPlatform: template?.streamPlatform,
+        streamPlatform: template?.streamPlatform ?? null,
+        streamHandle: template?.streamHandle ?? null,
+        videoWidth: template?.videoWidth ?? null,
+        videoHeight: template?.videoHeight ?? null,
+        videoFps: template?.videoFps ?? null,
+        videoBitrate: template?.videoBitrate ?? null,
       },
     });
-  }, [save, template, navigation, templateId, name, sport, primaryScoreboardId, stack, scoring, teamA, teamB, logoA, logoB, flagA, flagB]);
+  }, [save, template, navigation, templateId, name, sport, primaryScoreboardId, stack, scoring, teamA, teamB, logoA, logoB, colorA, colorB, flagA, flagB]);
 
   if (loading) {
     return (
@@ -253,21 +307,39 @@ export default function StreamDetailScreen({route, navigation}) {
         {/* Preview — the whole overlay stack composited over a court background,
             with the sport badge riding on it (no separate title row needed).
             Re-renders live as overlays are added/edited (staged=false). */}
-        <View style={[styles.preview, {borderColor: t.hairline}]}>
-          {stack.length ? (
-            <ImageBackground source={grassBg} style={styles.previewBg} imageStyle={styles.previewBgImage}>
-              <OverlayStackCanvas stack={stack} context={previewContext} width={previewW} fillParent />
-            </ImageBackground>
+        <View style={[styles.preview, { height: previewH, borderColor: t.hairline }]}>
+          {/* Stage: live camera when available, court photo otherwise. */}
+          {cameraOn ? (
+            <CameraPreviewView style={StyleSheet.absoluteFill} />
           ) : (
-            <Text style={[styles.previewEmpty, {color: t.textSubtle}]}>
-              Add an overlay to preview it here.
-            </Text>
+            <ImageBackground
+              source={grassBg}
+              style={StyleSheet.absoluteFill}
+              imageStyle={styles.previewBgImage}
+            />
           )}
-          <View style={[styles.previewBadge, styles.sportBadge, {backgroundColor: t.info}]}>
+
+          {/* Overlay stack composited on top, exactly as it burns into video. */}
+          {stack.length ? (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <OverlayStackCanvas stack={stack} context={previewContext} width={previewW} fillParent />
+            </View>
+          ) : (
+            <View style={styles.previewEmptyWrap} pointerEvents="none">
+              <Text style={styles.previewEmpty}>Add an overlay to preview it here.</Text>
+            </View>
+          )}
+
+          {/* <View style={[styles.previewBadge, styles.sportBadge, {backgroundColor: t.info}]}>
             <Text style={[styles.sportBadgeText, {color: t.accentOn}]}>
               {sportMeta.label?.toUpperCase()}
             </Text>
-          </View>
+          </View> */}
+          {/* <View style={[styles.previewSourceBadge, cameraOn ? styles.previewSourceLive : null]}>
+            <Text style={styles.previewSourceText}>
+              {cameraOn ? 'CAMERA' : 'PREVIEW'}
+            </Text>
+          </View> */}
         </View>
 
         {/* Overlays — the stack. First card: it's what the preview shows. */}
@@ -280,33 +352,41 @@ export default function StreamDetailScreen({route, navigation}) {
           />
         </Card>
 
-        {/* Players — web-style slots: type a one-off name, or pull a team from
-            the library (which also lets you create one inline). */}
+        {/* Players — name, team from library, logo and colour per side.
+            Flags stay in the same card so branding lives in one place. */}
         <Card style={styles.card}>
           <SectionLabel>PLAYERS</SectionLabel>
-          <TeamSlot
-            t={t}
-            label="TEAM A"
-            name={teamA}
-            logo={logoA}
-            onChangeName={setTeamA}
-            onChoose={() => setTeamPicker('A')}
-          />
-          <TeamSlot
-            t={t}
-            label="TEAM B"
-            name={teamB}
-            logo={logoB}
-            onChangeName={setTeamB}
-            onChoose={() => setTeamPicker('B')}
-          />
-          <View style={styles.field}>
-            <SectionLabel tone="sub">{(teamA || 'Team A') + ' flag'}</SectionLabel>
-            <FlagControl flag={flagA} onChoose={() => setFlagPicker('A')} onClear={() => setFlagA('')} />
-          </View>
-          <View style={styles.field}>
-            <SectionLabel tone="sub">{(teamB || 'Team B') + ' flag'}</SectionLabel>
-            <FlagControl flag={flagB} onChoose={() => setFlagPicker('B')} onClear={() => setFlagB('')} />
+          <View style={styles.teamRow}>
+            <TeamColumn
+              t={t}
+              title="TEAM A"
+              name={teamA}
+              onChangeName={setTeamA}
+              onPickTeam={() => setTeamPicker('A')}
+              logoUrl={logoA}
+              onPickLogo={() => setLogoPicker('A')}
+              onClearLogo={() => setLogoA(null)}
+              color={colorA}
+              onColor={setColorA}
+              flag={flagA}
+              onChooseFlag={() => setFlagPicker('A')}
+              onClearFlag={() => setFlagA('')}
+            />
+            <TeamColumn
+              t={t}
+              title="TEAM B"
+              name={teamB}
+              onChangeName={setTeamB}
+              onPickTeam={() => setTeamPicker('B')}
+              logoUrl={logoB}
+              onPickLogo={() => setLogoPicker('B')}
+              onClearLogo={() => setLogoB(null)}
+              color={colorB}
+              onColor={setColorB}
+              flag={flagB}
+              onChooseFlag={() => setFlagPicker('B')}
+              onClearFlag={() => setFlagB('')}
+            />
           </View>
         </Card>
 
@@ -321,12 +401,12 @@ export default function StreamDetailScreen({route, navigation}) {
                   <Chip
                     label="Off (Advantage)"
                     active={!scoring.goldenPoint}
-                    onPress={() => setScoring(s => ({...s, goldenPoint: false}))}
+                    onPress={() => setScoring(s => ({ ...s, goldenPoint: false }))}
                   />
                   <Chip
                     label="On (Sudden death)"
                     active={!!scoring.goldenPoint}
-                    onPress={() => setScoring(s => ({...s, goldenPoint: true}))}
+                    onPress={() => setScoring(s => ({ ...s, goldenPoint: true }))}
                   />
                 </ChipRow>
               </View>
@@ -338,7 +418,7 @@ export default function StreamDetailScreen({route, navigation}) {
                       key={n}
                       label={`Best of ${n * 2 - 1}`}
                       active={(scoring.setsToWin ?? 2) === n}
-                      onPress={() => setScoring(s => ({...s, setsToWin: n}))}
+                      onPress={() => setScoring(s => ({ ...s, setsToWin: n }))}
                     />
                   ))}
                 </ChipRow>
@@ -349,12 +429,12 @@ export default function StreamDetailScreen({route, navigation}) {
                   <Chip
                     label="Tiebreak"
                     active={scoring.tiebreak !== false}
-                    onPress={() => setScoring(s => ({...s, tiebreak: true}))}
+                    onPress={() => setScoring(s => ({ ...s, tiebreak: true }))}
                   />
                   <Chip
                     label="Play on (2-game lead)"
                     active={scoring.tiebreak === false}
-                    onPress={() => setScoring(s => ({...s, tiebreak: false}))}
+                    onPress={() => setScoring(s => ({ ...s, tiebreak: false }))}
                   />
                 </ChipRow>
               </View>
@@ -367,7 +447,7 @@ export default function StreamDetailScreen({route, navigation}) {
                         key={n}
                         label={`To ${n}`}
                         active={(scoring.tiebreakTo ?? 7) === n}
-                        onPress={() => setScoring(s => ({...s, tiebreakTo: n}))}
+                        onPress={() => setScoring(s => ({ ...s, tiebreakTo: n }))}
                       />
                     ))}
                   </ChipRow>
@@ -384,7 +464,7 @@ export default function StreamDetailScreen({route, navigation}) {
                       key={n}
                       label={String(n)}
                       active={(scoring.pointsToWin ?? sportMeta.config?.pointsToWin) === n}
-                      onPress={() => setScoring(s => ({...s, pointsToWin: n}))}
+                      onPress={() => setScoring(s => ({ ...s, pointsToWin: n }))}
                     />
                   ))}
                 </ChipRow>
@@ -397,7 +477,7 @@ export default function StreamDetailScreen({route, navigation}) {
                       key={n}
                       label={`Best of ${n * 2 - 1}`}
                       active={(scoring.gamesToWin ?? sportMeta.config?.gamesToWin ?? 2) === n}
-                      onPress={() => setScoring(s => ({...s, gamesToWin: n}))}
+                      onPress={() => setScoring(s => ({ ...s, gamesToWin: n }))}
                     />
                   ))}
                 </ChipRow>
@@ -413,12 +493,12 @@ export default function StreamDetailScreen({route, navigation}) {
               <Chip
                 label={teamA || 'Team A'}
                 active={(scoring.initialServer ?? 'A') === 'A'}
-                onPress={() => setScoring(s => ({...s, initialServer: 'A'}))}
+                onPress={() => setScoring(s => ({ ...s, initialServer: 'A' }))}
               />
               <Chip
                 label={teamB || 'Team B'}
                 active={scoring.initialServer === 'B'}
-                onPress={() => setScoring(s => ({...s, initialServer: 'B'}))}
+                onPress={() => setScoring(s => ({ ...s, initialServer: 'B' }))}
               />
             </ChipRow>
           </View>
@@ -438,26 +518,24 @@ export default function StreamDetailScreen({route, navigation}) {
               placeholder="Optional description"
             />
           </View>
-          <Button
+          {/* <Button
             variant="secondary"
             size="sm"
             label="Stream settings — logos, colours, quality"
-            onPress={() => navigation.navigate('TemplateEditor', {templateId})}
-          />
+            onPress={() => navigation.navigate('TemplateEditor', { templateId })}
+          /> */}
         </Card>
       </ScrollView>
 
       {/* Saves, then hands off to StreamSetup (destination + quality) — the
-          broadcast itself starts on the live screen's GO LIVE. Label reflects
-          that there's one more step. */}
-      <View style={[styles.footer, {borderTopColor: t.hairline, backgroundColor: t.bg}]}>
-        <Button
-          variant="primary"
-          size="lg"
-          label="SET UP & GO LIVE"
-          onPress={handleGoLive}
-          style={styles.footerBtn}
-        />
+          broadcast itself starts on the live screen's GO LIVE. */}
+      <View style={[styles.footer, { borderTopColor: t.hairline, backgroundColor: t.bg }]}>
+        <Button variant="primary" size="lg" onPress={handleGoLive} style={styles.footerBtn}>
+          <View style={styles.footerBtnInner}>
+            <Text style={[styles.footerBtnText, { color: t.accentOn }]}>Continue</Text>
+            <ChevronRightIcon size={20} color={t.accentOn} strokeWidth={2.6} />
+          </View>
+        </Button>
       </View>
 
       <OverlayLibrarySheet
@@ -480,6 +558,18 @@ export default function StreamDetailScreen({route, navigation}) {
         onSelect={onPickFlag}
       />
 
+      <MediaPickerSheet
+        visible={logoPicker !== null}
+        onClose={() => setLogoPicker(null)}
+        category="crest"
+        title={`Team ${logoPicker || ''} Logo`}
+        selectedUrl={logoPicker === 'B' ? logoB : logoA}
+        onSelect={item => {
+          if (logoPicker === 'A') setLogoA(item.url);
+          else if (logoPicker === 'B') setLogoB(item.url);
+        }}
+      />
+
       <TeamPicker
         visible={teamPicker !== null}
         title={`Select Team ${teamPicker || ''}`}
@@ -500,32 +590,59 @@ export default function StreamDetailScreen({route, navigation}) {
   );
 }
 
-// One player/team slot: crest (or initial), an editable name for one-off
-// matches, and a Choose button into the team library (create-inline included).
-function TeamSlot({t, label, name, logo, onChangeName, onChoose}) {
+// One team column: name, pick-from-library, logo, colour and flag — the full
+// branding set for that side, mirroring Stream Settings.
+function TeamColumn({
+  t, title, name, onChangeName, onPickTeam,
+  logoUrl, onPickLogo, onClearLogo,
+  color, onColor,
+  flag, onChooseFlag, onClearFlag,
+}) {
   return (
-    <View style={styles.field}>
-      <SectionLabel tone="sub">{label}</SectionLabel>
-      <View style={styles.slotRow}>
-        {logo ? (
-          <Image source={{uri: logo}} style={[styles.slotCrest, {borderColor: t.hairline}]} />
-        ) : (
-          <View style={[styles.slotCrest, styles.slotCrestEmpty, {backgroundColor: t.glowSoft, borderColor: t.hairline}]}>
-            <Text style={[styles.slotInitial, {color: t.accent}]}>
-              {(name || '?').trim().charAt(0).toUpperCase() || '?'}
-            </Text>
-          </View>
-        )}
-        <TextField
-          value={name}
-          onChangeText={onChangeName}
-          placeholder={label === 'TEAM A' ? 'Player or team A' : 'Player or team B'}
-          style={styles.slotField}
-          autoCapitalize="words"
-          autoCorrect={false}
-        />
-        <Button variant="secondary" size="sm" label="Choose" onPress={onChoose} />
+    <View style={styles.teamCol}>
+      <SectionLabel>{title}</SectionLabel>
+      <TextField
+        value={name}
+        onChangeText={onChangeName}
+        placeholder={title === 'TEAM A' ? 'Player or team A' : 'Player or team B'}
+        autoCapitalize="words"
+        autoCorrect={false}
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        label="Choose team"
+        onPress={onPickTeam}
+        style={styles.chooseTeamBtn}
+      />
+
+      <SectionLabel tone="sub">Logo</SectionLabel>
+      <View style={styles.assetRow}>
+        <View style={[styles.assetPreview, { backgroundColor: t.surfaceMuted, borderColor: t.hairline }]}>
+          {logoUrl ? (
+            <Image source={{ uri: logoUrl }} style={styles.assetImage} />
+          ) : (
+            <Text style={[styles.assetPlaceholder, { color: t.textFaint }]}>No logo</Text>
+          )}
+        </View>
+        <View style={styles.assetActions}>
+          <Button
+            variant="secondary"
+            size="sm"
+            label={logoUrl ? 'Replace' : 'Choose'}
+            onPress={onPickLogo}
+          />
+          {logoUrl ? (
+            <Button variant="danger" size="sm" label="Remove" onPress={onClearLogo} />
+          ) : null}
+        </View>
       </View>
+
+      <SectionLabel tone="sub">Colour</SectionLabel>
+      <ColorSwatchRow selected={color} onSelect={onColor} />
+
+      <SectionLabel tone="sub">Flag</SectionLabel>
+      <FlagControl flag={flag} onChoose={onChooseFlag} onClear={onClearFlag} />
     </View>
   );
 }

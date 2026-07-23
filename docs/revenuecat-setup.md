@@ -1,3 +1,8 @@
+> Related: account deletion (App Store Guideline 5.1.1(v)) is implemented via the
+> `delete-account` Edge Function — deploy it with `supabase functions deploy
+> delete-account`. Deleting the account does NOT cancel store subscriptions; the
+> paywall and the delete sheet both tell users to cancel in their store.
+
 # RevenueCat setup
 
 The app code is fully wired (`src/features/billing/`); purchases activate the moment the

@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,21 +7,23 @@ import {
   ActivityIndicator,
   RefreshControl,
   Image,
+  ImageBackground,
   Modal,
   Pressable,
-  KeyboardAvoidingView,
-  Platform,
+  StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {getTemplate as getScoreboardTemplate} from '../../components/scoreboards';
-import {getSport, SPORT_LIST} from '../streaming/scoring';
-import {listTemplates, deleteTemplate, subscribeTemplates, createTemplate} from './data';
-import {maybeSeedFirstTemplate, consumePlanIntent} from '../onboarding/profile';
-import {useSubscription} from '../billing/SubscriptionContext';
-import {limitFor, planLabel, isBillingConfigured} from '../billing/config';
-import {PlatformGlyph} from '../streaming/platformIcons';
-import {useTheme} from '../../theme/ThemeContext';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {OverlayStackCanvas} from '../streaming/overlays';
+import grassBg from '../../assets/images/padel-court-grass.jpg';
+import { getSport } from '../streaming/scoring';
+import { listTemplates, deleteTemplate, subscribeTemplates } from './data';
+import { maybeSeedFirstTemplate, consumePlanIntent } from '../onboarding/profile';
+import { useSubscription } from '../billing/SubscriptionContext';
+import { limitFor, planLabel, isBillingConfigured } from '../billing/config';
+import { PlatformGlyph } from '../streaming/platformIcons';
+import { useTheme } from '../../theme/ThemeContext';
 import {
   Screen,
   ScreenHeader,
@@ -37,29 +39,32 @@ import {
   LayersIcon,
   EditIcon,
   TrashIcon,
-  TextField,
-  SectionLabel,
+  ChevronRightIcon,
   CloseIcon,
+  MoreIcon,
+  LiveIcon,
+  ClockIcon,
   dialog,
 } from '../../components/ui';
+import {timeAgo} from '../../utils/time';
 import styles from './TemplatesScreen.styles';
 
 // Home status filter tabs -> templates.status (0007). 'all' shows everything.
 const STATUS_TABS = [
-  {id: 'all', label: 'All'},
-  {id: 'live', label: 'Live'},
-  {id: 'draft', label: 'Drafts'},
-  {id: 'previous', label: 'Previous'},
+  { id: 'all', label: 'All' },
+  { id: 'live', label: 'Live' },
+  { id: 'draft', label: 'Drafts' },
+  { id: 'previous', label: 'Previous' },
 ];
 
 const STATUS_META = {
-  live: {label: 'LIVE', tone: 'danger'},
-  draft: {label: 'DRAFT', tone: 'muted'},
-  previous: {label: 'PREVIOUS', tone: 'subtle'},
+  live: { label: 'LIVE', tone: 'danger' },
+  draft: { label: 'DRAFT', tone: 'muted' },
+  previous: { label: 'PREVIOUS', tone: 'subtle' },
 };
 
-export default function TemplatesScreen({navigation}) {
-  const {palette: t} = useTheme();
+export default function TemplatesScreen({ navigation }) {
+  const { palette: t } = useTheme();
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -113,7 +118,7 @@ export default function TemplatesScreen({navigation}) {
         return;
       }
       // Sports templates open the Stream Detail hub (overlays, scoring, Go Live).
-      navigation.navigate('StreamDetail', {templateId: tpl.id});
+      navigation.navigate('StreamDetail', { templateId: tpl.id });
     },
     [navigation],
   );
@@ -124,13 +129,16 @@ export default function TemplatesScreen({navigation}) {
   );
 
   const handleEdit = useCallback(
-    tpl => navigation.navigate('TemplateEditor', {templateId: tpl.id}),
+    tpl => navigation.navigate('TemplateEditor', { templateId: tpl.id }),
     [navigation],
   );
 
+  // Card overflow menu — a centred modal (see StreamMenuModal below).
+  const [menuTpl, setMenuTpl] = useState(null);
+
   const handleDelete = useCallback(tpl => {
     dialog.alert('Delete stream', `Delete "${tpl.name}"?`, [
-      {text: 'Cancel', style: 'cancel'},
+      { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
@@ -148,7 +156,7 @@ export default function TemplatesScreen({navigation}) {
 
   // Counts per status drive the tab labels; `visible` is the filtered list.
   const counts = useMemo(() => {
-    const c = {all: templates.length, live: 0, draft: 0, previous: 0};
+    const c = { all: templates.length, live: 0, draft: 0, previous: 0 };
     for (const tpl of templates) {
       const s = tpl.status || 'draft';
       if (c[s] != null) c[s] += 1;
@@ -170,7 +178,10 @@ export default function TemplatesScreen({navigation}) {
     [t],
   );
 
-  const {plan} = useSubscription();
+  const { width: winW } = useWindowDimensions();
+  const cardW = winW - 40; // list padding 20 each side
+
+  const { plan } = useSubscription();
 
   // Onboarding's pricing pick becomes a real purchase: hand off to the paywall
   // once, on first arrival after sign-in (no-op until billing is configured).
@@ -189,8 +200,8 @@ export default function TemplatesScreen({navigation}) {
         'Stream limit reached',
         `The ${planLabel(plan)} plan includes ${limit} stream${limit === 1 ? '' : 's'}. Upgrade to create more.`,
         [
-          {text: 'Not now', style: 'cancel'},
-          {text: 'View plans', onPress: () => navigation.navigate('Paywall')},
+          { text: 'Not now', style: 'cancel' },
+          { text: 'View plans', onPress: () => navigation.navigate('Paywall') },
         ],
       );
       return false;
@@ -198,21 +209,11 @@ export default function TemplatesScreen({navigation}) {
     return true;
   }, [plan, templates.length, navigation]);
 
-  const [createOpen, setCreateOpen] = useState(false);
-  const onQuickCreated = useCallback(
-    tpl => {
-      setCreateOpen(false);
-      setTemplates(prev => [tpl, ...prev]);
-      navigation.navigate('StreamDetail', {templateId: tpl.id});
-    },
-    [navigation],
-  );
-
   const headerRight = (
     <IconButton
       icon={<PlusIcon color={t.text} />}
       accessibilityLabel="New stream"
-      onPress={() => guardCreate() && setCreateOpen(true)}
+      onPress={() => guardCreate() && navigation.navigate('TemplateEditor')}
     />
   );
 
@@ -252,7 +253,7 @@ export default function TemplatesScreen({navigation}) {
           <Button
             size="lg"
             label="Create your first stream"
-            onPress={() => guardCreate() && setCreateOpen(true)}
+            onPress={() => guardCreate() && navigation.navigate('TemplateEditor')}
           />
           <Button
             variant="secondary"
@@ -277,246 +278,297 @@ export default function TemplatesScreen({navigation}) {
           }>
           {visible.length === 0 ? (
             <View style={styles.emptyFilterWrap}>
-              <Text style={[styles.emptyFilterText, {color: t.textSubtle}]}>
+              <Text style={[styles.emptyFilterText, { color: t.textSubtle }]}>
                 No {statusFilter === 'all' ? '' : `${statusFilter} `}streams here yet.
               </Text>
             </View>
           ) : null}
-          {visible.map((tpl, i) => {
-            const overlay = getScoreboardTemplate(tpl.scoreboardId);
-            const accent = overlay?.accent || t.accent;
-            // Surface the stream type so it's clear which streams open the
-            // Stream Detail hub (sports) vs. the Common Overlays flow (common).
-            const isCommonTpl = tpl.streamType === 'common';
-            const pills = isCommonTpl
-              ? ['Common stream']
-              : [
-                  getSport(tpl.sport)?.label,
-                  overlay?.name || 'Default overlay',
-                  tpl.goldenPoint ? 'Golden Point' : 'Advantage',
-                  `Best of ${tpl.setsToWin * 2 - 1}`,
-                ].filter(Boolean);
-            return (
-              <Reveal key={tpl.id} delay={Math.min(i, 6) * 55}>
-                <Card
-                  padded={false}
-                  style={[
-                    styles.card,
-                    {
-                      backgroundColor: t.elevated,
-                      borderColor: t.hairline,
-                      shadowColor: t.shadow,
-                    },
-                  ]}>
-                  <View style={[styles.rail, {backgroundColor: accent}]} />
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    style={styles.cardBody}
-                    onPress={() => handleUseTemplate(tpl)}>
-                    <View style={styles.cardHeader}>
-                      {STATUS_META[tpl.status] ? (
-                        <View
-                          style={[
-                            styles.statusBadge,
-                            {backgroundColor: statusBadgeColor(STATUS_META[tpl.status].tone)},
-                          ]}>
-                          <Text style={[styles.statusText, {color: t.accentOn}]}>
-                            {STATUS_META[tpl.status].label}
-                          </Text>
-                        </View>
-                      ) : null}
-                      <Text
-                        style={[styles.cardName, {color: t.text}]}
-                        numberOfLines={1}>
-                        {tpl.name}
-                      </Text>
-                      {tpl.streamPlatform ? (
-                        <View style={styles.headerGlyph}>
-                          <PlatformGlyph
-                            id={tpl.streamPlatform}
-                            size={17}
-                            accent={t.accent}
-                          />
-                        </View>
-                      ) : null}
-                      <View
-                        style={[styles.playPill, {backgroundColor: accent}]}>
-                        <PlayIcon size={16} color="#fff" strokeWidth={2.5} />
-                      </View>
-                    </View>
-
-                    <View style={styles.teamsRow}>
-                      {tpl.teamALogoUrl ? (
-                        <Image
-                          source={{uri: tpl.teamALogoUrl}}
-                          style={styles.logoThumb}
-                        />
-                      ) : tpl.teamAColor ? (
-                        <View
-                          style={[
-                            styles.logoThumb,
-                            {backgroundColor: tpl.teamAColor},
-                          ]}
-                        />
-                      ) : null}
-                      <Text
-                        style={[styles.cardMeta, {color: t.textMuted}]}
-                        numberOfLines={1}>
-                        {tpl.teamA || 'Team A'}
-                      </Text>
-                      <Text style={[styles.vs, {color: t.textFaint}]}>VS</Text>
-                      <Text
-                        style={[styles.cardMeta, {color: t.textMuted}]}
-                        numberOfLines={1}>
-                        {tpl.teamB || 'Team B'}
-                      </Text>
-                      {tpl.teamBLogoUrl ? (
-                        <Image
-                          source={{uri: tpl.teamBLogoUrl}}
-                          style={styles.logoThumb}
-                        />
-                      ) : tpl.teamBColor ? (
-                        <View
-                          style={[
-                            styles.logoThumb,
-                            {backgroundColor: tpl.teamBColor},
-                          ]}
-                        />
-                      ) : null}
-                    </View>
-
-                    <View style={styles.metaRow}>
-                      {pills.map((p, pi) => (
-                        <View
-                          key={pi}
-                          style={[
-                            styles.pill,
-                            {
-                              backgroundColor: t.surfaceMuted,
-                              borderColor: t.hairline,
-                            },
-                          ]}>
-                          <Text
-                            style={[styles.pillText, {color: t.textSubtle}]}>
-                            {p}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  </TouchableOpacity>
-
-                  <View
-                    style={[styles.cardActions, {borderTopColor: t.hairline}]}>
-                    <TouchableOpacity
-                      style={styles.actionBtn}
-                      activeOpacity={0.7}
-                      onPress={() => handleEdit(tpl)}>
-                      <EditIcon size={15} color={t.textMuted} />
-                      <Text style={[styles.actionText, {color: t.textMuted}]}>
-                        Edit
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[
-                        styles.actionBtn,
-                        styles.deleteBtn,
-                        {borderLeftColor: t.hairline},
-                      ]}
-                      activeOpacity={0.7}
-                      onPress={() => handleDelete(tpl)}>
-                      <TrashIcon size={15} color={t.danger} />
-                      <Text style={[styles.actionText, {color: t.danger}]}>
-                        Delete
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </Card>
-              </Reveal>
-            );
-          })}
-          <Button
+          {visible.map((tpl, i) => (
+            <Reveal key={tpl.id} delay={Math.min(i, 6) * 55}>
+              <StreamCard
+                tpl={tpl}
+                t={t}
+                width={cardW}
+                statusBadgeColor={statusBadgeColor}
+                onOpen={() => handleUseTemplate(tpl)}
+                onMenu={() => setMenuTpl(tpl)}
+              />
+            </Reveal>
+          ))}
+          {/* <Button
             variant="secondary"
             label="Quick start (don't save)"
             onPress={handleQuickStart}
             style={styles.quickBtn}
-          />
+          /> */}
         </ScrollView>
       )}
 
-      <QuickCreateSheet
-        visible={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onCreated={onQuickCreated}
-        onCommonPress={() => {
-          setCreateOpen(false);
-          navigation.navigate('TemplateEditor');
+      <StreamMenuModal
+        tpl={menuTpl}
+        t={t}
+        onClose={() => setMenuTpl(null)}
+        onOpen={tpl => {
+          setMenuTpl(null);
+          handleUseTemplate(tpl);
+        }}
+        onEdit={tpl => {
+          setMenuTpl(null);
+          handleEdit(tpl);
+        }}
+        onDelete={tpl => {
+          setMenuTpl(null);
+          handleDelete(tpl);
         }}
       />
+
     </Screen>
   );
 }
 
-// Web-style quick create: name + sport (+ optional description) and you're in
-// the Stream Detail hub with a draft. Everything else — teams, overlays,
-// scoring, quality — is configured there, not up front.
-function QuickCreateSheet({visible, onClose, onCreated, onCommonPress}) {
-  const {palette: t} = useTheme();
+// Stream card: a broadcast-style preview band showing this stream's REAL
+// overlay stack (the exact layers built in Stream Detail), then the matchup
+// and settings. Tapping opens it; the footer holds open/edit/delete.
+function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
+  const isCommonTpl = tpl.streamType === 'common';
+
+  // Same compositor the hub preview and the burn-in pipeline use, so the card
+  // matches what the user built. data.js synthesises a one-element stack from
+  // the legacy scoreboard column for rows predating the stack, so this is
+  // always populated for sports streams.
+  const stack = useMemo(
+    () => (Array.isArray(tpl.overlays) ? tpl.overlays.filter(o => o.visible !== false) : []),
+    [tpl.overlays],
+  );
+  const previewContext = useMemo(
+    () => ({
+      board: {
+        columns: [{a: 6, b: 4}, {a: 3, b: 2, current: true}],
+        points: {pointsA: '40', pointsB: '30'},
+      },
+      display: {pointsA: '40', pointsB: '30'},
+      score: {gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A'},
+      teamA: tpl.teamA || 'Team A',
+      teamB: tpl.teamB || 'Team B',
+      flagA: tpl.flagA,
+      flagB: tpl.flagB,
+      teamAColor: tpl.teamAColor || null,
+      teamBColor: tpl.teamBColor || null,
+      logoA: tpl.teamALogoUrl || null,
+      logoB: tpl.teamBLogoUrl || null,
+      seedA: tpl.seedA,
+      seedB: tpl.seedB,
+      sponsors: tpl.sponsorLogos || [],
+    }),
+    [tpl],
+  );
+  const status = STATUS_META[tpl.status];
+  const isLive = tpl.status === 'live';
+  const pills = isCommonTpl
+    ? ['Common stream']
+    : [
+      getSport(tpl.sport)?.label,
+      tpl.goldenPoint ? 'Golden Point' : 'Advantage',
+      `Best of ${tpl.setsToWin * 2 - 1}`,
+    ].filter(Boolean);
+
+  return (
+    <Card
+      padded={false}
+      style={[
+        styles.card,
+        { backgroundColor: t.elevated, borderColor: t.hairline, shadowColor: t.shadow },
+        isLive && { borderColor: t.danger },
+      ]}>
+      <TouchableOpacity activeOpacity={0.85} onPress={onOpen}>
+        {/* Preview band — the actual board, composited over a broadcast-dark
+            stage so it reads like a video frame. */}
+        <View
+          style={[
+            styles.previewBand,
+            {height: Math.round((width * 9) / 16), borderBottomColor: t.hairline},
+          ]}>
+          <ImageBackground
+            source={grassBg}
+            style={StyleSheet.absoluteFill}
+            imageStyle={styles.previewBgImage}
+          />
+          {isCommonTpl ? (
+            <View style={styles.previewFallback}>
+              <LayersIcon size={26} color={t.textFaint} strokeWidth={1.75} />
+              <Text style={[styles.previewFallbackText, { color: t.textFaint }]}>Common graphics</Text>
+            </View>
+          ) : stack.length ? (
+            <OverlayStackCanvas stack={stack} context={previewContext} width={width} fillParent />
+          ) : (
+            <View style={styles.previewFallback}>
+              <LayersIcon size={26} color={t.textFaint} strokeWidth={1.75} />
+              <Text style={[styles.previewFallbackText, {color: t.textFaint}]}>No overlays yet</Text>
+            </View>
+          )}
+
+          {status ? (
+            <View style={[styles.statusBadge, { backgroundColor: statusBadgeColor(status.tone) }]}>
+              {isLive ? <View style={[styles.liveDot, { backgroundColor: t.accentOn }]} /> : null}
+              <Text style={[styles.statusText, { color: t.accentOn }]}>{status.label}</Text>
+            </View>
+          ) : null}
+
+          {tpl.streamPlatform ? (
+            <View style={[styles.platBadge, { backgroundColor: t.elevated, borderColor: t.hairline }]}>
+              <PlatformGlyph id={tpl.streamPlatform} size={15} accent={t.accent} />
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.cardBody}>
+          {/* Title + overflow menu */}
+          <View style={styles.titleRow}>
+            <View style={styles.titleWrap}>
+              <Text style={[styles.cardName, {color: t.text}]} numberOfLines={1}>
+                {tpl.name}
+              </Text>
+              {tpl.description ? (
+                <Text style={[styles.cardDesc, {color: t.textSubtle}]} numberOfLines={1}>
+                  {tpl.description}
+                </Text>
+              ) : null}
+            </View>
+            <TouchableOpacity
+              onPress={onMenu}
+              accessibilityRole="button"
+              accessibilityLabel="Stream options"
+              hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+              style={[styles.menuBtn, {borderColor: t.hairline}]}>
+              <MoreIcon size={18} color={t.textMuted} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Matchup — crest + name stacked either side of a VS medallion */}
+          {!isCommonTpl ? (
+            <View style={[styles.matchRow, {borderTopColor: t.hairline}]}>
+              <TeamSide name={tpl.teamA} logo={tpl.teamALogoUrl} color={tpl.teamAColor} t={t} />
+              <Text style={[styles.vsText, {color: t.textFaint}]}>VS</Text>
+              <TeamSide name={tpl.teamB} logo={tpl.teamBLogoUrl} color={tpl.teamBColor} t={t} />
+            </View>
+          ) : null}
+
+          <View style={styles.metaRow}>
+            {pills.map(p => (
+              <View
+                key={p}
+                style={[styles.pill, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+                <Text style={[styles.pillText, {color: t.textSubtle}]}>{p}</Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Human-readable timestamps */}
+          <View style={[styles.timeRow, {borderTopColor: t.hairline}]}>
+            <View style={styles.timeItem}>
+              <ClockIcon size={13} color={t.textFaint} />
+              <Text style={[styles.timeText, {color: t.textFaint}]} numberOfLines={1}>
+                Created {timeAgo(tpl.createdAt) || 'recently'}
+              </Text>
+            </View>
+            {tpl.lastStreamedAt ? (
+              <View style={styles.timeItem}>
+                <LiveIcon size={13} color={t.textFaint} />
+                <Text style={[styles.timeText, {color: t.textFaint}]} numberOfLines={1}>
+                  Streamed {timeAgo(tpl.lastStreamedAt)}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.timeItem}>
+                <LiveIcon size={13} color={t.textFaint} />
+                <Text style={[styles.timeText, {color: t.textFaint}]} numberOfLines={1}>
+                  Never streamed
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </TouchableOpacity>
+
+    </Card>
+  );
+}
+
+// One side of the matchup: crest (or colour disc / monogram) above the name.
+function TeamSide({name, logo, color, t}) {
+  const label = name || 'TBC';
+  return (
+    <View style={styles.teamSide}>
+      {logo ? (
+        <Image source={{uri: logo}} style={[styles.teamCrest, {borderColor: t.hairline}]} />
+      ) : (
+        <View
+          style={[
+            styles.teamCrest,
+            styles.teamCrestMono,
+            {backgroundColor: color || t.elevated, borderColor: t.hairline},
+          ]}>
+          {!color ? (
+            <Text style={[styles.teamInitial, {color: t.textSubtle}]}>
+              {label.trim().charAt(0).toUpperCase()}
+            </Text>
+          ) : null}
+        </View>
+      )}
+      <Text style={[styles.teamName, {color: t.text}]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+// Bottom-sheet action menu for a stream card's ⋯ button. Slides up from the
+// bottom like the app's other sheets (quick create, pickers), with a grabber,
+// safe-area padding and icon rows.
+function StreamMenuModal({tpl, t, onClose, onOpen, onEdit, onDelete}) {
   const insets = useSafeAreaInsets();
-  const [name, setName] = useState('');
-  const [sport, setSport] = useState('padel');
-  const [description, setDescription] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (visible) {
-      setName('');
-      setSport('padel');
-      setDescription('');
-      setBusy(false);
-    }
-  }, [visible]);
-
-  const create = async () => {
-    if (!name.trim()) {
-      dialog.alert('Missing name', 'Give your stream a name.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const tpl = await createTemplate({
-        name: name.trim(),
-        description: description.trim() || null,
-        streamType: 'sports',
-        sport,
-        scoreboardId: getSport(sport).defaultScoreboardId,
-        goldenPoint: false,
-        setsToWin: 2,
-      });
-      onCreated(tpl);
-    } catch (e) {
-      dialog.alert('Create failed', e?.message || 'Could not create the stream.');
-    } finally {
-      setBusy(false);
-    }
-  };
+  if (!tpl) return null;
+  const isLive = tpl.status === 'live';
+  const rows = [
+    {
+      key: 'open',
+      icon: <PlayIcon size={19} color={t.accent} strokeWidth={2.2} />,
+      label: isLive ? 'Resume stream' : 'Open stream',
+      sub: 'Overlays, players, scoring and go live',
+      onPress: () => onOpen(tpl),
+    },
+    {
+      key: 'edit',
+      icon: <EditIcon size={19} color={t.accent} />,
+      label: 'Edit settings',
+      sub: 'Logos, colours, quality and format',
+      onPress: () => onEdit(tpl),
+    },
+    {
+      key: 'delete',
+      icon: <TrashIcon size={19} color={t.danger} />,
+      label: 'Delete stream',
+      sub: 'Remove this stream permanently',
+      danger: true,
+      tint: 'transparent',
+      onPress: () => onDelete(tpl),
+    },
+  ];
 
   return (
     <Modal
-      visible={visible}
+      visible
       transparent
       animationType="slide"
       onRequestClose={onClose}
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <View style={styles.sheetFill}>
         <Pressable
-          style={[styles.sheetVeil, {backgroundColor: t.overlay}]}
+          style={[StyleSheet.absoluteFill, {backgroundColor: t.overlay}]}
           onPress={onClose}
           accessibilityLabel="Dismiss"
         />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          pointerEvents="box-none"
-          style={styles.sheetKav}>
+        <View style={styles.sheetKav} pointerEvents="box-none">
           <View
             style={[
               styles.sheetPanel,
@@ -528,10 +580,11 @@ function QuickCreateSheet({visible, onClose, onCreated, onCommonPress}) {
             ]}>
             <View style={[styles.sheetGrabber, {backgroundColor: t.border}]} />
             <View style={styles.sheetTitleRow}>
-              <Text style={[styles.sheetTitle, {color: t.text}]}>New Stream</Text>
+              <Text style={[styles.sheetTitle, {color: t.text}]} numberOfLines={1}>
+                {tpl.name || 'Stream'}
+              </Text>
               <TouchableOpacity
                 onPress={onClose}
-                disabled={busy}
                 accessibilityRole="button"
                 accessibilityLabel="Close"
                 hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
@@ -540,48 +593,37 @@ function QuickCreateSheet({visible, onClose, onCreated, onCommonPress}) {
               </TouchableOpacity>
             </View>
 
-            <SectionLabel tone="sub">Name</SectionLabel>
-            <TextField
-              value={name}
-              onChangeText={setName}
-              placeholder="e.g. Tuesday Club Match"
-              autoFocus
-              autoCapitalize="words"
-              returnKeyType="next"
-            />
-
-            <SectionLabel tone="sub">Sport</SectionLabel>
-            <ChipRow>
-              {SPORT_LIST.map(s => (
-                <Chip key={s.id} label={s.label} active={sport === s.id} onPress={() => setSport(s.id)} />
+            <View style={styles.menuRows}>
+              {rows.map(r => (
+                <TouchableOpacity
+                  key={r.key}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  onPress={r.onPress}
+                  style={[styles.menuRow, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+                  <View
+                    style={[
+                      styles.menuIcon,
+                      {backgroundColor: r.tint || t.glowSoft, borderColor: t.hairline},
+                    ]}>
+                    {r.icon}
+                  </View>
+                  <View style={styles.menuRowText}>
+                    <Text style={[styles.menuLabel, {color: r.danger ? t.danger : t.text}]}>
+                      {r.label}
+                    </Text>
+                    <Text style={[styles.menuSub, {color: t.textSubtle}]} numberOfLines={1}>
+                      {r.sub}
+                    </Text>
+                  </View>
+                  <ChevronRightIcon size={17} color={t.textFaint} />
+                </TouchableOpacity>
               ))}
-            </ChipRow>
-
-            <SectionLabel tone="sub">Description (optional)</SectionLabel>
-            <TextField
-              value={description}
-              onChangeText={setDescription}
-              placeholder="What's this stream for?"
-            />
-
-            <Button
-              variant="primary"
-              size="lg"
-              label="Create Stream"
-              onPress={create}
-              loading={busy}
-              style={styles.sheetCta}
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              label="Need a common (non-sport) stream?"
-              onPress={onCommonPress}
-              style={styles.sheetGhost}
-            />
+            </View>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </View>
     </Modal>
   );
 }
+

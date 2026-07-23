@@ -42,63 +42,127 @@ export default StyleSheet.create({
   emptyFilterWrap: {paddingTop: 40, alignItems: 'center', paddingHorizontal: 24},
   emptyFilterText: {fontSize: 14, textAlign: 'center'},
 
-  // Status badge on a card
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginRight: 8,
-  },
-  statusText: {fontSize: 10, fontWeight: '800', letterSpacing: 0.5},
-
   card: {
-    borderRadius: 16,
+    borderRadius: 18,
+    borderWidth: 1,
     overflow: 'hidden',
     shadowOpacity: 0.22,
     shadowRadius: 16,
     shadowOffset: {width: 0, height: 8},
     elevation: 5,
   },
-  rail: {position: 'absolute', left: 0, top: 0, bottom: 0, width: 4},
-  cardBody: {paddingVertical: 16, paddingLeft: 20, paddingRight: 14},
 
-  cardHeader: {flexDirection: 'row', alignItems: 'center', marginBottom: 12},
-  cardName: {fontSize: 16.5, fontWeight: '800', letterSpacing: -0.3, flex: 1},
-  headerGlyph: {marginRight: 10},
-  playPill: {
+  // Preview band — the real scoreboard on a broadcast-style stage.
+  // 16:9 broadcast stage (height set inline from the card width).
+  previewBand: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottomWidth: 1,
+    overflow: 'hidden',
+    backgroundColor: '#0b0e16',
+  },
+  previewBgImage: {resizeMode: 'cover'},
+  previewFallback: {alignItems: 'center', gap: 8, paddingVertical: 12},
+  previewFallbackText: {fontSize: 12.5, fontWeight: '600'},
+  statusBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statusText: {fontSize: 9.5, fontWeight: '800', letterSpacing: 0.7},
+  liveDot: {width: 6, height: 6, borderRadius: 3},
+  platBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  cardBody: {paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 10},
+
+  // Title + overflow menu
+  titleRow: {flexDirection: 'row', alignItems: 'flex-start', gap: 10},
+  titleWrap: {flex: 1},
+  cardName: {fontSize: 18, fontWeight: '800', letterSpacing: -0.4},
+  cardDesc: {fontSize: 13, marginTop: 2},
+  menuBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 10,
   },
 
-  teamsRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 8},
-  logoThumb: {width: 22, height: 22, borderRadius: 6},
-  cardMeta: {fontSize: 13.5, fontWeight: '600', flexShrink: 1},
-  vs: {fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginHorizontal: 2},
+  // Matchup — divider above, no box, tight spacing
+  matchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    paddingTop: 12,
+    gap: 10,
+  },
+  teamSide: {flex: 1, alignItems: 'center', gap: 6},
+  teamCrest: {width: 34, height: 34, borderRadius: 11, borderWidth: 1},
+  teamCrestMono: {alignItems: 'center', justifyContent: 'center'},
+  teamInitial: {fontSize: 14, fontWeight: '800'},
+  teamName: {fontSize: 13.5, fontWeight: '700', textAlign: 'center'},
+  vsText: {fontSize: 11, fontWeight: '800', letterSpacing: 0.8},
 
   metaRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   pill: {
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 7,
+    borderRadius: 999,
     borderWidth: 1,
   },
   pillText: {fontSize: 11, fontWeight: '600', letterSpacing: 0.2},
 
-  cardActions: {flexDirection: 'row', borderTopWidth: 1},
-  actionBtn: {
-    flex: 1,
-    paddingVertical: 12,
+  // Timestamps
+  timeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+    borderTopWidth: 1,
+    paddingTop: 10,
+    marginTop: 2,
+  },
+  timeItem: {flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1},
+  timeText: {fontSize: 11.5, fontWeight: '600'},
+
+  // ⋯ menu sheet rows (panel/grabber/title reuse the quick-create sheet styles)
+  menuRows: {gap: 10},
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  menuIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
   },
-  deleteBtn: {borderLeftWidth: 1},
-  actionText: {fontSize: 13, fontWeight: '700'},
+  menuRowText: {flex: 1},
+  menuLabel: {fontSize: 15, fontWeight: '700'},
+  menuSub: {fontSize: 12, marginTop: 2},
 
   quickBtn: {marginTop: 4, width: '100%'},
 

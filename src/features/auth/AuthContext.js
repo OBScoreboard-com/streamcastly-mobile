@@ -106,9 +106,36 @@ export function AuthProvider({children}) {
     await supabase.auth.signOut();
   }, []);
 
+  // Permanently delete the account. Removing an auth user requires the
+  // service_role key, which must never ship in the app — so this calls the
+  // `delete-account` Edge Function with the user's own JWT (it verifies the
+  // caller, wipes their rows + storage, then deletes the auth user). On
+  // success we tear the local session down so the app returns to Login.
+  const deleteAccount = useCallback(async () => {
+    const {data, error} = await supabase.functions.invoke('delete-account', {
+      method: 'POST',
+    });
+    if (error) {
+      // Edge Functions surface non-2xx as FunctionsHttpError; try to read the
+      // server's message so the UI can show something actionable.
+      let message = error.message || 'Could not delete your account.';
+      try {
+        const body = await error.context?.json?.();
+        if (body?.error) message = body.error;
+      } catch {
+        // keep the generic message
+      }
+      throw new Error(message);
+    }
+    if (data && data.ok === false) {
+      throw new Error(data.error || 'Could not delete your account.');
+    }
+    await signOut();
+  }, [signOut]);
+
   const value = useMemo(
-    () => ({user, initializing, signInEmail, signUpEmail, signInGoogle, signOut}),
-    [user, initializing, signInEmail, signUpEmail, signInGoogle, signOut],
+    () => ({user, initializing, signInEmail, signUpEmail, signInGoogle, signOut, deleteAccount}),
+    [user, initializing, signInEmail, signUpEmail, signInGoogle, signOut, deleteAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -74,6 +74,9 @@ export default function Button({
           <ActivityIndicator color={textColor || variantStyle.text.color} />
         ) : typeof content === 'string' ? (
           <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
             style={[
               sizeStyle.text,
               variantStyle.text,
@@ -110,31 +113,33 @@ function resolveVariant(variant, t, color) {
     case 'solid':
       return {
         btn: {backgroundColor: color || t.accent},
-        text: {color: '#fff', fontWeight: '800', letterSpacing: 1},
+        text: {color: '#fff', fontWeight: '800', letterSpacing: 0.4},
       };
     case 'primary':
     default:
       return {
+        // Tighter tracking than before: the labels are larger now, and wide
+        // tracking on a long CTA ("SET UP & GO LIVE") pushed it to wrap.
         btn: {backgroundColor: t.accent},
-        text: {color: t.accentOn, fontWeight: '800', letterSpacing: 2},
+        text: {color: t.accentOn, fontWeight: '800', letterSpacing: 0.6},
       };
   }
 }
 
-// Radii follow the design-tokens.json scale: sm=8, lg=6. Small buttons stay
-// snappy at 6; md/lg use the 8 token to match the web's primary-CTA shape.
+// Capsule shape across every size (radius 999 = fully rounded pill), with
+// generous horizontal padding so short labels still read as capsules.
 const SIZES = {
   sm: {
-    btn: {paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6},
-    text: {fontSize: 12},
+    btn: {paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999},
+    text: {fontSize: 14},
   },
   md: {
-    btn: {paddingHorizontal: 18, paddingVertical: 12, borderRadius: 8},
-    text: {fontSize: 14},
+    btn: {paddingHorizontal: 22, paddingVertical: 13, borderRadius: 999},
+    text: {fontSize: 16},
   },
   lg: {
-    btn: {paddingHorizontal: 28, paddingVertical: 15, borderRadius: 10},
-    text: {fontSize: 14},
+    btn: {paddingHorizontal: 30, paddingVertical: 16, borderRadius: 999},
+    text: {fontSize: 17},
   },
 };
 
