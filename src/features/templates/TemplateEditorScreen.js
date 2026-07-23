@@ -62,6 +62,7 @@ import {getCatalogItem, createOverlayInstance} from '../../components/overlays/c
 import {loadStreamKey, saveStreamKey} from '../../utils/secureStorage';
 import {getConnection} from '../streaming/connections';
 import ScoreboardPreview from '../../components/ScoreboardPreview';
+import SportGlyph from '../onboarding/SportGlyph';
 import styles from './TemplateEditorScreen.styles';
 
 const RESOLUTION_OPTIONS = [
@@ -112,6 +113,7 @@ export default function TemplateEditorScreen({route, navigation}) {
   const [loading, setLoading] = useState(isEdit);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
   const [streamType, setStreamType] = useState('sports');
   const [sport, setSport] = useState('padel');
   const [teamA, setTeamA] = useState('');
@@ -285,6 +287,7 @@ export default function TemplateEditorScreen({route, navigation}) {
       .then(tpl => {
         if (cancelled || !tpl) return;
         setName(tpl.name);
+        setDescription(tpl.description ?? '');
         setStreamType(tpl.streamType ?? 'sports');
         setSport(tpl.sport ?? 'padel');
         setTeamA(tpl.teamA);
@@ -360,15 +363,29 @@ export default function TemplateEditorScreen({route, navigation}) {
     id => {
       const item = getCatalogItem(id);
       if (!item) return;
+
       if (item.category === 'scoreboard') {
         setScoreboardId(id);
-        setOverlays(prev => prev.map(o => (o.category === 'scoreboard' ? {...o, catalogId: id} : o)));
+        setOverlays(prev => {
+          const existing = prev.find(o => o.category === 'scoreboard');
+          // Swap the board when the stack already has one; otherwise CREATE it
+          // — a new stream starts with an empty stack, so mapping alone left
+          // nothing to show (the bug: picking a board added no layer).
+          if (existing) {
+            return prev.map(o => (o.category === 'scoreboard' ? {...o, catalogId: id} : o));
+          }
+          const inst = createOverlayInstance(id);
+          return inst ? [inst, ...prev] : prev;
+        });
         return;
       }
+
       setOverlays(prev => {
         const inst = createOverlayInstance(id);
         if (!inst) return prev;
         if (prev.length) return [...prev, inst];
+        // First layer on a fresh stream: seed the scoreboard beneath it so the
+        // board still renders on stream.
         const sb = createOverlayInstance(scoreboardId);
         return sb ? [sb, inst] : [inst];
       });
@@ -470,6 +487,7 @@ export default function TemplateEditorScreen({route, navigation}) {
         overlays: syncedOverlays,
         scoringConfig: isCommon ? {} : {...scoringConfigBase, goldenPoint, setsToWin},
         name: name.trim(),
+        description: description.trim() || null,
         streamType,
         sport: isCommon ? null : sport,
         teamA: teamA.trim(),
@@ -563,7 +581,7 @@ export default function TemplateEditorScreen({route, navigation}) {
       setBusy(false);
     }
   }, [
-    isEdit, templateId, name, streamType, sport, isCommon, teamA, teamB, scoreboardId,
+    isEdit, templateId, name, description, streamType, sport, isCommon, teamA, teamB, scoreboardId,
     goldenPoint, setsToWin, flagA, flagB, seedA, seedB, commonConfig,
     teamALogoUrl, teamBLogoUrl, teamAColor, teamBColor,
     streamPlatform, streamHandle, resolutionLabel, bitrate, fps, overlays, scoringConfigBase,
@@ -717,7 +735,10 @@ export default function TemplateEditorScreen({route, navigation}) {
         visible={libraryOpen}
         onClose={() => setLibraryOpen(false)}
         sport={sport}
-        addedIds={[scoreboardId, ...overlays.map(o => o.catalogId)]}
+        // Reflect the ACTUAL stack only — a new stream has a default
+        // scoreboardId but no layer yet, and marking it "Added" made the
+        // library look like everything was already in.
+        addedIds={overlays.map(o => o.catalogId)}
         onAdd={addOverlayFromLibrary}
       />
     </>
@@ -770,44 +791,92 @@ export default function TemplateEditorScreen({route, navigation}) {
 
           {/* 1 — Basics: name + what kind of stream */}
           {stepKey === 'basics' ? (
-            <Reveal>
-              <Card>
-                <SectionLabel>STREAM NAME</SectionLabel>
-                <TextField
-                  placeholder="e.g. Tuesday Club Match"
-                  value={name}
-                  onChangeText={setName}
-                  autoCapitalize="words"
-                />
+            <>
+              <Reveal>
+                <Card style={styles.basicsCard}>
+                  <View>
+                    <SectionLabel>STREAM NAME</SectionLabel>
+                    <TextField
+                      placeholder="e.g. Tuesday Club Match"
+                      value={name}
+                      onChangeText={setName}
+                      autoCapitalize="words"
+                    />
+                  </View>
+                  <View>
+                    <SectionLabel>DESCRIPTION (OPTIONAL)</SectionLabel>
+                    <TextField
+                      placeholder="What's this stream for?"
+                      value={description}
+                      onChangeText={setDescription}
+                    />
+                  </View>
+                </Card>
+              </Reveal>
 
-                <SectionLabel>STREAM TYPE</SectionLabel>
-                <ChipRow>
-                  <Chip label="Sport" active={!isCommon} onPress={() => setStreamType('sports')} />
-                  <Chip label="Common" active={isCommon} onPress={() => setStreamType('common')} />
-                </ChipRow>
-                <HelperText>
-                  {isCommon
-                    ? 'Common streams skip teams and scoring — just broadcast graphics.'
-                    : 'Sport streams add a live scoreboard, teams and match scoring.'}
-                </HelperText>
+              <Reveal delay={60}>
+                <Card style={styles.basicsCard}>
+                  <View>
+                    <SectionLabel>STREAM TYPE</SectionLabel>
+                    <View style={styles.typeRow}>
+                      <TypeCard
+                        t={t}
+                        icon={<TrophyIcon size={22} color={!isCommon ? t.accent : t.textSubtle} />}
+                        title="Sport"
+                        sub="Live scoreboard, teams and scoring"
+                        active={!isCommon}
+                        onPress={() => setStreamType('sports')}
+                      />
+                      <TypeCard
+                        t={t}
+                        icon={<LayersIcon size={22} color={isCommon ? t.accent : t.textSubtle} />}
+                        title="Common"
+                        sub="Broadcast graphics only"
+                        active={isCommon}
+                        onPress={() => setStreamType('common')}
+                      />
+                    </View>
+                  </View>
 
-                {!isCommon ? (
-                  <>
-                    <SectionLabel>SPORT</SectionLabel>
-                    <ChipRow>
-                      {SPORT_LIST.map(sp => (
-                        <Chip
-                          key={sp.id}
-                          label={sp.label}
-                          active={sport === sp.id}
-                          onPress={() => changeSport(sp.id)}
-                        />
-                      ))}
-                    </ChipRow>
-                  </>
-                ) : null}
-              </Card>
-            </Reveal>
+                  {!isCommon ? (
+                    <View>
+                      <SectionLabel>SPORT</SectionLabel>
+                      <View style={styles.sportGrid}>
+                        {SPORT_LIST.map(sp => {
+                          const on = sport === sp.id;
+                          return (
+                            <TouchableOpacity
+                              key={sp.id}
+                              activeOpacity={0.85}
+                              accessibilityRole="button"
+                              accessibilityState={{selected: on}}
+                              onPress={() => changeSport(sp.id)}
+                              style={[
+                                styles.sportTile,
+                                {
+                                  backgroundColor: on ? t.glowSoft : t.surfaceMuted,
+                                  borderColor: on ? t.accent : t.border,
+                                },
+                              ]}>
+                              <SportGlyph
+                                sport={sp.id}
+                                size={26}
+                                color={on ? t.accent : t.textSubtle}
+                              />
+                              <Text
+                                style={[styles.sportTileText, {color: on ? t.text : t.textMuted}]}
+                                numberOfLines={1}>
+                                {sp.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ) : null}
+                </Card>
+              </Reveal>
+            </>
           ) : null}
 
           {/* 2 — Players (sport only) */}
@@ -1291,6 +1360,32 @@ export default function TemplateEditorScreen({route, navigation}) {
 // ── Sub-components ─────────────────────────────────────────────────────
 // Kept in-file because they're tightly coupled to the parent's state shape
 // and aren't useful anywhere else.
+
+// Stream-type choice card: icon + title + one-line explanation. Reads better
+// than a bare chip for a decision that changes the rest of the wizard.
+function TypeCard({t, icon, title, sub, active, onPress}) {
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityState={{selected: active}}
+      onPress={onPress}
+      style={[
+        styles.typeCard,
+        {
+          backgroundColor: active ? t.glowSoft : t.surfaceMuted,
+          borderColor: active ? t.accent : t.border,
+        },
+      ]}>
+      <View style={styles.typeCardHead}>
+        {icon}
+        {active ? <CheckIcon size={16} color={t.accent} strokeWidth={3} /> : null}
+      </View>
+      <Text style={[styles.typeTitle, {color: t.text}]}>{title}</Text>
+      <Text style={[styles.typeSub, {color: t.textSubtle}]}>{sub}</Text>
+    </TouchableOpacity>
+  );
+}
 
 function TeamColumn({title, name, onChangeName, logoUrl, color, onPickLogo, onClearLogo, onColor, onPickTeam}) {
   return (

@@ -27,7 +27,6 @@ import CameraPreviewView from './CameraPreviewView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
 import StreamStatusIndicator from './StreamStatusIndicator';
-import AudioLevelMeter from './AudioLevelMeter';
 import { getTemplate } from '../../components/scoreboards';
 import CommonOverlayLayer from '../../components/overlays/CommonOverlayLayer';
 import { COMMON_OVERLAYS } from '../../components/overlays';
@@ -135,6 +134,18 @@ export default function StreamScreen({ route, navigation }) {
   // live Program/Preview editing, instead of the legacy single scoreboard.
   const hasStack = Array.isArray(overlays) && overlays.length > 0;
   const {width: winW} = useWindowDimensions();
+  // The camera stage is narrower than the window now (the control panel takes
+  // the rest), so on-screen overlays must size to the STAGE, not the window —
+  // otherwise the scoreboard renders at full-screen scale and spills.
+  const [stageSize, setStageSize] = useState({width: 0, height: 0});
+  // Broadcast frame: the largest 16:9 box that fits the stage, centred. The
+  // encoder ships 16:9, so fitting the preview to it means what the operator
+  // sees is exactly what goes out (no hidden crop from aspect-fill).
+  const stageW = stageSize.width || winW;
+  const frameW = stageSize.height
+    ? Math.min(stageSize.width, (stageSize.height * 16) / 9)
+    : stageW;
+  const frameH = Math.round((frameW * 9) / 16);
   const template = getTemplate(templateId);
   const Scoreboard = template.component;
   const scoreboardProps = template.props || {};
@@ -147,7 +158,7 @@ export default function StreamScreen({ route, navigation }) {
   const [commonTriggers, setCommonTriggers] = useState({});
 
   const {
-    status, bitrate, duration, error, fatalError, thermalThrottle, health, audioLevel,
+    status, bitrate, duration, error, fatalError, thermalThrottle,
     reconnectAttempt, reconnectMax, connectionResult, reconnectNow,
     startPreview, startStream, stopStream, updateOverlay,
   } = useStreaming();
@@ -840,7 +851,20 @@ export default function StreamScreen({ route, navigation }) {
 
   return (
     <View style={styles.root}>
-      {/* Camera Preview — fills the screen. Wrapper view captures gestures
+      {/* ── LEFT: camera stage ──
+           The feed and the burned-in overlay live here and nothing covers
+           them; every control sits in the right panel. */}
+      <View
+        style={styles.stage}
+        onLayout={e =>
+          setStageSize({
+            width: e.nativeEvent.layout.width,
+            height: e.nativeEvent.layout.height,
+          })
+        }>
+      {/* Broadcast frame — camera + burned-in overlays, letterboxed 16:9. */}
+      <View style={[styles.frame, {width: frameW, height: frameH}]}>
+      {/* Camera Preview — fills the frame. Wrapper view captures gestures
           (tap-to-focus, pinch-to-zoom) and measures bounds to translate
           touches into normalized device coordinates. */}
       <View
@@ -868,101 +892,6 @@ export default function StreamScreen({ route, navigation }) {
         )}
       </View>
 
-      {/* ── TOP BAR ── */}
-      <View style={[styles.topBar, { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
-        <View style={styles.topLeftGroup}>
-          <TouchableOpacity
-            onPress={handleBack}
-            style={styles.backBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Back to setup">
-            <BackIcon size={19} color="#F4F2EE" />
-          </TouchableOpacity>
-          {/* Sport + format context so the operator always knows which ruleset
-              the scoring console is running (5 sports share this screen). */}
-          {!isCommon ? (
-            <View style={styles.sportChip}>
-              <Text style={styles.sportChipText} numberOfLines={1}>
-                {sportFormatLabel}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.statusGroup}>
-          <StreamStatusIndicator
-            status={status}
-            duration={duration}
-            bitrate={bitrate}
-            thermalThrottle={thermalThrottle}
-            videoHeight={streamConfig?.height}
-            health={health}
-            reconnectAttempt={reconnectAttempt}
-            reconnectMax={reconnectMax}
-          />
-          {(status === STREAM_STATUS.LIVE || status === STREAM_STATUS.IDLE || status === STREAM_STATUS.CONNECTING || status === STREAM_STATUS.RECONNECTING) && !cameraStarting && !streamEnded && (
-            <AudioLevelMeter level={audioLevel} />
-          )}
-        </View>
-
-        {/* Flexed spacer mirrors the flexed left group so the status indicator
-            stays optically centred. The Overlays control lives in the right
-            sidebar (the top-right corner is covered by the sidebar, so a
-            button here wouldn't be tappable). */}
-        <View style={styles.topBarSpacer} pointerEvents="none" />
-      </View>
-
-      {/* Zoom presets — compact chip row tucked just above the score HUD. */}
-      <View style={[styles.zoomRow, { left: insets.left + 12, bottom: HUD_H + insets.bottom + 12 }]}>
-        {[1.0, 1.5, 2.5].map((factor) => {
-          const isSelected = Math.abs(zoomFactor - factor) < 0.1;
-          return (
-            <TouchableOpacity
-              key={factor}
-              onPress={() => handleZoomPreset(factor)}
-              style={[styles.zoomBtn, isSelected && styles.zoomBtnActive]}
-              accessibilityRole="button"
-              accessibilityLabel={`Zoom ${factor}x`}>
-              <Text style={[styles.zoomBtnText, isSelected && styles.zoomBtnTextActive]}>
-                {factor}x
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* Camera quick controls — vertically centred on the left edge (mirrors
-          the action cluster on the right): flash · mic · flip. */}
-      <View
-        style={[styles.leftCluster, { left: insets.left + 10, bottom: HUD_H + insets.bottom }]}
-        pointerEvents="box-none">
-        <TouchableOpacity
-          onPress={handleToggleFlash}
-          style={[styles.ctrlBtn, torchOn && styles.ctrlBtnActive]}
-          accessibilityRole="button"
-          accessibilityLabel={torchOn ? 'Turn off flash' : 'Turn on flash'}>
-          <FlashlightIcon size={19} color={torchOn ? '#0C1116' : '#F4F2EE'} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={handleToggleMute}
-          style={[styles.ctrlBtn, muted && styles.ctrlBtnDanger]}
-          accessibilityRole="button"
-          accessibilityLabel={muted ? 'Unmute microphone' : 'Mute microphone'}>
-          {muted ? (
-            <MicOffIcon size={19} color="#fff" />
-          ) : (
-            <MicIcon size={19} color="#F4F2EE" />
-          )}
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={handleSwitchCamera}
-          style={styles.ctrlBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Switch camera">
-          <SwitchCameraIcon size={20} color="#F4F2EE" />
-        </TouchableOpacity>
-      </View>
-
       {/* ── SCOREBOARD OVERLAY — positioned at the user-chosen anchor.
             Native compositing uses the same anchor (see setOverlayPosition
             effect above), so the burned-in stream and on-screen layout match. */}
@@ -971,7 +900,7 @@ export default function StreamScreen({ route, navigation }) {
           <OverlayStackCanvas
             stack={overlayStore.program}
             context={stackContext}
-            width={winW}
+            width={frameW}
             fillParent
             animated
           />
@@ -984,7 +913,7 @@ export default function StreamScreen({ route, navigation }) {
             config={commonConfig}
             tick={commonTick}
             triggers={commonTriggers}
-            width={winW}
+            width={frameW}
             fillParent
           />
         </View>
@@ -1003,10 +932,222 @@ export default function StreamScreen({ route, navigation }) {
             setsB={isCourtSwapped ? score.setsA : score.setsB}
             servingTeam={score.servingTeam ? (score.servingTeam === 'A' ? (isCourtSwapped ? 'B' : 'A') : (isCourtSwapped ? 'A' : 'B')) : null}
             {...sbBoardProps}
-            width={400}
+            width={Math.min(400, frameW - 24)}
           />
         </View>
       )}
+
+      </View>
+
+      {/* Critical-point / match-over badge — floats at the foot of the stage. */}
+      {!isCommon && (criticalPoint && !score.matchOver ? (
+        <View style={styles.criticalFloat} pointerEvents="none">
+          <View style={[styles.criticalBadge, criticalStyle(criticalPoint.type)]}>
+            <Text style={styles.criticalBadgeText} numberOfLines={1}>
+              {criticalLabel(criticalPoint, teamA, teamB, isRally)}
+            </Text>
+          </View>
+        </View>
+      ) : score.matchOver ? (
+        <View style={styles.criticalFloat} pointerEvents="none">
+          <View style={[styles.criticalBadge, styles.matchOverBadge]}>
+            <Text style={styles.criticalBadgeText} numberOfLines={1}>
+              MATCH · {(score.winner === 'A' ? teamA : teamB) || score.winner}
+            </Text>
+          </View>
+        </View>
+      ) : null)}
+
+      {/* Scoring toast — controller-only, never burned into the stream. */}
+      <ScoringToast event={lastEvent} teamA={teamA} teamB={teamB} rally={isRally} />
+      </View>
+
+      {/* ── RIGHT: control panel ──
+           Every operator control lives here so the camera frame stays clean. */}
+      <View
+        style={[
+          styles.panel,
+          {
+            paddingTop: insets.top + 10,
+            paddingRight: insets.right + 10,
+            paddingBottom: Math.max(insets.bottom, 10),
+          },
+        ]}>
+        {/* Header: back + live status */}
+        <View style={styles.panelHeader}>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Back to setup">
+            <BackIcon size={19} color="#F4F2EE" />
+          </TouchableOpacity>
+          <StreamStatusIndicator
+            status={status}
+            duration={duration}
+            bitrate={bitrate}
+            thermalThrottle={thermalThrottle}
+          />
+        </View>
+        <Text style={styles.panelSport} numberOfLines={1}>{sportFormatLabel}</Text>
+
+        <ScrollView
+          style={styles.panelScroll}
+          contentContainerStyle={styles.panelScrollContent}
+          showsVerticalScrollIndicator={false}>
+          {/* Scoring */}
+          {isCommon ? (
+            <View style={styles.panelSection}>
+              <Text style={styles.panelLabel}>GRAPHICS</Text>
+              {COMMON_OVERLAYS.filter(
+                o => o.behaviour === 'triggered' && commonConfig?.[o.id]?.enabled,
+              ).map(o => {
+                const on = !!commonTriggers[o.id];
+                return (
+                  <TouchableOpacity
+                    key={o.id}
+                    onPress={() => setCommonTriggers(p => ({ ...p, [o.id]: !p[o.id] }))}
+                    style={[styles.panelTrigger, on && styles.panelTriggerOn]}>
+                    <Text style={styles.panelTriggerText} numberOfLines={1}>
+                      {on ? `Hide ${o.name}` : `Show ${o.name}`}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              <Text style={styles.panelHint}>Timed graphics run automatically</Text>
+            </View>
+          ) : (
+            <View style={styles.panelSection}>
+              <Text style={styles.panelLabel}>SCORE</Text>
+              <HUDTeamControl {...teamHUDProps(leftTeam)} />
+              <HUDTeamControl {...teamHUDProps(rightTeam)} />
+              <View style={styles.panelUndoRow}>
+                <TouchableOpacity
+                  style={[styles.panelMiniBtn, !canUndo && styles.hudMiniBtnDisabled]}
+                  onPress={undo}
+                  disabled={!canUndo}
+                  accessibilityRole="button"
+                  accessibilityLabel="Undo">
+                  <UndoIcon size={16} color={canUndo ? '#F4F2EE' : '#566070'} />
+                  <Text style={[styles.panelMiniText, !canUndo && styles.panelMiniTextOff]}>UNDO</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.panelMiniBtn, !canRedo && styles.hudMiniBtnDisabled]}
+                  onPress={redo}
+                  disabled={!canRedo}
+                  accessibilityRole="button"
+                  accessibilityLabel="Redo">
+                  <RedoIcon size={16} color={canRedo ? '#F4F2EE' : '#566070'} />
+                  <Text style={[styles.panelMiniText, !canRedo && styles.panelMiniTextOff]}>REDO</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* Camera */}
+          <View style={styles.panelSection}>
+            <Text style={styles.panelLabel}>CAMERA</Text>
+            <View style={styles.panelIconRow}>
+              <TouchableOpacity
+                style={[styles.ctrlBtn, torchOn && styles.ctrlBtnActive]}
+                onPress={handleToggleFlash}
+                accessibilityRole="button"
+                accessibilityLabel="Toggle torch">
+                <FlashlightIcon size={18} color={torchOn ? '#0B0F14' : '#F4F2EE'} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.ctrlBtn, muted && styles.ctrlBtnDanger]}
+                onPress={handleToggleMute}
+                accessibilityRole="button"
+                accessibilityLabel={muted ? 'Unmute' : 'Mute'}>
+                {muted ? (
+                  <MicOffIcon size={18} color="#F23B47" />
+                ) : (
+                  <MicIcon size={18} color="#F4F2EE" />
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.ctrlBtn}
+                onPress={handleSwitchCamera}
+                accessibilityRole="button"
+                accessibilityLabel="Switch camera">
+                <SwitchCameraIcon size={18} color="#F4F2EE" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.panelZoomRow}>
+              {[1.0, 1.5, 2.5].map(factor => {
+                const isSelected = Math.abs(zoomFactor - factor) < 0.1;
+                return (
+                  <TouchableOpacity
+                    key={factor}
+                    onPress={() => handleZoomPreset(factor)}
+                    style={[styles.zoomBtn, isSelected && styles.zoomBtnActive]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Zoom ${factor}x`}>
+                    <Text style={[styles.zoomBtnText, isSelected && styles.zoomBtnTextActive]}>
+                      {factor}×
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </ScrollView>
+
+        {/* Footer: overlays · go live · more */}
+        <View style={styles.panelFooter}>
+          <View style={styles.panelFooterRow}>
+            {hasStack ? (
+              <TouchableOpacity
+                style={styles.hudRoundBtn}
+                onPress={() => setOverlayPanelOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Manage overlays">
+                <LayersIcon size={18} color="#F4F2EE" />
+                {overlayStore.dirty ? <View style={styles.hudDirtyDot} /> : null}
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              style={styles.hudRoundBtn}
+              onPress={() => setMoreOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="More actions">
+              <MoreIcon size={18} color="#F4F2EE" />
+            </TouchableOpacity>
+          </View>
+
+          {canStart ? (
+            <TouchableOpacity
+              style={[styles.panelGoBtn, cameraStarting && styles.goBtnDisabled]}
+              onPress={handleStart}
+              disabled={cameraStarting}
+              accessibilityRole="button"
+              accessibilityLabel="Go live">
+              <Animated.View
+                style={[styles.goHalo, { opacity: goHaloOpacity, transform: [{ scale: goHaloScale }] }]}
+              />
+              <LiveIcon size={20} color="#fff" />
+              <Text style={styles.panelGoText}>GO LIVE</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[styles.panelGoBtn, styles.panelGoBtnStop]}
+              onPress={handleStop}
+              disabled={status === STREAM_STATUS.CONNECTING}
+              accessibilityRole="button"
+              accessibilityLabel="Stop stream">
+              {status === STREAM_STATUS.CONNECTING ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <StopIcon size={18} color="#F23B47" strokeWidth={2.5} />
+              )}
+              <Text style={[styles.panelGoText, styles.panelGoTextStop]}>
+                {status === STREAM_STATUS.CONNECTING ? 'CONNECTING' : 'END STREAM'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
 
       {/*
         Hidden ViewShot — captures scoreboard as PNG for native compositing.
@@ -1048,158 +1189,6 @@ export default function StreamScreen({ route, navigation }) {
           />
           )}
         </ViewShot>
-      </View>
-
-      {/* ── Scoring toast: brief banner at top of screen when a game/set/match
-            transition fires. Controller-only — never burned into the stream. */}
-      <ScoringToast event={lastEvent} teamA={teamA} teamB={teamB} rally={isRally} />
-
-      {/* ── RIGHT ACTION CLUSTER ──
-           Game-HUD layout: a vertically-centred stack hugging the right edge —
-           Overlays (stack streams), the round GO LIVE / END control, and More.
-           Secondary actions live in sheets so the feed stays unobstructed. */}
-      <View
-        style={[styles.rightCluster, { right: insets.right + 10, bottom: HUD_H + insets.bottom }]}
-        pointerEvents="box-none">
-        {hasStack ? (
-          <TouchableOpacity
-            style={styles.hudRoundBtn}
-            onPress={() => setOverlayPanelOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Manage overlays">
-            <LayersIcon size={18} color="#F4F2EE" />
-            {overlayStore.dirty ? <View style={styles.hudDirtyDot} /> : null}
-          </TouchableOpacity>
-        ) : null}
-
-        {canStart ? (
-          <View style={styles.goWrap}>
-            <TouchableOpacity
-              style={[styles.goBtn, cameraStarting && styles.goBtnDisabled]}
-              onPress={handleStart}
-              disabled={cameraStarting}
-              accessibilityRole="button"
-              accessibilityLabel="Go live">
-              <Animated.View
-                style={[styles.goHalo, { opacity: goHaloOpacity, transform: [{ scale: goHaloScale }] }]}
-              />
-              <LiveIcon size={22} color="#fff" />
-            </TouchableOpacity>
-            <Text style={styles.goCaption}>GO LIVE</Text>
-          </View>
-        ) : (
-          <View style={styles.goWrap}>
-            <TouchableOpacity
-              style={[styles.goBtn, styles.goBtnStop]}
-              onPress={handleStop}
-              disabled={status === STREAM_STATUS.CONNECTING}
-              accessibilityRole="button"
-              accessibilityLabel="Stop stream">
-              {status === STREAM_STATUS.CONNECTING ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <StopIcon size={18} color="#F23B47" strokeWidth={2.5} />
-              )}
-            </TouchableOpacity>
-            <Text style={styles.goCaption}>
-              {status === STREAM_STATUS.CONNECTING ? 'CONNECTING' : 'END'}
-            </Text>
-          </View>
-        )}
-
-        <TouchableOpacity
-          style={styles.hudRoundBtn}
-          onPress={() => setMoreOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel="More actions">
-          <MoreIcon size={18} color="#F4F2EE" />
-        </TouchableOpacity>
-      </View>
-
-      {/* Critical-point / match-over badge — floats centred above the HUD. */}
-      {!isCommon && (criticalPoint && !score.matchOver ? (
-        <View
-          style={[styles.criticalFloat, { bottom: HUD_H + insets.bottom + 10 }]}
-          pointerEvents="none">
-          <View style={[styles.criticalBadge, criticalStyle(criticalPoint.type)]}>
-            <Text style={styles.criticalBadgeText} numberOfLines={1}>
-              {criticalLabel(criticalPoint, teamA, teamB, isRally)}
-            </Text>
-          </View>
-        </View>
-      ) : score.matchOver ? (
-        <View
-          style={[styles.criticalFloat, { bottom: HUD_H + insets.bottom + 10 }]}
-          pointerEvents="none">
-          <View style={[styles.criticalBadge, styles.matchOverBadge]}>
-            <Text style={styles.criticalBadgeText} numberOfLines={1}>
-              MATCH · {(score.winner === 'A' ? teamA : teamB) || score.winner}
-            </Text>
-          </View>
-        </View>
-      ) : null)}
-
-      {/* ── BOTTOM SCORE HUD ──
-           One slim glass bar, notch to notch (the bar itself is full-bleed;
-           content is inset-padded). "+" buttons sit at the outer edges under
-           each thumb; the two live point values face each other at the centre,
-           flanking Undo/Redo — reads like a game scoreboard. Common streams
-           swap the scorebar for their trigger chips. */}
-      <View
-        style={[
-          styles.scoreHUD,
-          {
-            paddingLeft: insets.left + 8,
-            paddingRight: insets.right + 8,
-            paddingBottom: Math.max(insets.bottom, 8),
-          },
-        ]}>
-        {isCommon ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.triggerRow}>
-            {COMMON_OVERLAYS.filter(
-              o => o.behaviour === 'triggered' && commonConfig?.[o.id]?.enabled,
-            ).map(o => {
-              const on = !!commonTriggers[o.id];
-              return (
-                <TouchableOpacity
-                  key={o.id}
-                  onPress={() => setCommonTriggers(p => ({ ...p, [o.id]: !p[o.id] }))}
-                  style={[styles.triggerChip, on && styles.triggerChipOn]}>
-                  <Text style={styles.triggerChipText}>
-                    {on ? `Hide ${o.name}` : `Show ${o.name}`}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-            <Text style={styles.triggerHint}>Timed graphics run automatically</Text>
-          </ScrollView>
-        ) : (
-          <>
-            <HUDTeamControl align="left" {...teamHUDProps(leftTeam)} />
-            <View style={styles.hudCenter}>
-              <TouchableOpacity
-                style={[styles.hudMiniBtn, !canUndo && styles.hudMiniBtnDisabled]}
-                onPress={undo}
-                disabled={!canUndo}
-                accessibilityRole="button"
-                accessibilityLabel="Undo">
-                <UndoIcon size={16} color={canUndo ? '#F4F2EE' : '#566070'} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.hudMiniBtn, !canRedo && styles.hudMiniBtnDisabled]}
-                onPress={redo}
-                disabled={!canRedo}
-                accessibilityRole="button"
-                accessibilityLabel="Redo">
-                <RedoIcon size={16} color={canRedo ? '#F4F2EE' : '#566070'} />
-              </TouchableOpacity>
-            </View>
-            <HUDTeamControl align="right" {...teamHUDProps(rightTeam)} />
-          </>
-        )}
       </View>
 
       {/* ── More Actions sheet ── */}
@@ -1812,10 +1801,88 @@ function criticalStyle(type) {
 }
 
 const styles = StyleSheet.create({
+  // Split console: camera stage on the left, controls on the right. Nothing
+  // in the panel overlaps the feed, so the operator always sees a clean frame.
   root: {
     flex: 1,
+    flexDirection: 'row',
     backgroundColor: '#0B0E13',
   },
+  stage: {flex: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
+  // Letterboxed 16:9 broadcast frame inside the stage.
+  frame: {overflow: 'hidden', backgroundColor: '#000'},
+
+  panel: {
+    width: 300,
+    backgroundColor: '#0E141C',
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: 'rgba(255,255,255,0.10)',
+    paddingLeft: 12,
+    gap: 10,
+  },
+  panelHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  panelSport: {
+    color: '#8A97A5',
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  panelScroll: {flex: 1},
+  panelScrollContent: {gap: 16, paddingBottom: 8},
+  panelSection: {gap: 8},
+  panelLabel: {
+    color: '#61707F',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+  },
+  panelUndoRow: {flexDirection: 'row', gap: 8},
+  panelMiniBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  panelMiniText: {color: '#F4F2EE', fontSize: 11, fontWeight: '800', letterSpacing: 0.6},
+  panelMiniTextOff: {color: '#566070'},
+  panelIconRow: {flexDirection: 'row', gap: 8},
+  panelZoomRow: {flexDirection: 'row', gap: 8},
+  panelTrigger: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  panelTriggerOn: {backgroundColor: 'rgba(28,126,214,0.28)', borderColor: 'rgba(77,171,247,0.55)'},
+  panelTriggerText: {color: '#F4F2EE', fontSize: 12.5, fontWeight: '700'},
+  panelHint: {color: '#61707F', fontSize: 11, marginTop: 2},
+  panelFooter: {gap: 10},
+  panelFooterRow: {flexDirection: 'row', justifyContent: 'center', gap: 10},
+  panelGoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 999,
+    backgroundColor: '#F23B47',
+    overflow: 'hidden',
+  },
+  panelGoBtnStop: {
+    backgroundColor: 'rgba(242,59,71,0.14)',
+    borderWidth: 1.5,
+    borderColor: '#F23B47',
+  },
+  panelGoText: {color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: 1},
+  panelGoTextStop: {color: '#F23B47'},
   topBar: {
     position: 'absolute',
     top: 8,
@@ -2066,12 +2133,13 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
 
-  // Critical-point badge floats centred above the HUD (bottom set inline).
+  // Critical-point badge floats at the foot of the camera stage.
   // Background colour comes inline from criticalStyle().
   criticalFloat: {
     position: 'absolute',
     left: 0,
     right: 0,
+    bottom: 16,
     alignItems: 'center',
     zIndex: 19,
   },

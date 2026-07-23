@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {createTemplate} from '../templates/data';
 import {SPORTS} from '../streaming/scoring';
+import {createOverlayInstance} from '../../components/overlays/catalog';
 
 // The onboarding funnel's answers, persisted by OnboardingScreen. Consumed
 // once after sign-in to deliver on the funnel's promise ("your scoreboard is
@@ -67,17 +68,26 @@ async function seedOnce() {
   const name =
     p.teamA && p.teamB ? `${p.teamA} vs ${p.teamB}` : `My first ${label} stream`;
 
+  const scoreboardId =
+    p.scoreboardId || OVERLAY_TO_SCOREBOARD[p.overlay] || SPORTS[sport].defaultScoreboardId;
+  // Seed a first-class stream: a real overlay stack + scoring config, the same
+  // shape the wizard writes — not just the legacy columns (which would rely on
+  // data.js synthesising a stack on read).
+  const board = createOverlayInstance(scoreboardId);
+
   try {
     const tpl = await createTemplate({
       name,
+      description: `Built from your setup answers — ${label.toLowerCase()}, ready to go live.`,
       streamType: 'sports',
       sport,
       teamA: p.teamA || '',
       teamB: p.teamB || '',
       teamAColor: p.colorA || null,
       teamBColor: p.colorB || null,
-      scoreboardId:
-        p.scoreboardId || OVERLAY_TO_SCOREBOARD[p.overlay] || SPORTS[sport].defaultScoreboardId,
+      scoreboardId,
+      overlays: board ? [board] : [],
+      scoringConfig: {...SPORTS[sport].config, goldenPoint: false, setsToWin: 2},
       goldenPoint: false,
       setsToWin: 2,
     });

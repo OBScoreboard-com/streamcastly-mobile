@@ -47,6 +47,11 @@ import {
   dialog,
 } from '../../components/ui';
 import pkg from '../../../package.json';
+import appJson from '../../../app.json';
+
+// User-facing product name (matches CFBundleDisplayName / strings.xml) — the
+// package slug ("padelscoreboard") is a build identifier, not a brand.
+const appDisplayName = appJson.displayName;
 import styles from './SettingsScreen.styles';
 
 const APPEARANCE_OPTIONS = [
@@ -397,21 +402,6 @@ export default function SettingsScreen({navigation}) {
         </Card>
         </Reveal>
 
-        {/* ── About ──────────────────────────────────────────────── */}
-        <Reveal delay={260}>
-        <Card>
-          <SectionLabel>ABOUT</SectionLabel>
-          <View style={styles.aboutRow}>
-            <Text style={[styles.aboutKey, {color: t.textSubtle}]}>App</Text>
-            <Text style={[styles.aboutValue, {color: t.text}]}>{pkg.name}</Text>
-          </View>
-          <View style={styles.aboutRow}>
-            <Text style={[styles.aboutKey, {color: t.textSubtle}]}>Version</Text>
-            <Text style={[styles.aboutValue, {color: t.text}]}>{pkg.version}</Text>
-          </View>
-        </Card>
-        </Reveal>
-
         {/* ── Sign out ───────────────────────────────────────────── */}
         <Reveal delay={300}>
           <Button
@@ -440,6 +430,9 @@ export default function SettingsScreen({navigation}) {
             />
           </Card>
         </Reveal>
+        <Text style={[styles.versionFooter, {color: t.textFaint}]}>
+          {appDisplayName} · Version {pkg.version}
+        </Text>
       </ScrollView>
 
       <DeleteAccountSheet

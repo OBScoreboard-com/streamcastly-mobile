@@ -1,15 +1,15 @@
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import Purchases, {LOG_LEVEL} from 'react-native-purchases';
 import {useAuth} from '../auth/AuthContext';
-import {billingApiKey, isBillingConfigured, ENTITLEMENTS} from './config';
+import {billingApiKey, isBillingConfigured, ENTITLEMENT_TIERS} from './config';
 
 const SubscriptionContext = createContext(null);
 
-// Highest active entitlement, or null on the free plan.
+// Highest active entitlement's tier, or null on the free plan.
 function planFromCustomerInfo(customerInfo) {
   const active = customerInfo?.entitlements?.active || {};
-  for (const tier of ENTITLEMENTS) {
-    if (active[tier]) return tier;
+  for (const [id, tier] of Object.entries(ENTITLEMENT_TIERS)) {
+    if (active[id]) return tier;
   }
   return null;
 }

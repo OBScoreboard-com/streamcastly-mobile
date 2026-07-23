@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Animated,
   Easing,
-  Modal,
   KeyboardAvoidingView,
   Platform,
   useWindowDimensions,
@@ -21,12 +20,9 @@ import {
   Button,
   TextField,
   Reveal,
-  dialog,
   BackIcon,
   CheckIcon,
   StarIcon,
-  CloseIcon,
-  GiftIcon,
   PartyPopperIcon,
   VideoIcon,
   SmartphoneIcon,
@@ -38,7 +34,7 @@ import {
   ChevronRightIcon,
 } from '../../components/ui';
 import {PlatformGlyph} from '../streaming/platformIcons';
-import {GoogleGIcon} from '../auth/icons';
+import SignupForm from '../auth/SignupForm';
 import {useAuth} from '../auth/AuthContext';
 import {SPORT_LIST, SPORTS} from '../streaming/scoring';
 import {templatesForSport} from '../../components/scoreboards';
@@ -53,7 +49,6 @@ import {
   ROTATING_REVIEWS,
   STRUGGLE_BAD,
   FREQ_MATH,
-  PLANS,
 } from './content';
 import styles from './OnboardingScreen.styles';
 
@@ -69,7 +64,7 @@ const PREVIEW_STEPS = {
 export default function OnboardingScreen({onDone}) {
   const {palette: t} = useTheme();
   const insets = useSafeAreaInsets();
-  const {user, signInGoogle, signUpEmail} = useAuth();
+  const {user} = useAuth();
 
   const [stepId, setStepId] = useState('intro1');
   const [dir, setDir] = useState(1);
@@ -110,6 +105,9 @@ export default function OnboardingScreen({onDone}) {
     AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(answersRef.current)).catch(() => {});
   }, []);
   const finish = useCallback(() => {
+    // The one subscription ask happens AFTER login: record the intent so the
+    // first Home arrival opens the real RevenueCat paywall.
+    answersRef.current = {...answersRef.current, plan: 'pro'};
     persist();
     onDone();
   }, [persist, onDone]);
@@ -165,26 +163,6 @@ export default function OnboardingScreen({onDone}) {
     },
     [advance],
   );
-
-  // Pricing exit intent: first skip/close shows the 50%-off offer, second exits.
-  const [offerOpen, setOfferOpen] = useState(false);
-  const [offerSecs, setOfferSecs] = useState(600);
-  const offerShownRef = useRef(false);
-  useEffect(() => {
-    if (!offerOpen) return;
-    const int = setInterval(() => setOfferSecs(s => Math.max(0, s - 1)), 1000);
-    return () => clearInterval(int);
-  }, [offerOpen]);
-  const tryExitPricing = () => {
-    if (!offerShownRef.current) {
-      offerShownRef.current = true;
-      setOfferSecs(600);
-      setOfferOpen(true);
-    } else {
-      set('claimed', 'skipped');
-      go('success');
-    }
-  };
 
   const isRacket = true; // every sport in the registry scores player-vs-player
   const nameA = answers.teamA || (isRacket ? 'Player A' : 'Home');
@@ -612,8 +590,13 @@ export default function OnboardingScreen({onDone}) {
           <SignupStep
             t={t}
             user={user}
-            signInGoogle={signInGoogle}
-            signUpEmail={signUpEmail}
+            onAuthed={() => {
+              // Persist the funnel answers the moment the account exists, so
+              // the configured stream is seeded for this user even if they
+              // never finish the remaining steps.
+              persist();
+              advance();
+            }}
             onContinue={advance}
             headline={headline}
             subline={subline}
@@ -651,63 +634,6 @@ export default function OnboardingScreen({onDone}) {
         );
       }
 
-      case 'pricing': {
-        const rec = answers.frequency === 'exploring' ? 'hobby' : 'studio';
-        const recName = PLANS.find(p => p.key === rec).name;
-        return (
-          <>
-            <View style={styles.priceHead}>
-              {eyebrow('Your scoreboard is ready')}
-              {headline('Start with 7 days free', styles.centerText)}
-              {subline(
-                <>
-                  Pick a plan, add a card, get your first 7 days free. Based on your answers we recommend{' '}
-                  <Text style={[styles.bold, {color: t.text}]}>{recName}</Text>.
-                </>,
-                styles.centerText,
-              )}
-              <View style={[styles.billToggle, {backgroundColor: t.surface, borderColor: t.border}]}>
-                {['monthly', 'annual'].map(b => {
-                  const on = answers.billing === b;
-                  return (
-                    <TouchableOpacity
-                      key={b}
-                      accessibilityRole="button"
-                      onPress={() => set('billing', b)}
-                      style={[styles.billBtn, on && {backgroundColor: t.accent}]}>
-                      <Text style={[styles.billText, {color: on ? t.accentOn : t.textSubtle}]}>
-                        {b === 'monthly' ? 'Monthly' : 'Annual'}
-                        {b === 'annual' ? <Text style={[styles.saveTag, {color: on ? t.accentOn : t.success}]}>  SAVE 60%</Text> : null}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-            {PLANS.map(p => (
-              <PlanCard
-                key={p.key}
-                t={t}
-                plan={p}
-                billing={answers.billing}
-                recommended={p.key === rec}
-                onChoose={() => {
-                  set('plan', p.key);
-                  set('claimed', 'trial');
-                  go('success');
-                }}
-              />
-            ))}
-            <TouchableOpacity style={styles.skipRow} onPress={tryExitPricing} accessibilityRole="button">
-              <Text style={[styles.skipPlanText, {color: t.textMuted}]}>Skip for now →</Text>
-            </TouchableOpacity>
-            <Text style={[styles.trust, {color: t.textSubtle}]}>
-              Cancel anytime · no charge before day 7 · 10,000+ streamers
-            </Text>
-          </>
-        );
-      }
-
       case 'success':
         return (
           <>
@@ -719,14 +645,10 @@ export default function OnboardingScreen({onDone}) {
             {subline(
               `${nameA} vs ${nameB} is ready to go live — connect YouTube, Twitch or TikTok and start streaming.`,
             )}
-            {subline(
-              answers.claimed === 'discount'
-                ? '50% off your first month of Studio — applied.'
-                : answers.claimed === 'trial'
-                ? 'Your 7-day free trial has started.'
-                : "You're on the free plan — upgrade anytime.",
-              [styles.planLine, {color: t.text}],
-            )}
+            {subline('Sign in and your setup is waiting — pick a plan there or start free.', [
+              styles.planLine,
+              {color: t.text},
+            ])}
             <View style={styles.spacer} />
             {cta('Open my dashboard', finish, {green: true})}
           </>
@@ -819,14 +741,6 @@ export default function OnboardingScreen({onDone}) {
                   style={[styles.skipBtn, {backgroundColor: t.surfaceMuted}]}>
                   <Text style={[styles.skipText, {color: t.textMuted}]}>Skip questions</Text>
                 </TouchableOpacity>
-              ) : stepId === 'pricing' ? (
-                <TouchableOpacity
-                  onPress={tryExitPricing}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                  style={[styles.backBtn, {backgroundColor: t.surface, borderColor: t.border}]}>
-                  <CloseIcon size={17} color={t.textMuted} />
-                </TouchableOpacity>
               ) : null}
             </View>
             {renderPreview()}
@@ -835,57 +749,7 @@ export default function OnboardingScreen({onDone}) {
         </SlideIn>
       </KeyboardAvoidingView>
 
-      <Modal
-        visible={offerOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOfferOpen(false)}
-        supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
-        <View style={[styles.veil, {backgroundColor: t.overlay}]}>
-          <View style={[styles.offer, {backgroundColor: t.elevated, borderColor: t.hairline}]}>
-            <View style={[styles.offerIcon, {backgroundColor: t.glowSoft}]}>
-              <GiftIcon size={30} color={t.accent} />
-            </View>
-            <Text style={[styles.offerBig, {color: t.text}]}>Wait — your scoreboard is already built</Text>
-            <Text style={[styles.offerFifty, {color: t.success}]}>50% OFF</Text>
-            <Text style={[styles.offerPrice, {color: t.textMuted}]}>
-              your first month of Studio — <Text style={styles.strike}>$25</Text>{' '}
-              <Text style={[styles.bold, {color: t.text}]}>$12.50</Text>
-            </Text>
-            <Text style={[styles.offerTimer, {color: t.textMuted}]}>
-              Offer expires in{' '}
-              <Text style={[styles.bold, {color: t.danger}]}>
-                {Math.floor(offerSecs / 60)}:{String(offerSecs % 60).padStart(2, '0')}
-              </Text>
-            </Text>
-            <Button
-              variant="solid"
-              color={t.success}
-              size="lg"
-              label="Claim 50% off"
-              onPress={() => {
-                set('claimed', 'discount');
-                setOfferOpen(false);
-                go('success');
-              }}
-              style={styles.offerCta}
-            />
-            <Button
-              variant="ghost"
-              size="md"
-             
-              label="No thanks, I'll pay full price later"
-              onPress={() => {
-                set('claimed', 'skipped');
-                setOfferOpen(false);
-                go('success');
-              }}
-              style={styles.offerCta}
-            />
-          </View>
-        </View>
-      </Modal>
-    </View>
+</View>
   );
 }
 
@@ -1123,21 +987,7 @@ function PlayerField({t, label, placeholder, value, onChange}) {
   );
 }
 
-function friendlyError(e) {
-  const m = e?.message || '';
-  if (/already exists|already registered|already-in-use/i.test(m)) {
-    return 'An account with this email already exists — try logging in instead.';
-  }
-  if (/invalid.*email/i.test(m)) return "That email address doesn't look right.";
-  if (/network|fetch/i.test(m)) return 'Network error — check your connection and try again.';
-  return m || 'Something went wrong. Please try again.';
-}
-
-function SignupStep({t, user, signInGoogle, signUpEmail, onContinue, headline, subline}) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-
+function SignupStep({t, user, onAuthed, onContinue, headline, subline}) {
   if (user) {
     return (
       <>
@@ -1148,128 +998,12 @@ function SignupStep({t, user, signInGoogle, signUpEmail, onContinue, headline, s
       </>
     );
   }
-
-  const handleGoogle = async () => {
-    setBusy(true);
-    try {
-      await signInGoogle();
-      onContinue();
-    } catch (e) {
-      if (e?.message !== 'Sign-in cancelled') dialog.alert('Google sign-in failed', friendlyError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCreate = async () => {
-    if (!email.trim() || !password) {
-      dialog.alert('Missing details', 'Enter an email and password to create your account.');
-      return;
-    }
-    if (password.length < 6) {
-      dialog.alert('Weak password', 'Password must be at least 6 characters.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await signUpEmail(email, password);
-      if (res?.needsConfirmation) {
-        dialog.alert(
-          'Confirm your email',
-          `We sent a confirmation link to ${res.email}. Confirm any time — let's keep going.`,
-        );
-      }
-      onContinue();
-    } catch (e) {
-      dialog.alert('Sign up failed', friendlyError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <>
       {headline('Save your scoreboard')}
       {subline("Your setup is ready — create a free account so it's waiting for you on any device.")}
-      <TouchableOpacity
-        onPress={handleGoogle}
-        disabled={busy}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityLabel="Continue with Google"
-        style={[styles.googleBtn, {backgroundColor: t.elevated, borderColor: t.border}, busy && styles.dim]}>
-        <GoogleGIcon size={20} />
-        <Text style={[styles.googleLabel, {color: t.text}]}>Continue with Google</Text>
-      </TouchableOpacity>
-      <View style={styles.orRow}>
-        <View style={[styles.orLine, {backgroundColor: t.border}]} />
-        <Text style={[styles.orText, {color: t.textFaint}]}>or</Text>
-        <View style={[styles.orLine, {backgroundColor: t.border}]} />
-      </View>
-      <View style={styles.formCol}>
-        <TextField
-          value={email}
-          onChangeText={setEmail}
-          placeholder="Email"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <TextField value={password} onChangeText={setPassword} placeholder="Password" secureTextEntry />
-      </View>
-      <Button
-        variant="primary"
-        size="lg"
-        label="Create my account"
-        onPress={handleCreate}
-        loading={busy}
-        style={styles.cta}
-      />
-      <Button variant="ghost" size="md" label="I'll do this later" onPress={onContinue} style={styles.laterBtn} />
+      <SignupForm onAuthed={onAuthed} onSkip={onContinue} />
       <Text style={[styles.fineprint, {color: t.textFaint}]}>Free to start · no card needed yet</Text>
     </>
-  );
-}
-
-function PlanCard({t, plan, billing, recommended, onChoose}) {
-  const raw = billing === 'monthly' ? plan.m : plan.a;
-  const price = Number.isInteger(raw) ? String(raw) : raw.toFixed(2);
-  const note = billing === 'monthly' ? 'Billed monthly · cancel anytime' : `$${plan.ay}/yr billed annually`;
-  return (
-    <View
-      style={[
-        styles.plan,
-        {backgroundColor: t.surface, borderColor: recommended ? t.success : t.border},
-        recommended && {shadowColor: t.success, ...styles.planRec},
-      ]}>
-      {recommended ? (
-        <View style={[styles.planBadge, {backgroundColor: t.success}]}>
-          <Text style={styles.planBadgeText}>Recommended for you</Text>
-        </View>
-      ) : null}
-      <Text style={[styles.planName, {color: t.text}]}>{plan.name}</Text>
-      <Text style={[styles.planDesc, {color: t.textSubtle}]}>{plan.desc}</Text>
-      <Text style={[styles.planPrice, {color: t.text}]}>
-        ${price}
-        <Text style={[styles.planPer, {color: t.textSubtle}]}> /mo</Text>
-      </Text>
-      <Text style={[styles.planNote, {color: t.textSubtle}]}>{note}</Text>
-      <Button
-        variant={recommended ? 'solid' : 'primary'}
-        color={recommended ? t.success : undefined}
-        size="md"
-        label={`Start free trial — ${plan.name}`}
-        onPress={onChoose}
-        style={styles.planCta}
-      />
-      <View style={[styles.planFeats, {borderTopColor: t.hairline}]}>
-        {plan.feats.map(f => (
-          <View key={f} style={styles.planFeat}>
-            <CheckIcon size={15} color={t.success} strokeWidth={2.5} />
-            <Text style={[styles.planFeatText, {color: t.textMuted}]}>{f}</Text>
-          </View>
-        ))}
-      </View>
-    </View>
   );
 }

@@ -28,14 +28,37 @@ The tier is matched by substring (`hobby` / `studio` / `pro` in the product id �
 
 ## 2. RevenueCat dashboard
 
-1. Create a project, add both apps (iOS bundle id + Android package `com.padelscoreboard`).
+1. Create a project, add both apps (iOS bundle id + Android package `com.streamcastly.app`).
 2. **Entitlements**: create exactly `hobby`, `studio`, `pro`. Attach each tier's two
    products to its entitlement.
 3. **Offerings**: the `default` offering should contain all six packages (use the standard
-   `$rc_monthly` / `$rc_annual` package types per tier or custom packages — the app groups
-   by product id + package type, so either works).
-4. Copy the **public SDK keys** (Project settings → API keys) into
+   `$rc_monthly` / `$rc_annual` package types per tier or custom packages).
+4. **Paywall**: the app renders the REMOTE paywall (RevenueCat → Paywalls) via
+   `react-native-purchases-ui` — design/pricing changes ship without an app update. The
+   paywall must be attached to the `default` offering or the screen shows nothing to buy.
+5. Copy the **public SDK keys** (Project settings → API keys) into
    `src/features/billing/config.js` (`REVENUECAT_APPLE_API_KEY`, `REVENUECAT_GOOGLE_API_KEY`).
+
+## 2b. Webhook → Supabase (subscription state in the DB)
+
+Migration `0011_subscriptions.sql` adds `subscriptions` (current state per user) and
+`subscription_events` (append-only audit log, idempotent on RevenueCat's event id).
+`supabase/functions/revenuecat-webhook` maintains them. Deploy:
+
+```sh
+supabase secrets set REVENUECAT_WEBHOOK_AUTH="<shared secret>"
+supabase functions deploy revenuecat-webhook --no-verify-jwt   # --no-verify-jwt is required
+```
+
+RevenueCat → Integrations → Webhooks → + New:
+- URL `https://<project-ref>.supabase.co/functions/v1/revenuecat-webhook`
+- Authorization header value: the same shared secret, verbatim
+- Environment: Production & Sandbox (sandbox needed while testing) · All apps · All events
+- Paywall events ON if you want impression/close/cancel telemetry in `subscription_events`
+
+The app still gates by SDK entitlements; the DB is the server-side truth (support,
+analytics, future server-enforced limits). Status values: trialing / active / cancelled
+(auto-renew off, still entitled) / billing_issue / paused / expired.
 
 ## 3. App identity
 

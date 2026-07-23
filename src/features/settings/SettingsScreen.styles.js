@@ -26,13 +26,14 @@ export default StyleSheet.create({
   keyValue: {fontSize: 12, marginTop: 2},
   keyActions: {flexDirection: 'row', gap: 8},
 
-  aboutRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
+  // Version line — small, centred, no chrome (standard app-settings footer).
+  versionFooter: {
+    fontSize: 12,
+    fontWeight: '500',
+    textAlign: 'center',
+    marginTop: 24,
+    marginBottom: 8,
   },
-  aboutKey: {fontSize: 13},
-  aboutValue: {fontSize: 13, fontWeight: '600'},
 
   modalBackdrop: {
     flex: 1,

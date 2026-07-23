@@ -36,6 +36,29 @@ class CameraPreviewView: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     previewLayer?.frame = bounds
+    // Rotation re-runs layout, so this keeps the feed upright when the same
+    // view is used on portrait screens (wizard/hub) and the landscape-locked
+    // live screen alike.
+    syncOrientation()
+  }
+
+  // Match the preview feed to the CURRENT interface orientation instead of a
+  // hardcoded landscape. Only the on-screen preview layer is affected — the
+  // encoder path in StreamingModule orients its own frames.
+  private func syncOrientation() {
+    guard let connection = previewLayer?.connection, connection.isVideoOrientationSupported else { return }
+    let interface = window?.windowScene?.interfaceOrientation ?? .portrait
+    let video: AVCaptureVideoOrientation
+    switch interface {
+    case .portrait: video = .portrait
+    case .portraitUpsideDown: video = .portraitUpsideDown
+    case .landscapeLeft: video = .landscapeLeft
+    case .landscapeRight: video = .landscapeRight
+    default: video = .portrait
+    }
+    if connection.videoOrientation != video {
+      connection.videoOrientation = video
+    }
   }
 
   // Pull-path for the session: if this view mounts *after* the streaming
@@ -61,10 +84,8 @@ class CameraPreviewView: UIView {
     let layer = AVCaptureVideoPreviewLayer(session: session)
     layer.videoGravity = .resizeAspectFill
     layer.frame = bounds
-    if let connection = layer.connection, connection.isVideoOrientationSupported {
-      connection.videoOrientation = .landscapeRight
-    }
     self.layer.insertSublayer(layer, at: 0)
     previewLayer = layer
+    syncOrientation()
   }
 }

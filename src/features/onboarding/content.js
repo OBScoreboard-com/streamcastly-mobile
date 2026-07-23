@@ -25,7 +25,7 @@ import {
 
 // Ordered step list. `prog` drives the top progress strip (0–100), `q` marks a
 // question step ("n / 6" indicator, answer auto-advances), `wide` hides the
-// live-preview pane (pricing), `noback` hides the back button, `skip` is the
+// live-preview pane, `noback` hides the back button, `skip` is the
 // step the transition screen's "Skip questions" button jumps to.
 export const STEPS = [
   {id: 'intro1', prog: 8},
@@ -51,7 +51,6 @@ export const STEPS = [
   {id: 'customize', prog: 94},
   {id: 'signup', prog: 96},
   {id: 'promise', prog: 98},
-  {id: 'pricing', prog: 100, wide: true, noback: true},
   {id: 'success', prog: 100, noback: true},
 ];
 
@@ -183,52 +182,3 @@ export const FREQ_MATH = {
   exploring: 'And first impressions decide whether people watch match two.',
 };
 
-export const PLANS = [
-  {
-    key: 'hobby',
-    name: 'Hobby',
-    desc: 'Get started with the essentials',
-    m: 9,
-    a: 7.5,
-    ay: 90,
-    feats: [
-      'Up to 2 draft scoreboards',
-      '1 concurrent live stream',
-      'Up to 5 teams & 5 crests',
-      '10 MB media storage',
-      'Curated overlay set per sport',
-    ],
-  },
-  {
-    key: 'studio',
-    name: 'Studio',
-    desc: 'For the committed streamer',
-    m: 25,
-    a: 10,
-    ay: 120,
-    feats: [
-      'Unlimited scoreboards',
-      '2 concurrent live streams',
-      'Up to 20 teams & 20 crests',
-      'All 45+ overlays unlocked',
-      'Live preview screen',
-      'API access',
-    ],
-  },
-  {
-    key: 'pro',
-    name: 'Professional',
-    desc: 'For production crews and studios',
-    m: 149,
-    a: 99.9,
-    ay: 1199,
-    feats: [
-      '10 concurrent live streams',
-      'Unlimited teams & crests',
-      'Unlimited media storage',
-      'Invite teammates (org)',
-      'API access',
-      'Priority support',
-    ],
-  },
-];

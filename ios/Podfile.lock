@@ -23,6 +23,9 @@ PODS:
   - Logboard (2.5.0)
   - PurchasesHybridCommon (18.21.0):
     - RevenueCat (= 5.80.3)
+  - PurchasesHybridCommonUI (18.21.0):
+    - PurchasesHybridCommon (= 18.21.0)
+    - RevenueCatUI (= 5.80.3)
   - RCTDeprecation (0.85.2)
   - RCTRequired (0.85.2)
   - RCTSwiftUI (0.85.2)
@@ -1887,6 +1890,8 @@ PODS:
     - ReactNativeDependencies
   - ReactNativeDependencies (0.85.2)
   - RevenueCat (5.80.3)
+  - RevenueCatUI (5.80.3):
+    - RevenueCat (= 5.80.3)
   - RNCAsyncStorage (2.2.0):
     - hermes-engine
     - RCTRequired
@@ -1956,6 +1961,9 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - RNPaywalls (10.4.3):
+    - PurchasesHybridCommonUI (= 18.21.0)
+    - React-Core
   - RNPermissions (4.1.5):
     - hermes-engine
     - RCTRequired
@@ -2181,6 +2189,7 @@ DEPENDENCIES:
   - "RNGoogleSignin (from `../node_modules/@react-native-google-signin/google-signin`)"
   - RNInAppBrowser (from `../node_modules/react-native-inappbrowser-reborn`)
   - RNKeychain (from `../node_modules/react-native-keychain`)
+  - RNPaywalls (from `../node_modules/react-native-purchases-ui`)
   - RNPermissions (from `../node_modules/react-native-permissions`)
   - RNPurchases (from `../node_modules/react-native-purchases`)
   - RNReactNativeHapticFeedback (from `../node_modules/react-native-haptic-feedback`)
@@ -2198,7 +2207,9 @@ SPEC REPOS:
     - HaishinKit
     - Logboard
     - PurchasesHybridCommon
+    - PurchasesHybridCommonUI
     - RevenueCat
+    - RevenueCatUI
 
 EXTERNAL SOURCES:
   FBLazyVector:
@@ -2364,6 +2375,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-inappbrowser-reborn"
   RNKeychain:
     :path: "../node_modules/react-native-keychain"
+  RNPaywalls:
+    :path: "../node_modules/react-native-purchases-ui"
   RNPermissions:
     :path: "../node_modules/react-native-permissions"
   RNPurchases:
@@ -2388,6 +2401,7 @@ SPEC CHECKSUMS:
   hermes-engine: 0137ce64f248cfc415c037277c0b3d76ec0b770f
   Logboard: 4674a3d86681539a0ad1fca528d888b90871e268
   PurchasesHybridCommon: 097af88db3cb39b415bef2f3140e6b3324899756
+  PurchasesHybridCommonUI: 860a7cc1cf1d16b7c68cc03923003acf5e84c74c
   RCTDeprecation: c7a2768f905d76ca6d2cfefb26e4349eacbdfca3
   RCTRequired: 5e502c3553cfbed090a991c444448da452fb752e
   RCTSwiftUI: 5ce3ccbdc58b78cc4ebbaace01709ec22d58e131
@@ -2464,10 +2478,12 @@ SPEC CHECKSUMS:
   ReactCommon: a804bb8d1dcf3ecdec3a77eb8bba19b7863bbbdb
   ReactNativeDependencies: b60798f43141884498b93e52af2e6ad126991e9c
   RevenueCat: 72d1e14966339bf38c41d9b2841ef64c8fd79646
+  RevenueCatUI: d46a19d3a0d95919d2de453427480aea9593e873
   RNCAsyncStorage: 2ad919e88b8bc2cd80e8697ce66d04d006743283
   RNGoogleSignin: 91f7b8f2727984ae0111c9a7a40e6eb30f2c265d
   RNInAppBrowser: 904d24dc75e8e6c6c98a3160329192608946f9df
   RNKeychain: 8955c9c09edf7dbfd708538ae0f40f3799f2e21e
+  RNPaywalls: 619df9b4ea7c284d060d75c6eb1d15efeef6bf3b
   RNPermissions: 12aa371d5a8401c8e7c10b86f25aa91646aa1c21
   RNPurchases: 33dbce0054a0833a8c20c8d6244e971dfedaa0c3
   RNReactNativeHapticFeedback: 576e23c1ad2d800ded4502be3f66b767308b63a1

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,14 +11,16 @@ import {
   Modal,
   Pressable,
   StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {OverlayStackCanvas} from '../streaming/overlays';
+import { OverlayStackCanvas } from '../streaming/overlays';
 import grassBg from '../../assets/images/padel-court-grass.jpg';
 import { getSport } from '../streaming/scoring';
-import { listTemplates, deleteTemplate, subscribeTemplates } from './data';
+import { listTemplates, deleteTemplate, subscribeTemplates, updateTemplate } from './data';
 import { maybeSeedFirstTemplate, consumePlanIntent } from '../onboarding/profile';
 import { useSubscription } from '../billing/SubscriptionContext';
 import { limitFor, planLabel, isBillingConfigured } from '../billing/config';
@@ -40,13 +42,15 @@ import {
   EditIcon,
   TrashIcon,
   ChevronRightIcon,
+  TextField,
+  SectionLabel,
   CloseIcon,
   MoreIcon,
   LiveIcon,
   ClockIcon,
   dialog,
 } from '../../components/ui';
-import {timeAgo} from '../../utils/time';
+import { timeAgo } from '../../utils/time';
 import styles from './TemplatesScreen.styles';
 
 // Home status filter tabs -> templates.status (0007). 'all' shows everything.
@@ -70,23 +74,41 @@ export default function TemplatesScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
 
+  // First arrival after onboarding is orchestrated in ONE place so the order
+  // is deterministic: seed the promised first stream, open its hub, and stack
+  // the paywall on top when a plan was picked in the funnel. Guarded so later
+  // focuses/refreshes never re-run the handoff.
+  const arrivedRef = useRef(false);
+
   const load = useCallback(async () => {
     try {
       let rows = await listTemplates();
+      let seeded = null;
       // First sign-in after onboarding: turn the funnel answers into the
       // user's first template so the promised personalized setup is real.
+      // Seeding runs at most once (profile `seeded` flag).
       if (rows.length === 0) {
-        const seeded = await maybeSeedFirstTemplate();
+        seeded = await maybeSeedFirstTemplate();
         if (seeded) rows = [seeded];
       }
       setTemplates(rows);
+
+      if (!arrivedRef.current) {
+        arrivedRef.current = true;
+        const intent = await consumePlanIntent();
+        // Land inside the already-built stream (Home stays behind on back)…
+        if (seeded) navigation.navigate('StreamDetail', { templateId: seeded.id });
+        // …then the paywall above it, delivering the funnel's plan pick while
+        // their ready-to-go stream waits underneath. Close → hub → Home.
+        if (intent && isBillingConfigured()) navigation.navigate('Paywall');
+      }
     } catch (e) {
       dialog.alert('Load failed', e?.message || 'Could not load streams.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [navigation]);
 
   // Reload every time the screen focuses (after editor pushes new entries).
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -128,10 +150,13 @@ export default function TemplatesScreen({ navigation }) {
     [navigation],
   );
 
-  const handleEdit = useCallback(
-    tpl => navigation.navigate('TemplateEditor', { templateId: tpl.id }),
-    [navigation],
-  );
+  // Quick rename/description edit — the full settings screen stays reachable
+  // from inside the stream itself.
+  const [editTpl, setEditTpl] = useState(null);
+  const handleEditSaved = useCallback(patch => {
+    setTemplates(prev => prev.map(x => (x.id === patch.id ? { ...x, ...patch } : x)));
+    setEditTpl(null);
+  }, []);
 
   // Card overflow menu — a centred modal (see StreamMenuModal below).
   const [menuTpl, setMenuTpl] = useState(null);
@@ -182,15 +207,6 @@ export default function TemplatesScreen({ navigation }) {
   const cardW = winW - 40; // list padding 20 each side
 
   const { plan } = useSubscription();
-
-  // Onboarding's pricing pick becomes a real purchase: hand off to the paywall
-  // once, on first arrival after sign-in (no-op until billing is configured).
-  useEffect(() => {
-    (async () => {
-      const intent = await consumePlanIntent();
-      if (intent && isBillingConfigured()) navigation.navigate('Paywall');
-    })();
-  }, [navigation]);
 
   // Plan gate for creating streams. At the limit → upsell into the paywall.
   const guardCreate = useCallback(() => {
@@ -255,12 +271,12 @@ export default function TemplatesScreen({ navigation }) {
             label="Create your first stream"
             onPress={() => guardCreate() && navigation.navigate('TemplateEditor')}
           />
-          <Button
+          {/* <Button
             variant="secondary"
             size="lg"
             label="Quick start without saving"
             onPress={handleQuickStart}
-          />
+          /> */}
         </EmptyState>
       ) : (
         <ScrollView
@@ -304,6 +320,13 @@ export default function TemplatesScreen({ navigation }) {
         </ScrollView>
       )}
 
+      <EditStreamModal
+        tpl={editTpl}
+        t={t}
+        onClose={() => setEditTpl(null)}
+        onSaved={handleEditSaved}
+      />
+
       <StreamMenuModal
         tpl={menuTpl}
         t={t}
@@ -314,7 +337,7 @@ export default function TemplatesScreen({ navigation }) {
         }}
         onEdit={tpl => {
           setMenuTpl(null);
-          handleEdit(tpl);
+          setEditTpl(tpl);
         }}
         onDelete={tpl => {
           setMenuTpl(null);
@@ -343,11 +366,11 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
   const previewContext = useMemo(
     () => ({
       board: {
-        columns: [{a: 6, b: 4}, {a: 3, b: 2, current: true}],
-        points: {pointsA: '40', pointsB: '30'},
+        columns: [{ a: 6, b: 4 }, { a: 3, b: 2, current: true }],
+        points: { pointsA: '40', pointsB: '30' },
       },
-      display: {pointsA: '40', pointsB: '30'},
-      score: {gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A'},
+      display: { pointsA: '40', pointsB: '30' },
+      score: { gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A' },
       teamA: tpl.teamA || 'Team A',
       teamB: tpl.teamB || 'Team B',
       flagA: tpl.flagA,
@@ -386,7 +409,7 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
         <View
           style={[
             styles.previewBand,
-            {height: Math.round((width * 9) / 16), borderBottomColor: t.hairline},
+            { height: Math.round((width * 9) / 16), borderBottomColor: t.hairline },
           ]}>
           <ImageBackground
             source={grassBg}
@@ -403,7 +426,7 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
           ) : (
             <View style={styles.previewFallback}>
               <LayersIcon size={26} color={t.textFaint} strokeWidth={1.75} />
-              <Text style={[styles.previewFallbackText, {color: t.textFaint}]}>No overlays yet</Text>
+              <Text style={[styles.previewFallbackText, { color: t.textFaint }]}>No overlays yet</Text>
             </View>
           )}
 
@@ -425,11 +448,11 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
           {/* Title + overflow menu */}
           <View style={styles.titleRow}>
             <View style={styles.titleWrap}>
-              <Text style={[styles.cardName, {color: t.text}]} numberOfLines={1}>
+              <Text style={[styles.cardName, { color: t.text }]} numberOfLines={1}>
                 {tpl.name}
               </Text>
               {tpl.description ? (
-                <Text style={[styles.cardDesc, {color: t.textSubtle}]} numberOfLines={1}>
+                <Text style={[styles.cardDesc, { color: t.textSubtle }]} numberOfLines={1}>
                   {tpl.description}
                 </Text>
               ) : null}
@@ -438,17 +461,17 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
               onPress={onMenu}
               accessibilityRole="button"
               accessibilityLabel="Stream options"
-              hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
-              style={[styles.menuBtn, {borderColor: t.hairline}]}>
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={[styles.menuBtn, { borderColor: t.hairline }]}>
               <MoreIcon size={18} color={t.textMuted} />
             </TouchableOpacity>
           </View>
 
           {/* Matchup — crest + name stacked either side of a VS medallion */}
           {!isCommonTpl ? (
-            <View style={[styles.matchRow, {borderTopColor: t.hairline}]}>
+            <View style={[styles.matchRow, { borderTopColor: t.hairline }]}>
               <TeamSide name={tpl.teamA} logo={tpl.teamALogoUrl} color={tpl.teamAColor} t={t} />
-              <Text style={[styles.vsText, {color: t.textFaint}]}>VS</Text>
+              <Text style={[styles.vsText, { color: t.textFaint }]}>VS</Text>
               <TeamSide name={tpl.teamB} logo={tpl.teamBLogoUrl} color={tpl.teamBColor} t={t} />
             </View>
           ) : null}
@@ -457,31 +480,31 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
             {pills.map(p => (
               <View
                 key={p}
-                style={[styles.pill, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
-                <Text style={[styles.pillText, {color: t.textSubtle}]}>{p}</Text>
+                style={[styles.pill, { backgroundColor: t.surfaceMuted, borderColor: t.hairline }]}>
+                <Text style={[styles.pillText, { color: t.textSubtle }]}>{p}</Text>
               </View>
             ))}
           </View>
 
           {/* Human-readable timestamps */}
-          <View style={[styles.timeRow, {borderTopColor: t.hairline}]}>
+          <View style={[styles.timeRow, { borderTopColor: t.hairline }]}>
             <View style={styles.timeItem}>
               <ClockIcon size={13} color={t.textFaint} />
-              <Text style={[styles.timeText, {color: t.textFaint}]} numberOfLines={1}>
+              <Text style={[styles.timeText, { color: t.textFaint }]} numberOfLines={1}>
                 Created {timeAgo(tpl.createdAt) || 'recently'}
               </Text>
             </View>
             {tpl.lastStreamedAt ? (
               <View style={styles.timeItem}>
                 <LiveIcon size={13} color={t.textFaint} />
-                <Text style={[styles.timeText, {color: t.textFaint}]} numberOfLines={1}>
+                <Text style={[styles.timeText, { color: t.textFaint }]} numberOfLines={1}>
                   Streamed {timeAgo(tpl.lastStreamedAt)}
                 </Text>
               </View>
             ) : (
               <View style={styles.timeItem}>
                 <LiveIcon size={13} color={t.textFaint} />
-                <Text style={[styles.timeText, {color: t.textFaint}]} numberOfLines={1}>
+                <Text style={[styles.timeText, { color: t.textFaint }]} numberOfLines={1}>
                   Never streamed
                 </Text>
               </View>
@@ -495,37 +518,147 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
 }
 
 // One side of the matchup: crest (or colour disc / monogram) above the name.
-function TeamSide({name, logo, color, t}) {
+function TeamSide({ name, logo, color, t }) {
   const label = name || 'TBC';
   return (
     <View style={styles.teamSide}>
       {logo ? (
-        <Image source={{uri: logo}} style={[styles.teamCrest, {borderColor: t.hairline}]} />
+        <Image source={{ uri: logo }} style={[styles.teamCrest, { borderColor: t.hairline }]} />
       ) : (
         <View
           style={[
             styles.teamCrest,
             styles.teamCrestMono,
-            {backgroundColor: color || t.elevated, borderColor: t.hairline},
+            { backgroundColor: color || t.elevated, borderColor: t.hairline },
           ]}>
           {!color ? (
-            <Text style={[styles.teamInitial, {color: t.textSubtle}]}>
+            <Text style={[styles.teamInitial, { color: t.textSubtle }]}>
               {label.trim().charAt(0).toUpperCase()}
             </Text>
           ) : null}
         </View>
       )}
-      <Text style={[styles.teamName, {color: t.text}]} numberOfLines={1}>
+      <Text style={[styles.teamName, { color: t.text }]} numberOfLines={1}>
         {label}
       </Text>
     </View>
   );
 }
 
+// Rename / re-describe a stream without opening the full settings screen.
+// Writes only those two fields (updateTemplate is a partial patch, so nothing
+// else on the record is touched).
+function EditStreamModal({ tpl, t, onClose, onSaved }) {
+  const insets = useSafeAreaInsets();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (tpl) {
+      setName(tpl.name || '');
+      setDescription(tpl.description || '');
+      setBusy(false);
+    }
+  }, [tpl]);
+
+  if (!tpl) return null;
+
+  const save = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      dialog.alert('Missing name', 'Give your stream a name.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const patch = { name: trimmed, description: description.trim() || null };
+      await updateTemplate(tpl.id, patch);
+      onSaved({ id: tpl.id, ...patch });
+    } catch (e) {
+      dialog.alert('Save failed', e?.message || 'Could not save changes.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="slide"
+      onRequestClose={busy ? undefined : onClose}
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+      <View style={styles.sheetFill}>
+        <Pressable
+          style={[StyleSheet.absoluteFill, { backgroundColor: t.overlay }]}
+          onPress={busy ? undefined : onClose}
+          accessibilityLabel="Dismiss"
+        />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          pointerEvents="box-none"
+          style={styles.sheetKav}>
+          <View
+            style={[
+              styles.sheetPanel,
+              {
+                backgroundColor: t.elevated,
+                borderColor: t.hairline,
+                paddingBottom: insets.bottom + 16,
+              },
+            ]}>
+            <View style={[styles.sheetGrabber, { backgroundColor: t.border }]} />
+            <View style={styles.sheetTitleRow}>
+              <Text style={[styles.sheetTitle, { color: t.text }]}>Edit details</Text>
+              <TouchableOpacity
+                onPress={onClose}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={[styles.sheetClose, { backgroundColor: t.surfaceMuted, borderColor: t.hairline }]}>
+                <CloseIcon size={17} color={t.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <SectionLabel tone="sub">Stream name</SectionLabel>
+            <TextField
+              value={name}
+              onChangeText={setName}
+              placeholder="e.g. Tuesday Club Match"
+              autoCapitalize="words"
+              autoFocus
+              editable={!busy}
+            />
+
+            <SectionLabel tone="sub">Description</SectionLabel>
+            <TextField
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Optional"
+              editable={!busy}
+            />
+
+            <Button
+              variant="primary"
+              size="lg"
+              label="Save changes"
+              onPress={save}
+              loading={busy}
+              style={styles.sheetCta}
+            />
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
 // Bottom-sheet action menu for a stream card's ⋯ button. Slides up from the
 // bottom like the app's other sheets (quick create, pickers), with a grabber,
 // safe-area padding and icon rows.
-function StreamMenuModal({tpl, t, onClose, onOpen, onEdit, onDelete}) {
+function StreamMenuModal({ tpl, t, onClose, onOpen, onEdit, onDelete }) {
   const insets = useSafeAreaInsets();
   if (!tpl) return null;
   const isLive = tpl.status === 'live';
@@ -540,8 +673,8 @@ function StreamMenuModal({tpl, t, onClose, onOpen, onEdit, onDelete}) {
     {
       key: 'edit',
       icon: <EditIcon size={19} color={t.accent} />,
-      label: 'Edit settings',
-      sub: 'Logos, colours, quality and format',
+      label: 'Edit details',
+      sub: 'Rename or change the description',
       onPress: () => onEdit(tpl),
     },
     {
@@ -564,7 +697,7 @@ function StreamMenuModal({tpl, t, onClose, onOpen, onEdit, onDelete}) {
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <View style={styles.sheetFill}>
         <Pressable
-          style={[StyleSheet.absoluteFill, {backgroundColor: t.overlay}]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: t.overlay }]}
           onPress={onClose}
           accessibilityLabel="Dismiss"
         />
@@ -578,17 +711,17 @@ function StreamMenuModal({tpl, t, onClose, onOpen, onEdit, onDelete}) {
                 paddingBottom: insets.bottom + 16,
               },
             ]}>
-            <View style={[styles.sheetGrabber, {backgroundColor: t.border}]} />
+            <View style={[styles.sheetGrabber, { backgroundColor: t.border }]} />
             <View style={styles.sheetTitleRow}>
-              <Text style={[styles.sheetTitle, {color: t.text}]} numberOfLines={1}>
+              <Text style={[styles.sheetTitle, { color: t.text }]} numberOfLines={1}>
                 {tpl.name || 'Stream'}
               </Text>
               <TouchableOpacity
                 onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel="Close"
-                hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
-                style={[styles.sheetClose, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={[styles.sheetClose, { backgroundColor: t.surfaceMuted, borderColor: t.hairline }]}>
                 <CloseIcon size={17} color={t.textMuted} />
               </TouchableOpacity>
             </View>
@@ -600,19 +733,19 @@ function StreamMenuModal({tpl, t, onClose, onOpen, onEdit, onDelete}) {
                   activeOpacity={0.8}
                   accessibilityRole="button"
                   onPress={r.onPress}
-                  style={[styles.menuRow, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+                  style={[styles.menuRow, { backgroundColor: t.surfaceMuted, borderColor: t.hairline }]}>
                   <View
                     style={[
                       styles.menuIcon,
-                      {backgroundColor: r.tint || t.glowSoft, borderColor: t.hairline},
+                      { backgroundColor: r.tint || t.glowSoft, borderColor: t.hairline },
                     ]}>
                     {r.icon}
                   </View>
                   <View style={styles.menuRowText}>
-                    <Text style={[styles.menuLabel, {color: r.danger ? t.danger : t.text}]}>
+                    <Text style={[styles.menuLabel, { color: r.danger ? t.danger : t.text }]}>
                       {r.label}
                     </Text>
-                    <Text style={[styles.menuSub, {color: t.textSubtle}]} numberOfLines={1}>
+                    <Text style={[styles.menuSub, { color: t.textSubtle }]} numberOfLines={1}>
                       {r.sub}
                     </Text>
                   </View>
