@@ -33,9 +33,18 @@ The tier is matched by substring (`hobby` / `studio` / `pro` in the product id �
    products to its entitlement.
 3. **Offerings**: the `default` offering should contain all six packages (use the standard
    `$rc_monthly` / `$rc_annual` package types per tier or custom packages).
-4. **Paywall**: the app renders the REMOTE paywall (RevenueCat → Paywalls) via
-   `react-native-purchases-ui` — design/pricing changes ship without an app update. The
-   paywall must be attached to the `default` offering or the screen shows nothing to buy.
+4. **Paywall**: the app renders its OWN paywall (`PaywallScreen`) from the offering's
+   `availablePackages`, using the app's design system. You do NOT need to design a paywall in
+   RevenueCat → Paywalls; the offering and its products are all that matter.
+
+   > This used to render the remote RevenueCatUI paywall. It was replaced because that
+   > component renders an empty view — no content and **no close button** — when the current
+   > offering has no paywall template attached, which left users stuck on a blank screen with
+   > no way back. `react-native-purchases-ui` is still installed but no longer imported.
+
+   Tier cards are grouped by `tierForProductId` (product id contains `hobby` / `studio` /
+   `pro`); anything unrecognised still renders under "Other plans" rather than disappearing.
+   The Monthly/Annual toggle appears only when the offering has both package types.
 5. Copy the **public SDK keys** (Project settings → API keys) into
    `src/features/billing/config.js` (`REVENUECAT_APPLE_API_KEY`, `REVENUECAT_GOOGLE_API_KEY`).
 

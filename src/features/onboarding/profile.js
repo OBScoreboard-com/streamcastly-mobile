@@ -3,9 +3,25 @@ import {createTemplate} from '../templates/data';
 import {SPORTS} from '../streaming/scoring';
 import {createOverlayInstance} from '../../components/overlays/catalog';
 
-// The onboarding funnel's answers, persisted by OnboardingScreen. Consumed
-// once after sign-in to deliver on the funnel's promise ("your scoreboard is
-// already built"): the user's first template arrives pre-personalized.
+// The onboarding funnel's answers, persisted by OnboardingScreen, plus the
+// handoff bookkeeping that turns them into a real stream once an account
+// exists. This module is the single owner of that handoff.
+//
+// Stored shape:
+//   { ...answers,
+//     completed,          reached the end of the funnel (the header "Log in"
+//                         pill deliberately does NOT set this)
+//     signedUpInFunnel,   the account was created during this run
+//     planIntentHandled,  one-shot paywall handoff
+//     streams: { [userId]: templateId } }
+//
+// `streams` is a per-user ledger, not a global flag: signing into a second
+// account gets its own stream instead of silently inheriting the first one's
+// "already seeded" state.
+//
+// NOTE: `userId` is always passed in by the caller. This module must not import
+// the Supabase client — `@supabase/supabase-js` is untransformed ESM that jest
+// can't load, and the handoff logic is worth unit-testing.
 export const PROFILE_KEY = 'pref:onboardingProfile';
 
 // Legacy mapping for profiles written before the funnel picked real boards:
@@ -26,47 +42,73 @@ export async function loadOnboardingProfile() {
   }
 }
 
+async function saveOnboardingProfile(profile) {
+  await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+}
+
 // The plan picked during onboarding's pricing step. Consumed once after
 // sign-in: Home opens the real paywall so the choice becomes an actual
 // purchase (returns the tier key, or null when there's nothing to hand off).
+//
+// Only funnel sign-UPS carry an intent. Someone who tapped the header "Log in"
+// pill to reach an account they already had never asked for a plan, and must
+// not be met by a paywall.
 export async function consumePlanIntent() {
   const p = await loadOnboardingProfile();
-  if (!p || !p.plan || p.planIntentHandled) return null;
+  if (!p || !p.plan || !p.signedUpInFunnel || p.planIntentHandled) return null;
   try {
-    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify({...p, planIntentHandled: true}));
+    await saveOnboardingProfile({...p, planIntentHandled: true});
   } catch {
     return null;
   }
   return p.plan;
 }
 
-let seedInFlight = null;
+// One in-flight promise per user so a screen focus racing the onboarding
+// signup can't create the stream twice.
+const inFlight = new Map();
 
-// Creates the user's first template from their onboarding answers. Runs at
-// most once (a `seeded` flag is written back into the profile on success) and
-// only when the user actually personalized something — a profile of untouched
-// defaults doesn't warrant a surprise template. Returns the created template,
-// or null when there is nothing to do. Never throws: a seeding failure just
-// leaves the normal empty state.
-export function maybeSeedFirstTemplate() {
-  if (!seedInFlight) {
-    seedInFlight = seedOnce().finally(() => {
-      seedInFlight = null;
-    });
+/**
+ * Materialise the stream the user configured in the funnel, for `userId`.
+ *
+ * Called twice by design: by OnboardingScreen the instant auth succeeds (so
+ * "your scoreboard is saved" is literally true), and by Home as the fallback
+ * for every other path into an account — skipped signup, email confirmation,
+ * "Log in" instead of sign-up, or a create that failed while offline.
+ *
+ * Deliberately has NO stream-count gate: an account that already has streams
+ * still gets the one the user just built. That means it also bypasses the
+ * free-plan stream cap, which is the intent — the user configured it, they get it.
+ *
+ * The stream is delivered to Home's list, NOT by navigating into it: the stream
+ * hub seizes the camera and prompts for permission on focus, which is a hostile
+ * thing to do to someone who just finished signing up.
+ *
+ * Returns `{template, created}`, or null when there is nothing to do (no
+ * profile, unfinished funnel, no user, or the create failed). A failure writes
+ * nothing, so the next entry point retries.
+ */
+export function ensureOnboardingStream(userId) {
+  if (!userId) return Promise.resolve(null);
+  if (!inFlight.has(userId)) {
+    const run = ensureOnce(userId).finally(() => inFlight.delete(userId));
+    inFlight.set(userId, run);
   }
-  return seedInFlight;
+  return inFlight.get(userId);
 }
 
-async function seedOnce() {
+async function ensureOnce(userId) {
   const p = await loadOnboardingProfile();
-  if (!p || p.seeded) return null;
-  const personalized = p.sport || p.teamA || p.teamB || p.boardPicked || p.overlayPicked;
-  if (!personalized) return null;
+  // An unfinished funnel means the user bailed out to Login before building
+  // anything — there is no configured stream to deliver.
+  if (!p || !p.completed) return null;
+
+  const existing = p.streams?.[userId];
+  if (existing) return {template: {id: existing}, created: false};
 
   const sport = SPORTS[p.sport] ? p.sport : 'padel';
   const label = SPORTS[sport].label;
-  const name =
-    p.teamA && p.teamB ? `${p.teamA} vs ${p.teamB}` : `My first ${label} stream`;
+  const name = p.teamA && p.teamB ? `${p.teamA} vs ${p.teamB}` : `My first ${label} stream`;
 
   const scoreboardId =
     p.scoreboardId || OVERLAY_TO_SCOREBOARD[p.overlay] || SPORTS[sport].defaultScoreboardId;
@@ -75,8 +117,9 @@ async function seedOnce() {
   // data.js synthesising a stack on read).
   const board = createOverlayInstance(scoreboardId);
 
+  let tpl;
   try {
-    const tpl = await createTemplate({
+    tpl = await createTemplate({
       name,
       description: `Built from your setup answers — ${label.toLowerCase()}, ready to go live.`,
       streamType: 'sports',
@@ -91,9 +134,24 @@ async function seedOnce() {
       goldenPoint: false,
       setsToWin: 2,
     });
-    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify({...p, seeded: true}));
-    return tpl;
   } catch {
+    // Offline, or the session isn't usable yet. Nothing is recorded, so the
+    // next entry point (Home on this or a later launch) tries again.
     return null;
   }
+
+  try {
+    // Re-read: OnboardingScreen may have persisted newer answers while the
+    // insert was in flight, and we must not clobber them with a stale copy.
+    const latest = (await loadOnboardingProfile()) || p;
+    await saveOnboardingProfile({
+      ...latest,
+      streams: {...(latest.streams || {}), [userId]: tpl.id},
+    });
+  } catch {
+    // The row exists; losing the ledger write only risks a duplicate on the
+    // next launch, which is better than losing the stream.
+  }
+
+  return {template: tpl, created: true};
 }

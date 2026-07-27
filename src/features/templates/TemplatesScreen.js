@@ -12,6 +12,7 @@ import {
   Pressable,
   StyleSheet,
   KeyboardAvoidingView,
+  InteractionManager,
   Platform,
   useWindowDimensions,
 } from 'react-native';
@@ -21,7 +22,8 @@ import { OverlayStackCanvas } from '../streaming/overlays';
 import grassBg from '../../assets/images/padel-court-grass.jpg';
 import { getSport } from '../streaming/scoring';
 import { listTemplates, deleteTemplate, subscribeTemplates, updateTemplate } from './data';
-import { maybeSeedFirstTemplate, consumePlanIntent } from '../onboarding/profile';
+import { ensureOnboardingStream, consumePlanIntent } from '../onboarding/profile';
+import { useAuth } from '../auth/AuthContext';
 import { useSubscription } from '../billing/SubscriptionContext';
 import { limitFor, planLabel, isBillingConfigured } from '../billing/config';
 import { PlatformGlyph } from '../streaming/platformIcons';
@@ -74,33 +76,34 @@ export default function TemplatesScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
 
-  // First arrival after onboarding is orchestrated in ONE place so the order
-  // is deterministic: seed the promised first stream, open its hub, and stack
-  // the paywall on top when a plan was picked in the funnel. Guarded so later
-  // focuses/refreshes never re-run the handoff.
+  const { user } = useAuth();
+  const { plan, loading: planLoading, hasPurchasablePlans } = useSubscription();
+
+  // First arrival after onboarding. The funnel's stream is delivered INTO THIS
+  // LIST — we deliberately do not navigate into it. The stream hub grabs the
+  // camera and prompts for permission on focus, and shoving a brand-new account
+  // into that (with a paywall stacked on top) is how the first run got stuck.
+  // Guarded so later focuses/refreshes never re-run the handoff.
   const arrivedRef = useRef(false);
+  const paywallRef = useRef(false);
+  const [handoffDone, setHandoffDone] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      let rows = await listTemplates();
-      let seeded = null;
-      // First sign-in after onboarding: turn the funnel answers into the
-      // user's first template so the promised personalized setup is real.
-      // Seeding runs at most once (profile `seeded` flag).
-      if (rows.length === 0) {
-        seeded = await maybeSeedFirstTemplate();
-        if (seeded) rows = [seeded];
-      }
+      const rows = await listTemplates();
       setTemplates(rows);
 
       if (!arrivedRef.current) {
         arrivedRef.current = true;
-        const intent = await consumePlanIntent();
-        // Land inside the already-built stream (Home stays behind on back)…
-        if (seeded) navigation.navigate('StreamDetail', { templateId: seeded.id });
-        // …then the paywall above it, delivering the funnel's plan pick while
-        // their ready-to-go stream waits underneath. Close → hub → Home.
-        if (intent && isBillingConfigured()) navigation.navigate('Paywall');
+        // Fallback for every path into an account that didn't create the stream
+        // during the funnel itself: skipped signup, email confirmation, logging
+        // in later, or an insert that failed while offline. A no-op once the
+        // stream exists, so it's safe on every launch.
+        const res = await ensureOnboardingStream(user?.id);
+        // Only a freshly created row is a full object worth prepending; one
+        // created during onboarding is already in `rows`.
+        if (res?.created) setTemplates(prev => [res.template, ...prev]);
+        setHandoffDone(true);
       }
     } catch (e) {
       dialog.alert('Load failed', e?.message || 'Could not load streams.');
@@ -108,7 +111,22 @@ export default function TemplatesScreen({ navigation }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [navigation]);
+  }, [user?.id]);
+
+  // The one post-signup plan ask, shown over Home once the list has settled.
+  // Three things must be true, or we'd be pushing a screen the user can't act
+  // on: the entitlement check has finished (never upsell an existing
+  // subscriber), and the store actually returned something purchasable — an
+  // empty offering renders as a blank RevenueCat paywall with no way out.
+  useEffect(() => {
+    if (!handoffDone || planLoading || paywallRef.current) return;
+    paywallRef.current = true;
+    (async () => {
+      const intent = await consumePlanIntent();
+      if (!intent || !isBillingConfigured() || plan || !hasPurchasablePlans) return;
+      InteractionManager.runAfterInteractions(() => navigation.navigate('Paywall'));
+    })();
+  }, [handoffDone, planLoading, plan, hasPurchasablePlans, navigation]);
 
   // Reload every time the screen focuses (after editor pushes new entries).
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -205,8 +223,6 @@ export default function TemplatesScreen({ navigation }) {
 
   const { width: winW } = useWindowDimensions();
   const cardW = winW - 40; // list padding 20 each side
-
-  const { plan } = useSubscription();
 
   // Plan gate for creating streams. At the limit → upsell into the paywall.
   const guardCreate = useCallback(() => {

@@ -41,6 +41,7 @@ export function AuthProvider({children}) {
       error: error ? {message: error.message, status: error.status, code: error.code} : null,
     });
     if (error) throw error;
+    return data?.user ?? null;
   }, []);
 
   const signUpEmail = useCallback(async (email, password) => {
@@ -75,7 +76,14 @@ export function AuthProvider({children}) {
     // sign in. Return that so the caller can show a "check your email" state
     // instead of silently doing nothing. If a session IS returned, the
     // onAuthStateChange listener will navigate the user in automatically.
-    return {needsConfirmation: !data?.session, email: trimmed};
+    //
+    // `user` is only usable when a session came back — without one there are no
+    // credentials to write rows with, so callers must not seed against it.
+    return {
+      needsConfirmation: !data?.session,
+      email: trimmed,
+      user: data?.session ? data?.user ?? null : null,
+    };
   }, []);
 
   const signInGoogle = useCallback(async () => {
@@ -87,11 +95,12 @@ export function AuthProvider({children}) {
         res?.type === 'cancelled' || res?.type === statusCodes?.SIGN_IN_CANCELLED;
       throw new Error(cancelled ? 'Sign-in cancelled' : 'Google did not return an ID token');
     }
-    const {error} = await supabase.auth.signInWithIdToken({
+    const {data, error} = await supabase.auth.signInWithIdToken({
       provider: 'google',
       token: idToken,
     });
     if (error) throw error;
+    return data?.user ?? null;
   }, []);
 
   const signOut = useCallback(async () => {

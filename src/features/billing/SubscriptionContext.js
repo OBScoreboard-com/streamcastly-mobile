@@ -100,6 +100,11 @@ export function SubscriptionProvider({children}) {
       loading,
       customerInfo,
       offerings,
+      // Is there anything the user could actually buy? False when the store is
+      // unreachable or no offering is configured in the RevenueCat dashboard.
+      // Callers use it to avoid *automatically* pushing a paywall that has
+      // nothing to sell; the screen itself still handles the empty case.
+      hasPurchasablePlans: !!offerings?.current?.availablePackages?.length,
       plan: planFromCustomerInfo(customerInfo),
       purchase,
       restore,

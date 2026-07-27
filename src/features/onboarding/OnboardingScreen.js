@@ -36,6 +36,7 @@ import {
 import {PlatformGlyph} from '../streaming/platformIcons';
 import SignupForm from '../auth/SignupForm';
 import {useAuth} from '../auth/AuthContext';
+import {ensureOnboardingStream} from './profile';
 import {SPORT_LIST, SPORTS} from '../streaming/scoring';
 import {templatesForSport} from '../../components/scoreboards';
 import ScoreboardPreview from '../../components/ScoreboardPreview';
@@ -101,14 +102,47 @@ export default function OnboardingScreen({onDone}) {
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
-  const persist = useCallback(() => {
-    AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(answersRef.current)).catch(() => {});
+
+  // Handoff flags (completed / signedUpInFunnel / plan) live in their own ref,
+  // NOT folded into answersRef — that one is reassigned from state on every
+  // render, which would silently drop them.
+  const handoffRef = useRef({});
+
+  // MERGES into the stored profile rather than overwriting it: profile.js
+  // writes its own bookkeeping there (the per-user stream ledger), and a later
+  // persist() must not wipe it. Handoff flags are written last so they win over
+  // the matching untouched defaults in `answers` (e.g. plan: null).
+  const persist = useCallback(async extra => {
+    if (extra) handoffRef.current = {...handoffRef.current, ...extra};
+    try {
+      const raw = await AsyncStorage.getItem(PROFILE_KEY);
+      const stored = raw ? JSON.parse(raw) : {};
+      await AsyncStorage.setItem(
+        PROFILE_KEY,
+        JSON.stringify({...stored, ...answersRef.current, ...handoffRef.current}),
+      );
+    } catch {}
   }, []);
-  const finish = useCallback(() => {
-    // The one subscription ask happens AFTER login: record the intent so the
-    // first Home arrival opens the real RevenueCat paywall.
-    answersRef.current = {...answersRef.current, plan: 'pro'};
-    persist();
+
+  const finish = useCallback(async () => {
+    // `completed` is what makes the funnel's stream eligible to be created —
+    // set here so the skip-signup path still gets its stream on first sign-in.
+    //
+    // The one subscription ask happens AFTER login, and ONLY for people who
+    // created their account in this funnel. A returning user who just signed in
+    // never asked for a plan and must not be met by a paywall.
+    const extra = {completed: true};
+    if (handoffRef.current.signedUpInFunnel) extra.plan = 'pro';
+    await persist(extra);
+    onDone();
+  }, [persist, onDone]);
+
+  // Header "Log in": this user already has an account and isn't building a
+  // stream here. Keep their answers in case they come back, but record neither
+  // completion nor a plan intent — so nothing is seeded into their existing
+  // account and no paywall greets them.
+  const exitToLogin = useCallback(async () => {
+    await persist();
     onDone();
   }, [persist, onDone]);
 
@@ -116,6 +150,11 @@ export default function OnboardingScreen({onDone}) {
   userRef.current = user;
   const stepIdRef = useRef(stepId);
   stepIdRef.current = stepId;
+
+  // Outcome of the signup step, so the success step can tell the truth instead
+  // of promising a saved stream that may not exist yet.
+  const [streamSaved, setStreamSaved] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState('');
 
   const go = useCallback((id, {back = false} = {}) => {
     if (id === stepIdRef.current) return;
@@ -162,6 +201,39 @@ export default function OnboardingScreen({onDone}) {
       setTimeout(advance, 300);
     },
     [advance],
+  );
+
+  // Account created (or signed into) from inside the funnel. This is where the
+  // configured stream becomes real: the answers are persisted, then written to
+  // Supabase immediately, so "your scoreboard is saved" is literally true and
+  // the stream survives regardless of what the user does next. A failure here
+  // is never fatal — nothing is recorded, and Home retries on first arrival.
+  // `signedUp` distinguishes an account created here (which earns the one
+  // post-login plan ask) from a session that already existed when the funnel
+  // started (which does not).
+  const handleAuthed = useCallback(
+    async (authUser, signedUp = true) => {
+      await persist({signedUpInFunnel: signedUp, completed: true});
+      const uid = authUser?.id || userRef.current?.id;
+      if (uid) {
+        const res = await ensureOnboardingStream(uid);
+        if (res?.template) setStreamSaved(true);
+      }
+      advance();
+    },
+    [persist, advance],
+  );
+
+  // Signup succeeded but Supabase requires email confirmation, so there is no
+  // session and nothing can be written yet. Mark the funnel complete and let
+  // the stream be created on their first real sign-in.
+  const handleNeedsConfirmation = useCallback(
+    async email => {
+      setPendingEmail(email);
+      await persist({signedUpInFunnel: true, completed: true});
+      advance();
+    },
+    [persist, advance],
   );
 
   const isRacket = true; // every sport in the registry scores player-vs-player
@@ -590,13 +662,8 @@ export default function OnboardingScreen({onDone}) {
           <SignupStep
             t={t}
             user={user}
-            onAuthed={() => {
-              // Persist the funnel answers the moment the account exists, so
-              // the configured stream is seeded for this user even if they
-              // never finish the remaining steps.
-              persist();
-              advance();
-            }}
+            onAuthed={handleAuthed}
+            onNeedsConfirmation={handleNeedsConfirmation}
             onContinue={advance}
             headline={headline}
             subline={subline}
@@ -634,7 +701,11 @@ export default function OnboardingScreen({onDone}) {
         );
       }
 
-      case 'success':
+      case 'success': {
+        // Three honest endings: the stream is already saved to their account,
+        // the account exists but needs email confirmation first, or they chose
+        // to sign in later. Only the first can promise "it's waiting for you".
+        const saved = streamSaved || !!user;
         return (
           <>
             {eyebrow('Setup complete', t.success)}
@@ -643,16 +714,25 @@ export default function OnboardingScreen({onDone}) {
               <PartyPopperIcon size={26} color={t.gold} />
             </View>
             {subline(
-              `${nameA} vs ${nameB} is ready to go live — connect YouTube, Twitch or TikTok and start streaming.`,
+              saved
+                ? `${nameA} vs ${nameB} is saved to your account and ready to go live — connect YouTube, Twitch or TikTok and start streaming.`
+                : `${nameA} vs ${nameB} is ready to go live — connect YouTube, Twitch or TikTok and start streaming.`,
             )}
-            {subline('Sign in and your setup is waiting — pick a plan there or start free.', [
-              styles.planLine,
-              {color: t.text},
-            ])}
+            {subline(
+              pendingEmail
+                ? `Tap the confirmation link we sent to ${pendingEmail}, then sign in — your stream will be waiting.`
+                : saved
+                ? "It's waiting on your home screen — open it whenever you're ready."
+                : 'Sign in or create an account and your setup will be waiting.',
+              [styles.planLine, {color: t.text}],
+            )}
             <View style={styles.spacer} />
-            {cta('Open my dashboard', finish, {green: true})}
+            {cta(saved && !pendingEmail ? 'Go to my streams' : 'Continue to sign in', finish, {
+              green: true,
+            })}
           </>
         );
+      }
 
       default:
         return null;
@@ -675,7 +755,7 @@ export default function OnboardingScreen({onDone}) {
         </Text>
         {showHeaderLogin ? (
           <TouchableOpacity
-            onPress={finish}
+            onPress={exitToLogin}
             accessibilityRole="button"
             accessibilityLabel="Log in"
             style={[styles.loginPill, {backgroundColor: t.surfaceAlt, borderColor: t.borderStrong}]}>
@@ -987,14 +1067,34 @@ function PlayerField({t, label, placeholder, value, onChange}) {
   );
 }
 
-function SignupStep({t, user, onAuthed, onContinue, headline, subline}) {
+function SignupStep({t, user, onAuthed, onNeedsConfirmation, onContinue, headline, subline}) {
+  const [saving, setSaving] = useState(false);
+
+  // Already signed in (they came back to the funnel on an existing session):
+  // the stream still has to be written for THIS account, so route Continue
+  // through the same handler rather than plain advance. `false` = they didn't
+  // sign up here, so no plan ask is owed.
   if (user) {
     return (
       <>
         {headline('Your scoreboard is saved')}
         {subline(`You're signed in as ${user.email} — your setup will be waiting on any device.`)}
         <View style={styles.spacer} />
-        <Button variant="primary" size="lg" label="Continue" onPress={onContinue} style={styles.cta} />
+        <Button
+          variant="primary"
+          size="lg"
+          label="Continue"
+          loading={saving}
+          onPress={async () => {
+            setSaving(true);
+            try {
+              await onAuthed(user, false);
+            } finally {
+              setSaving(false);
+            }
+          }}
+          style={styles.cta}
+        />
       </>
     );
   }
@@ -1002,7 +1102,11 @@ function SignupStep({t, user, onAuthed, onContinue, headline, subline}) {
     <>
       {headline('Save your scoreboard')}
       {subline("Your setup is ready — create a free account so it's waiting for you on any device.")}
-      <SignupForm onAuthed={onAuthed} onSkip={onContinue} />
+      <SignupForm
+        onAuthed={onAuthed}
+        onNeedsConfirmation={onNeedsConfirmation}
+        onSkip={onContinue}
+      />
       <Text style={[styles.fineprint, {color: t.textFaint}]}>Free to start · no card needed yet</Text>
     </>
   );

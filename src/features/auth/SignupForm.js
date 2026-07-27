@@ -11,7 +11,7 @@ export function friendlyAuthError(err) {
   switch (code) {
     case 'auth/email-already-in-use':
     case 'user_already_exists':
-      return 'An account with this email already exists.';
+      return 'An account with this email already exists. Use Log in instead.';
     case 'auth/invalid-email':
     case 'email_address_invalid':
       return 'That email address looks invalid.';
@@ -20,10 +20,14 @@ export function friendlyAuthError(err) {
       return 'Password must be at least 6 characters.';
     case 'auth/network-request-failed':
       return 'Network error. Check your connection.';
-    // Supabase's built-in email service is rate-limited (a few sends/hour).
+    // NOT caused by this user signing up repeatedly: Supabase's built-in email
+    // service has a PROJECT-WIDE hourly cap on confirmation emails, shared by
+    // every device and tester. The real fix is custom SMTP — see
+    // docs/supabase-auth-email.md. Say so, or people retry into the same wall.
     case 'over_email_send_rate_limit':
+      return "We couldn't send the confirmation email — the project's hourly email limit is used up. Try again later, or continue with Google.";
     case 'over_request_rate_limit':
-      return 'Too many sign-ups in a short time. Please wait a bit and try again, or use a different email.';
+      return 'Too many attempts from this device. Wait a minute and try again, or continue with Google.';
     default:
       return err?.message || 'Registration failed.';
   }
@@ -34,9 +38,14 @@ export function friendlyAuthError(err) {
  * password. Used by the onboarding signup step AND the standalone Register
  * screen so creating an account looks and behaves identically everywhere.
  *
- *   onAuthed()                 signed in (Google, or signup with a session)
+ *   onAuthed(user)             signed in (Google, or signup with a session).
+ *                              `user` is passed because the AuthContext session
+ *                              listener hasn't fired yet at this point, so a
+ *                              caller that needs the id (onboarding, to write
+ *                              the funnel's stream) can't read it off context.
  *   onNeedsConfirmation(email) account created, email confirmation pending.
- *                              Default: friendly dialog, then onAuthed().
+ *                              Default: friendly dialog only — there is NO
+ *                              session, so onAuthed is deliberately not called.
  *   onSkip / skipLabel         optional ghost "later" action under the CTA
  */
 export default function SignupForm({onAuthed, onNeedsConfirmation, onSkip, skipLabel}) {
@@ -49,8 +58,10 @@ export default function SignupForm({onAuthed, onNeedsConfirmation, onSkip, skipL
   const handleGoogle = async () => {
     setBusy(true);
     try {
-      await signInGoogle();
-      onAuthed?.();
+      const user = await signInGoogle();
+      // Awaited: onboarding writes the funnel's stream here, and the button
+      // spinner should cover that write rather than flicking back to idle.
+      await onAuthed?.(user);
     } catch (e) {
       if (e?.message !== 'Sign-in cancelled') {
         dialog.alert('Google sign-in failed', friendlyAuthError(e));
@@ -73,17 +84,18 @@ export default function SignupForm({onAuthed, onNeedsConfirmation, onSkip, skipL
     try {
       const res = await signUpEmail(email, password);
       if (res?.needsConfirmation) {
+        // No session exists yet, so the account can't own any rows. Never call
+        // onAuthed here — callers treat it as "signed in and ready to write".
         if (onNeedsConfirmation) {
-          onNeedsConfirmation(res.email || email.trim());
+          await onNeedsConfirmation(res.email || email.trim());
         } else {
           dialog.alert(
             'Confirm your email',
-            `We sent a confirmation link to ${res.email || email.trim()}. Confirm any time — let's keep going.`,
+            `We sent a confirmation link to ${res.email || email.trim()}. Tap it, then sign in.`,
           );
-          onAuthed?.();
         }
       } else {
-        onAuthed?.();
+        await onAuthed?.(res?.user ?? null);
       }
     } catch (e) {
       dialog.alert('Sign up failed', friendlyAuthError(e));

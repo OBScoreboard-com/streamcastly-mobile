@@ -3,6 +3,7 @@ import {
   PLAN_LIMITS,
   limitFor,
   planLabel,
+  planFeatures,
   tierForProductId,
   isBillingConfigured,
 } from '../../src/features/billing/config';
@@ -49,5 +50,25 @@ describe('plan helpers', () => {
     expect(tierForProductId('sc_studio_annual')).toBe('studio');
     expect(tierForProductId('sc_pro_monthly')).toBe('pro');
     expect(tierForProductId('unrelated')).toBeNull();
+  });
+});
+
+// The paywall builds its bullet lists from these, so they must stay in step
+// with PLAN_LIMITS — the copy can't promise more than the app enforces.
+describe('planFeatures (paywall copy)', () => {
+  test('counts are pluralised and finite limits are stated exactly', () => {
+    expect(planFeatures('hobby')).toEqual(
+      expect.arrayContaining(['2 saved streams', '5 saved teams']),
+    );
+  });
+
+  test('Infinity renders as "Unlimited", never as a number', () => {
+    const pro = planFeatures('pro');
+    expect(pro).toEqual(expect.arrayContaining(['Unlimited saved streams', 'Unlimited saved teams']));
+    expect(pro.join(' ')).not.toMatch(/Infinity|null|undefined/);
+  });
+
+  test('an unknown tier falls back to the free limits instead of crashing', () => {
+    expect(planFeatures(null)).toEqual(expect.arrayContaining(['1 saved stream', '5 saved teams']));
   });
 });

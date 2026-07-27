@@ -60,6 +60,24 @@ export function planLabel(plan) {
   return plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : 'Free';
 }
 
+function countLabel(n, singular) {
+  if (n === Infinity) return `Unlimited ${singular}s`;
+  return `${n} ${singular}${n === 1 ? '' : 's'}`;
+}
+
+// What a tier gets you, shown on the paywall. Derived from PLAN_LIMITS so the
+// copy can never drift from what's actually enforced, plus the fixed lines
+// every paid tier includes.
+export function planFeatures(tier) {
+  const limits = PLAN_LIMITS[tier] || PLAN_LIMITS.free;
+  return [
+    countLabel(limits.streams, 'saved stream'),
+    countLabel(limits.teams, 'saved team'),
+    'Broadcast overlays burned into your stream',
+    'Live scoring from your phone',
+  ];
+}
+
 // A store product belongs to a tier when its identifier contains the tier key
 // (recommended product ids: sc_hobby_monthly, sc_hobby_annual, sc_studio_monthly,
 // sc_studio_annual, sc_pro_monthly, sc_pro_annual).
