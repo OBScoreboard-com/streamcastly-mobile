@@ -1,6 +1,6 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
-import Svg, {Rect, Polygon, Text as SvgText} from 'react-native-svg';
+import Svg, {Rect, Polygon, Text as SvgText, TSpan} from 'react-native-svg';
 import FlagMark from './FlagMark';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
@@ -102,7 +102,11 @@ const BroadcastViolet = forwardRef(function BroadcastViolet(
         ) : null}
         <SvgText x={flag || (i === 0 ? logoA : logoB) ? NAME_X : 24} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
           {fitName(name)}
-          {seed ? <SvgText fill={ARROW} fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}
+          {/* TSpan, not a nested SvgText: a nested <Text> starts its own run at
+              the element's own x/y, so the seed rendered detached in the SVG's
+              top-left corner (clipped by the viewBox) instead of following the
+              name. TSpan is the inline run and inherits the current position. */}
+          {seed ? <TSpan fill={ARROW} fontWeight="700" fontSize="26">{`  (${seed})`}</TSpan> : null}
         </SvgText>
 
         {serving ? (

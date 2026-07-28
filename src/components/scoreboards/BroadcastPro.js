@@ -6,6 +6,7 @@ import Svg, {
   Polygon,
   Circle,
   Text as SvgText,
+  TSpan,
   Defs,
   LinearGradient,
   Stop,
@@ -167,7 +168,7 @@ const BroadcastPro = forwardRef(function BroadcastPro(
         ) : null}
         <SvgText x={mark ? NAME_X : 24} y={nameY(i)} fill={t.name} fontFamily={FONT} fontWeight="800" fontSize="30">
           {fitName(name)}
-          {seed ? <SvgText fill={t.seed} fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}
+          {seed ? <TSpan fill={t.seed} fontWeight="700" fontSize="26">{`  (${seed})`}</TSpan> : null}
         </SvgText>
         {serving ? serveMark(i, t.serveColor) : null}
         {drawCell(GAME1_X, GAME_W, t.cellShape, t.cell, t.cellStroke, t.cellText, val(completed[0], side), i)}

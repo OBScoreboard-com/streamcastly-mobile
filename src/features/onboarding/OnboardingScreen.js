@@ -38,7 +38,7 @@ import SignupForm from '../auth/SignupForm';
 import {useAuth} from '../auth/AuthContext';
 import {ensureOnboardingStream} from './profile';
 import {SPORT_LIST, SPORTS} from '../streaming/scoring';
-import {templatesForSport} from '../../components/scoreboards';
+import {templatesForSport, getTemplate} from '../../components/scoreboards';
 import ScoreboardPreview from '../../components/ScoreboardPreview';
 import SportGlyph from './SportGlyph';
 import {CourtCard, ChartCard, Confetti} from './ScoreBug';
@@ -72,6 +72,7 @@ const PREVIEW_STEPS = {
 // so they were the worst offenders. Long steps (board picker, signup) are
 // excluded: they scroll, and the spacers would only shrink to nothing anyway.
 const CENTRED_STEPS = new Set([
+  'analyzing',
   'transition',
   'review1',
   'review2',
@@ -685,8 +686,14 @@ export default function OnboardingScreen({onDone}) {
                 value={answers.teamB}
                 onChange={v => set('teamB', v)}
               />
+              <Text style={[styles.fieldHint, {color: t.textFaint}]}>
+                Leave either blank to keep the default name.
+              </Text>
             </View>,
             )}
+            {/* Form steps stay top-aligned with the CTA pinned: a gap above the
+                button is ordinary, a gap between the copy and the fields it
+                describes breaks the read. */}
             <View style={styles.spacer} />
             {cta('Looks good', advance)}
           </>
@@ -702,6 +709,16 @@ export default function OnboardingScreen({onDone}) {
             onContinue={advance}
             headline={headline}
             subline={subline}
+            summary={
+              <SetupSummary
+                t={t}
+                sport={answers.sport}
+                sportLabel={sportLabel}
+                boardName={getTemplate(answers.scoreboardId)?.name}
+                nameA={nameA}
+                nameB={nameB}
+              />
+            }
           />
         );
 
@@ -1079,10 +1096,21 @@ function Bob({children, delay, style}) {
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const RING = {size: 170, r: 72, dash: 452, sw: 12};
 
+// What the percentage is actually counting. A bare number climbing to 100 is a
+// spinner with extra steps; naming the work makes the same four seconds read as
+// something being done rather than time being taken.
+const BUILD_TASKS = [
+  {at: 0, label: 'Matching your sport'},
+  {at: 34, label: 'Choosing your board layout'},
+  {at: 70, label: 'Personalising your setup'},
+];
+
 function AnalyzingStep({t, onFinish}) {
   const anim = useRef(new Animated.Value(0)).current;
   const [pct, setPct] = useState(0);
   const [ri, setRi] = useState(0);
+  // Rotating testimonials used to hard-cut every 1.4s, which read as a glitch.
+  const fade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     const id = anim.addListener(({value}) => setPct(Math.round(value * 100)));
     const a = Animated.timing(anim, {
@@ -1098,17 +1126,24 @@ function AnalyzingStep({t, onFinish}) {
         setTimeout(onFinish, 400);
       }
     });
-    const rot = setInterval(() => setRi(i => i + 1), 1400);
+    const rot = setInterval(() => {
+      Animated.timing(fade, {toValue: 0, duration: 180, useNativeDriver: true}).start(({finished}) => {
+        if (!finished) return;
+        setRi(i => i + 1);
+        Animated.timing(fade, {toValue: 1, duration: 260, useNativeDriver: true}).start();
+      });
+    }, 1600);
     return () => {
       done = true;
       anim.removeListener(id);
       a.stop();
       clearInterval(rot);
     };
-  }, [anim, onFinish]);
+  }, [anim, onFinish, fade]);
 
   const review = ROTATING_REVIEWS[ri % ROTATING_REVIEWS.length];
   const half = RING.size / 2;
+  const task = BUILD_TASKS.filter(s => pct >= s.at).pop() || BUILD_TASKS[0];
   return (
     <>
       <Text style={[styles.eyebrow, {color: t.accentBright}]}>One moment</Text>
@@ -1131,9 +1166,13 @@ function AnalyzingStep({t, onFinish}) {
         </Svg>
         <Text style={[styles.pct, {color: t.text}]}>{pct}%</Text>
       </View>
-      <ReviewCard t={t} who={review.who}>
-        <Text style={[styles.reviewText, {color: t.textMuted}]}>{review.text}</Text>
-      </ReviewCard>
+      <Text style={[styles.buildTask, {color: t.textMuted}]}>{task.label}…</Text>
+      <Animated.View style={{opacity: fade}}>
+        <ReviewCard t={t} who={review.who}>
+          <Text style={[styles.reviewText, {color: t.text}]}>{review.text}</Text>
+        </ReviewCard>
+      </Animated.View>
+      <View style={styles.spacer} />
     </>
   );
 }
@@ -1153,7 +1192,31 @@ function PlayerField({t, label, placeholder, value, onChange}) {
   );
 }
 
-function SignupStep({t, user, onAuthed, onNeedsConfirmation, onContinue, headline, subline}) {
+// "Save your scoreboard" is an abstraction until you say what the scoreboard
+// is. This names the thing being saved, right above the button that saves it.
+function SetupSummary({t, sport, sportLabel, boardName, nameA, nameB}) {
+  const meta = [sportLabel, boardName].filter(Boolean).join(' · ');
+  return (
+    <View style={[styles.summary, {backgroundColor: t.elevated, borderColor: t.hairline}]}>
+      <View style={[styles.summaryIcon, {backgroundColor: t.glowSoft, borderColor: t.hairline}]}>
+        {sport ? <SportGlyph sport={sport} size={22} color={t.accent} /> : <ZapIcon size={20} color={t.accent} />}
+      </View>
+      <View style={styles.summaryText}>
+        <Text style={[styles.summaryTitle, {color: t.text}]} numberOfLines={1}>
+          {nameA} vs {nameB}
+        </Text>
+        {meta ? (
+          <Text style={[styles.summarySub, {color: t.textSubtle}]} numberOfLines={1}>
+            {meta}
+          </Text>
+        ) : null}
+      </View>
+      <CheckIcon size={18} color={t.accent} strokeWidth={2.5} />
+    </View>
+  );
+}
+
+function SignupStep({t, user, onAuthed, onNeedsConfirmation, onContinue, headline, subline, summary}) {
   const [saving, setSaving] = useState(false);
 
   // Already signed in (they came back to the funnel on an existing session):
@@ -1188,12 +1251,14 @@ function SignupStep({t, user, onAuthed, onNeedsConfirmation, onContinue, headlin
     <>
       {headline('Save your scoreboard')}
       {subline("Your setup is ready — create a free account so it's waiting for you on any device.")}
+      {summary ? <Reveal delay={170} distance={12}>{summary}</Reveal> : null}
       <SignupForm
         onAuthed={onAuthed}
         onNeedsConfirmation={onNeedsConfirmation}
         onSkip={onContinue}
       />
       <Text style={[styles.fineprint, {color: t.textFaint}]}>Free to start · no card needed yet</Text>
+      <View style={styles.spacer} />
     </>
   );
 }

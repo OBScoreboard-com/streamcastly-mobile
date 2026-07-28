@@ -196,8 +196,9 @@ export default StyleSheet.create({
   },
 
   // analyzing ring
-  ringWrap: {alignSelf: 'center', marginVertical: 26, alignItems: 'center', justifyContent: 'center'},
+  ringWrap: {alignSelf: 'center', marginTop: 30, marginBottom: 16, alignItems: 'center', justifyContent: 'center'},
   pct: {...type.hero, position: 'absolute', fontSize: 38, lineHeight: 40},
+  buildTask: {...type.sub, textAlign: 'center', marginBottom: 4},
 
   // board picker
   boardList: {gap: 14, marginTop: 22},
@@ -225,6 +226,29 @@ export default StyleSheet.create({
   formCol: {gap: 20, marginTop: 22},
   field: {},
   fieldLabel: {...type.label, marginBottom: 8},
+  fieldHint: {...type.caption, marginTop: -6},
+
+  // signup — "here is what you're saving"
+  summary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    marginTop: 22,
+  },
+  summaryIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryText: {flex: 1},
+  summaryTitle: type.bodyStrong,
+  summarySub: {...type.caption, marginTop: 2},
 
   // signup
   googleBtn: {

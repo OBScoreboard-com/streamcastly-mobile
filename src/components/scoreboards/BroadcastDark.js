@@ -5,6 +5,7 @@ import Svg, {
   Rect,
   Circle,
   Text as SvgText,
+  TSpan,
   Defs,
   LinearGradient,
   Stop,
@@ -102,7 +103,7 @@ const BroadcastDark = forwardRef(function BroadcastDark(
       ) : null}
       <SvgText x={mark ? NAME_X : color ? 30 : 30} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
         {fitName(name)}
-        {seed ? <SvgText fill="#bdbdbd" fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}
+        {seed ? <TSpan fill="#bdbdbd" fontWeight="700" fontSize="26">{`  (${seed})`}</TSpan> : null}
       </SvgText>
       {serving ? (
         <React.Fragment>

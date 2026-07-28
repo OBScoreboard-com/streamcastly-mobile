@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import Svg, {
   Rect,
   Text as SvgText,
+  TSpan,
   Circle,
   Polygon,
   Path,
@@ -182,7 +183,7 @@ const BadmintonBoard = forwardRef(function BadmintonBoard(
       {flag ? <FlagMark flag={flag} x={PAD + 6} y={baseY(i)} fontSize={34} /> : null}
       <SvgText x={flag ? PAD + 64 : PAD + 14} y={baseY(i)} fill={t.name} fontFamily={FONT} fontWeight="800" fontSize="30">
         {fitName(name)}
-        {seed ? <SvgText fill={t.seed} fontWeight="700" fontSize="26">{`  (${seed})`}</SvgText> : null}
+        {seed ? <TSpan fill={t.seed} fontWeight="700" fontSize="26">{`  (${seed})`}</TSpan> : null}
       </SvgText>
       {serving ? serveMark(i, t.serveColor) : null}
       {renderCells(i)}
