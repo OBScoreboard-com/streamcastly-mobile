@@ -78,13 +78,39 @@ export function planFeatures(tier) {
   ];
 }
 
+// What to do once RevenueCat's own paywall closes.
+//
+// PAYWALL_RESULT is a plain string enum; the values are duplicated here as
+// literals so this stays importable in tests without the native paywall module.
+//
+// CANCELLED must NOT fall back. Dropping the user onto our screen every time
+// they close RevenueCat's would make the paywall feel impossible to dismiss —
+// which is the exact failure this whole screen was rebuilt to escape. Only
+// "RevenueCat showed nothing" (NOT_PRESENTED / ERROR / an unknown result from a
+// future SDK) earns the fallback.
+export function paywallOutcome(result) {
+  if (result === 'PURCHASED' || result === 'RESTORED') return 'bought';
+  if (result === 'CANCELLED') return 'dismiss';
+  return 'fallback';
+}
+
+// The tier a product belongs to when it doesn't name one. We sell a SINGLE paid
+// plan, so a product that doesn't say otherwise is that plan — product ids are
+// immutable in App Store Connect and are not going to be renamed to suit us.
+export const DEFAULT_PAID_TIER = 'pro';
+
 // A store product belongs to a tier when its identifier contains the tier key
 // (recommended product ids: sc_hobby_monthly, sc_hobby_annual, sc_studio_monthly,
 // sc_studio_annual, sc_pro_monthly, sc_pro_annual).
+//
+// Anything else falls back to DEFAULT_PAID_TIER rather than "no tier". Returning
+// null here is what put a real product in the paywall's untiered bucket, where
+// planFeatures() fell through to PLAN_LIMITS.free and sold "1 saved stream" for
+// $79.99/year. A paid product must never be described with the free plan's limits.
 export function tierForProductId(productId = '') {
   const id = productId.toLowerCase();
   if (id.includes('pro')) return 'pro';
   if (id.includes('studio')) return 'studio';
   if (id.includes('hobby')) return 'hobby';
-  return null;
+  return DEFAULT_PAID_TIER;
 }

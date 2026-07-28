@@ -11,6 +11,7 @@ import {
   Text,
   Modal,
   Animated,
+  Platform,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
@@ -82,30 +83,60 @@ export function DialogProvider({children}) {
     ]).start();
   }, [current, fade, scale]);
 
-  const dismiss = useCallback(() => {
-    Animated.parallel([
-      Animated.timing(fade, {toValue: 0, duration: 140, useNativeDriver: true}),
-      Animated.timing(scale, {toValue: 0.96, duration: 140, useNativeDriver: true}),
-    ]).start(() => {
-      const next = queueRef.current.shift();
-      if (next) {
-        present(next);
-      } else {
+  // The pressed button's action, held until this dialog is really gone. Cleared
+  // as it fires so the two paths below can't run it twice.
+  const pendingRef = useRef(null);
+  const runPending = useCallback(() => {
+    const fn = pendingRef.current;
+    pendingRef.current = null;
+    if (fn) fn();
+  }, []);
+
+  // `after` runs only once the dialog is GONE — not merely faded out, but
+  // unmounted at the NATIVE level. See the note in DialogView.press.
+  const dismiss = useCallback(
+    after => {
+      pendingRef.current = after || null;
+      Animated.parallel([
+        Animated.timing(fade, {toValue: 0, duration: 140, useNativeDriver: true}),
+        Animated.timing(scale, {toValue: 0.96, duration: 140, useNativeDriver: true}),
+      ]).start(() => {
+        const next = queueRef.current.shift();
+        if (next) {
+          // The Modal stays mounted for the queued dialog, so no dismissal is
+          // coming — nothing to wait for.
+          present(next);
+          runPending();
+          return;
+        }
         showingRef.current = false;
         setCurrent(null);
-      }
-    });
-  }, [fade, scale, present]);
+        // setCurrent(null) only *schedules* the unmount, and the native
+        // dismissal that follows is itself async. Modal.onDismiss is the one
+        // signal that it has actually finished — but it is iOS-only, so
+        // Android (and any case where it doesn't arrive) falls back to a timer.
+        // Whichever fires first wins; runPending is idempotent.
+        setTimeout(runPending, Platform.OS === 'ios' ? 350 : 0);
+      });
+    },
+    [fade, scale, present, runPending],
+  );
 
   return (
     <DialogContext.Provider value={dialog}>
       {children}
-      <DialogView current={current} fade={fade} scale={scale} onDismiss={dismiss} />
+      <DialogView
+        current={current}
+        fade={fade}
+        scale={scale}
+        onDismiss={dismiss}
+        onNativeDismissed={runPending}
+      />
     </DialogContext.Provider>
   );
 }
 
-function DialogView({current, fade, scale, onDismiss}) {
+function DialogView({current, fade, scale, onDismiss, onNativeDismissed}) {
   const {palette: t} = useTheme();
   if (!current) return null;
 
@@ -113,16 +144,20 @@ function DialogView({current, fade, scale, onDismiss}) {
   const buttons = current.buttons && current.buttons.length ? current.buttons : [{text: 'OK', style: 'default'}];
   const isRow = buttons.length === 2;
 
-  const press = b => {
-    if (b.onPress) b.onPress();
-    onDismiss();
-  };
+  // Dismiss FIRST, then run the action — never the other way round.
+  //
+  // This <Modal> is a real UIViewController on iOS. Running onPress while it is
+  // still mounted (or still tearing down) lets the action present something else
+  // — RevenueCat's paywall, an image picker, a share sheet — on top of a
+  // controller that is on its way out, and UIKit kills the new presentation with
+  // it. "View plans" from the stream-limit dialog did exactly that: the paywall
+  // presented and instantly resolved CANCELLED, so the app bounced straight back
+  // to Home. The same navigate() from Settings, with no dialog in the way, was
+  // always fine. Waiting for a frame is not enough — see dismiss(), which waits
+  // for the Modal's real native dismissal.
+  const press = b => onDismiss(b.onPress);
 
-  const onRequestClose = () => {
-    const cancel = buttons.find(b => b.style === 'cancel');
-    if (cancel?.onPress) cancel.onPress();
-    onDismiss();
-  };
+  const onRequestClose = () => onDismiss(buttons.find(b => b.style === 'cancel')?.onPress);
 
   return (
     <Modal
@@ -131,6 +166,7 @@ function DialogView({current, fade, scale, onDismiss}) {
       statusBarTranslucent
       animationType="none"
       onRequestClose={onRequestClose}
+      onDismiss={onNativeDismissed}
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <View style={styles.center}>
         <Animated.View style={[StyleSheet.absoluteFill, {backgroundColor: t.overlay, opacity: fade}]} />

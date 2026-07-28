@@ -33,18 +33,24 @@ The tier is matched by substring (`hobby` / `studio` / `pro` in the product id �
    products to its entitlement.
 3. **Offerings**: the `default` offering should contain all six packages (use the standard
    `$rc_monthly` / `$rc_annual` package types per tier or custom packages).
-4. **Paywall**: the app renders its OWN paywall (`PaywallScreen`) from the offering's
-   `availablePackages`, using the app's design system. You do NOT need to design a paywall in
-   RevenueCat → Paywalls; the offering and its products are all that matter.
+4. **Paywall**: design one in RevenueCat → Paywalls and attach it to the **current** offering.
+   That is the paywall users see — `PaywallScreen` presents it with
+   `RevenueCatUI.presentPaywall()` and the app's own cards are only the fallback. Editing it
+   in the dashboard changes the live paywall with no app release.
 
-   > This used to render the remote RevenueCatUI paywall. It was replaced because that
-   > component renders an empty view — no content and **no close button** — when the current
-   > offering has no paywall template attached, which left users stuck on a blank screen with
-   > no way back. `react-native-purchases-ui` is still installed but no longer imported.
+   > **Present it modally; never embed it.** `<RevenueCatUI.Paywall>` (the component) renders
+   > an empty view — no content and **no close button** — when the offering has no paywall
+   > template attached. That shipped once and left users stuck on a blank screen with no way
+   > back, from every route in. `presentPaywall()` resolves to a `PAYWALL_RESULT` instead, so
+   > "nothing was shown" is a value the app branches on (`paywallOutcome` in `config.js`), and
+   > `displayCloseButton: true` guarantees an exit even from an empty paywall.
 
-   Tier cards are grouped by `tierForProductId` (product id contains `hobby` / `studio` /
-   `pro`); anything unrecognised still renders under "Other plans" rather than disappearing.
-   The Monthly/Annual toggle appears only when the offering has both package types.
+   **If no paywall is attached**, the app falls back to `PaywallScreen`'s own cards, built from
+   the offering's `availablePackages` with the app's design system — so the flow still works,
+   it just isn't dashboard-editable. Cards are grouped by `tierForProductId` (product id
+   contains `hobby` / `studio` / `pro`; **anything else is treated as the default paid tier**,
+   because product ids like `sc_yearly` name no tier and were otherwise described with the FREE
+   plan's limits). The Monthly/Annual toggle appears only when both package types exist.
 5. Copy the **public SDK keys** (Project settings → API keys) into
    `src/features/billing/config.js` (`REVENUECAT_APPLE_API_KEY`, `REVENUECAT_GOOGLE_API_KEY`).
 

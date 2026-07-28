@@ -1,7 +1,14 @@
 # Onboarding → account → live stream handoff
 
 **Date:** 2026-07-27
-**Status:** approved
+**Status:** implemented; the paywall half superseded 2026-07-28
+
+> **Superseded in part.** The stream-creation handoff described here shipped as designed.
+> The post-signup *paywall* did not survive: the free plan includes the one stream the funnel
+> builds, so a new account is now walked straight into that stream's hub instead of being
+> asked to subscribe. `consumePlanIntent()` / `planIntentHandled` / the synthetic `plan: 'pro'`
+> marker are gone, replaced by `consumeFunnelHandoff()` / `funnelHandoffDone`. The paywall is
+> now reached only from Settings and the plan-limit dialogs.
 
 ## Problem
 

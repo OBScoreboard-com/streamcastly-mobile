@@ -5,6 +5,8 @@ import {
   planLabel,
   planFeatures,
   tierForProductId,
+  DEFAULT_PAID_TIER,
+  paywallOutcome,
   isBillingConfigured,
 } from '../../src/features/billing/config';
 
@@ -49,7 +51,44 @@ describe('plan helpers', () => {
   test('product ids map to tiers by substring', () => {
     expect(tierForProductId('sc_studio_annual')).toBe('studio');
     expect(tierForProductId('sc_pro_monthly')).toBe('pro');
-    expect(tierForProductId('unrelated')).toBeNull();
+    expect(tierForProductId('sc_hobby_annual')).toBe('hobby');
+  });
+
+  // Regression: the live products are named "Monthly"/"Yearly" and encode no
+  // tier. Returning null put them in the paywall's untiered bucket, which
+  // described a $79.99/year plan with the FREE limits ("1 saved stream").
+  test('a product that names no tier is the paid plan, never untiered', () => {
+    expect(tierForProductId('sc_yearly')).toBe(DEFAULT_PAID_TIER);
+    expect(tierForProductId('')).toBe(DEFAULT_PAID_TIER);
+    expect(tierForProductId(undefined)).toBe(DEFAULT_PAID_TIER);
+  });
+
+  test('the default paid tier is never the free plan', () => {
+    expect(planFeatures(DEFAULT_PAID_TIER)).not.toEqual(planFeatures(null));
+  });
+});
+
+// PaywallScreen presents RevenueCat's own paywall and uses this to decide what
+// happens when it closes. Getting CANCELLED wrong is the difference between a
+// dismissible paywall and one that reappears every time you close it.
+describe('paywallOutcome (RevenueCat paywall result)', () => {
+  test('a purchase or restore is "bought", so limits refresh before popping', () => {
+    expect(paywallOutcome('PURCHASED')).toBe('bought');
+    expect(paywallOutcome('RESTORED')).toBe('bought');
+  });
+
+  test('closing RevenueCat\'s paywall dismisses — it does NOT fall back to ours', () => {
+    expect(paywallOutcome('CANCELLED')).toBe('dismiss');
+  });
+
+  test('"RevenueCat showed nothing" falls back to our own screen', () => {
+    expect(paywallOutcome('NOT_PRESENTED')).toBe('fallback');
+    expect(paywallOutcome('ERROR')).toBe('fallback');
+  });
+
+  test('an unknown result from a future SDK falls back rather than dead-ending', () => {
+    expect(paywallOutcome('SOMETHING_NEW')).toBe('fallback');
+    expect(paywallOutcome(undefined)).toBe('fallback');
   });
 });
 

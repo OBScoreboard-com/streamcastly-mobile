@@ -104,7 +104,6 @@ export default function OnboardingScreen({onDone}) {
     teamB: '',
     billing: 'monthly',
     claimed: null,
-    plan: null,
   });
   const set = useCallback((k, v) => setAnswers(a => ({...a, [k]: v})), []);
 
@@ -135,15 +134,15 @@ export default function OnboardingScreen({onDone}) {
   const answersRef = useRef(answers);
   answersRef.current = answers;
 
-  // Handoff flags (completed / signedUpInFunnel / plan) live in their own ref,
-  // NOT folded into answersRef — that one is reassigned from state on every
-  // render, which would silently drop them.
+  // Handoff flags (completed / signedUpInFunnel) live in their own ref, NOT
+  // folded into answersRef — that one is reassigned from state on every render,
+  // which would silently drop them.
   const handoffRef = useRef({});
 
   // MERGES into the stored profile rather than overwriting it: profile.js
-  // writes its own bookkeeping there (the per-user stream ledger), and a later
-  // persist() must not wipe it. Handoff flags are written last so they win over
-  // the matching untouched defaults in `answers` (e.g. plan: null).
+  // writes its own bookkeeping there (the per-user stream ledger and the
+  // one-shot handoff flag), and a later persist() must not wipe it. Handoff
+  // flags are written last so they win over any matching key in `answers`.
   const persist = useCallback(async extra => {
     if (extra) handoffRef.current = {...handoffRef.current, ...extra};
     try {
@@ -160,19 +159,17 @@ export default function OnboardingScreen({onDone}) {
     // `completed` is what makes the funnel's stream eligible to be created —
     // set here so the skip-signup path still gets its stream on first sign-in.
     //
-    // The one subscription ask happens AFTER login, and ONLY for people who
-    // created their account in this funnel. A returning user who just signed in
-    // never asked for a plan and must not be met by a paywall.
-    const extra = {completed: true};
-    if (handoffRef.current.signedUpInFunnel) extra.plan = 'pro';
-    await persist(extra);
+    // Nothing is sold here. `signedUpInFunnel` (written at the signup step) is
+    // the whole handoff: Home reads it once and walks the new account straight
+    // into the stream it just built. See consumeFunnelHandoff in profile.js.
+    await persist({completed: true});
     onDone();
   }, [persist, onDone]);
 
   // Header "Log in": this user already has an account and isn't building a
-  // stream here. Keep their answers in case they come back, but record neither
-  // completion nor a plan intent — so nothing is seeded into their existing
-  // account and no paywall greets them.
+  // stream here. Keep their answers in case they come back, but don't record
+  // completion — so nothing is seeded into their existing account and they land
+  // on their own Home rather than being pushed into someone else's first stream.
   const exitToLogin = useCallback(async () => {
     await persist();
     onDone();
@@ -240,8 +237,8 @@ export default function OnboardingScreen({onDone}) {
   // Supabase immediately, so "your scoreboard is saved" is literally true and
   // the stream survives regardless of what the user does next. A failure here
   // is never fatal — nothing is recorded, and Home retries on first arrival.
-  // `signedUp` distinguishes an account created here (which earns the one
-  // post-login plan ask) from a session that already existed when the funnel
+  // `signedUp` distinguishes an account created here (which Home then walks
+  // into its new stream) from a session that already existed when the funnel
   // started (which does not).
   const handleAuthed = useCallback(
     async (authUser, signedUp = true) => {

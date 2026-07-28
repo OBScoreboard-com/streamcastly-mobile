@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ensureOnboardingStream,
-  consumePlanIntent,
+  consumeFunnelHandoff,
   PROFILE_KEY,
 } from '../../src/features/onboarding/profile';
 import {createTemplate} from '../../src/features/templates/data';
@@ -184,22 +184,29 @@ describe('ensureOnboardingStream', () => {
   });
 });
 
-describe('consumePlanIntent', () => {
-  test('returns the plan once for a user who signed up during the funnel', async () => {
-    await setProfile({...finishedProfile, signedUpInFunnel: true, plan: 'pro'});
-
-    expect(await consumePlanIntent()).toBe('pro');
-    expect(await consumePlanIntent()).toBeNull();
-  });
-
-  test('returns null when the account was not created during the funnel', async () => {
-    // Returning user who tapped the header "Log in" pill — no paywall for them.
-    await setProfile({...finishedProfile, signedUpInFunnel: false, plan: 'pro'});
-    expect(await consumePlanIntent()).toBeNull();
-  });
-
-  test('returns null when no plan was recorded', async () => {
+describe('consumeFunnelHandoff', () => {
+  test('fires once for an account created during the funnel', async () => {
     await setProfile({...finishedProfile, signedUpInFunnel: true});
-    expect(await consumePlanIntent()).toBeNull();
+
+    expect(await consumeFunnelHandoff()).toBe(true);
+    expect(await consumeFunnelHandoff()).toBe(false);
+  });
+
+  test('records the one-shot flag so later launches stay on Home', async () => {
+    await setProfile({...finishedProfile, signedUpInFunnel: true});
+    await consumeFunnelHandoff();
+
+    expect(await readProfile()).toMatchObject({funnelHandoffDone: true});
+  });
+
+  test('does not fire when the account was not created during the funnel', async () => {
+    // Returning user who tapped the header "Log in" pill — they built nothing
+    // here, so nothing gets pushed over their Home.
+    await setProfile({...finishedProfile, signedUpInFunnel: false});
+    expect(await consumeFunnelHandoff()).toBe(false);
+  });
+
+  test('does not fire with no stored profile at all', async () => {
+    expect(await consumeFunnelHandoff()).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
-import React, {useCallback, useMemo, useState} from 'react';
-import {View, Text, ScrollView, ActivityIndicator} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {View, Text, ScrollView, ActivityIndicator, InteractionManager} from 'react-native';
+import RevenueCatUI from 'react-native-purchases-ui';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
@@ -13,20 +14,28 @@ import {
   dialog,
 } from '../../components/ui';
 import {useSubscription} from './SubscriptionContext';
-import {planLabel, planFeatures, tierForProductId} from './config';
+import {planLabel, planFeatures, tierForProductId, paywallOutcome} from './config';
 import styles from './PaywallScreen.styles';
 
-// Subscription paywall, rendered from the RevenueCat OFFERING using this app's
-// own design system.
+// Subscription paywall. RevenueCat's dashboard-designed paywall is the real
+// one; this screen presents it and exists as the fallback for when it can't be
+// shown. Edit the paywall in the RevenueCat dashboard, not here.
 //
-// It deliberately does NOT use RevenueCatUI's remote paywall. That component
-// renders an empty view — no content and no close button — whenever the current
-// offering has no paywall template attached in the dashboard, which trapped
-// users on a blank screen with no way back. Building from `availablePackages`
-// means the screen always renders something and is always dismissible, and it
-// works against the Test Store where no paywall template exists at all.
+// Presented MODALLY (`presentPaywall`), never via the embedded
+// `<RevenueCatUI.Paywall>` component. That distinction is the whole design:
 //
-// Purchases still go through the SDK, so the entitlement listener in
+//   - The embedded component renders an empty view — no content, NO CLOSE
+//     BUTTON — when the current offering has no paywall template attached. It
+//     trapped users on a blank screen with no way back, from every route in.
+//   - `presentPaywall` resolves to a PAYWALL_RESULT, so "RevenueCat showed
+//     nothing" is a value we can branch on instead of a dead end, and
+//     `displayCloseButton` guarantees a way out even in the worst case.
+//
+// So: try RevenueCat's paywall; if it doesn't present, render our own from
+// `offerings.current.availablePackages` using this app's primitives. The
+// fallback is always dismissible and always renders something.
+//
+// Purchases go through the SDK on both paths, so the entitlement listener in
 // SubscriptionContext updates plan limits everywhere the moment one lands.
 
 // Highest tier last — cards render cheapest-first.
@@ -47,14 +56,54 @@ export default function PaywallScreen({navigation}) {
   const [restoring, setRestoring] = useState(false);
   const [period, setPeriod] = useState('annual');
 
+  // 'remote' — RevenueCat's paywall is up (or about to be); render nothing but a
+  // spinner underneath it. 'own' — render this screen's cards. Unconfigured
+  // billing has nothing to present, so it starts on 'own' and shows the notice.
+  const [mode, setMode] = useState(configured ? 'remote' : 'own');
+  const presentedRef = useRef(false);
+
+  useEffect(() => {
+    if (!configured || presentedRef.current) return;
+    presentedRef.current = true;
+    // Wait for the push transition to finish before presenting. Handing a native
+    // view controller to UIKit mid-transition orphans it the same way a still-
+    // mounted dialog does — the paywall shows, then the app stops taking touches.
+    // No cleanup on purpose: cancelling this task on a re-run would leave the
+    // screen on its spinner forever, since presentedRef blocks a second attempt.
+    InteractionManager.runAfterInteractions(async () => {
+      let outcome;
+      try {
+        // displayCloseButton is what makes this safe to present blind: even an
+        // unconfigured or empty paywall can be dismissed by the user.
+        const result = await RevenueCatUI.presentPaywall({displayCloseButton: true});
+        outcome = paywallOutcome(result);
+      } catch {
+        // Paywalls unsupported (iOS < 15), module not linked, or the native
+        // presentation threw — our own screen handles it from here.
+        outcome = 'fallback';
+      }
+      if (outcome === 'fallback') {
+        setMode('own');
+        return;
+      }
+      // Bought: refresh before popping so the screen we return to already sees
+      // the new entitlement (the listener would also catch it, just later).
+      if (outcome === 'bought') await refresh();
+      navigation.goBack();
+    });
+  }, [configured, refresh, navigation]);
+
   const packages = useMemo(
     () => offerings?.current?.availablePackages ?? [],
     [offerings],
   );
 
   // Group by tier so each tier renders one card for the selected period.
-  // Packages whose product id matches no tier are still shown (under "Other
-  // plans") rather than silently dropped.
+  // tierForProductId falls back to the default paid tier, so the untiered
+  // bucket below is a safety net that shouldn't fire — it exists so a package
+  // is never silently dropped, NOT as a normal path. Anything landing there
+  // renders the store's own product title and free-plan bullets, which was the
+  // bug that made a $79.99/year card promise "1 saved stream".
   const {groups, periods} = useMemo(() => {
     const byTier = new Map();
     const seen = new Set();
@@ -117,6 +166,19 @@ export default function PaywallScreen({navigation}) {
   }, [restore, navigation]);
 
   const header = <ScreenHeader title="Plans" onBack={() => navigation.goBack()} />;
+
+  // RevenueCat's paywall is covering this screen. Keep the header so a failed
+  // presentation that somehow resolves nothing still leaves a way back.
+  if (mode === 'remote') {
+    return (
+      <Screen backdrop>
+        {header}
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator color={t.accent} />
+        </View>
+      </Screen>
+    );
+  }
 
   if (!configured) {
     return (

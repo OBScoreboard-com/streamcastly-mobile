@@ -12,7 +12,7 @@ import {createOverlayInstance} from '../../components/overlays/catalog';
 //     completed,          reached the end of the funnel (the header "Log in"
 //                         pill deliberately does NOT set this)
 //     signedUpInFunnel,   the account was created during this run
-//     planIntentHandled,  one-shot paywall handoff
+//     funnelHandoffDone,  one-shot "we've already walked them into their stream"
 //     streams: { [userId]: templateId } }
 //
 // `streams` is a per-user ledger, not a global flag: signing into a second
@@ -46,22 +46,25 @@ async function saveOnboardingProfile(profile) {
   await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
 }
 
-// The plan picked during onboarding's pricing step. Consumed once after
-// sign-in: Home opens the real paywall so the choice becomes an actual
-// purchase (returns the tier key, or null when there's nothing to hand off).
+// One-shot: does this account still owe its owner the walk into the stream they
+// just built? True exactly once, for an account created INSIDE the funnel.
 //
-// Only funnel sign-UPS carry an intent. Someone who tapped the header "Log in"
-// pill to reach an account they already had never asked for a plan, and must
-// not be met by a paywall.
-export async function consumePlanIntent() {
+// Someone who tapped the header "Log in" pill to reach an account they already
+// had built nothing here, so they get their normal Home and no push.
+//
+// There is deliberately no plan/paywall in this handoff: the free plan includes
+// one stream, which is precisely the stream the funnel just made, so a brand-new
+// user can go live without being sold anything. The upsell lives on the limit
+// they actually hit later (a second stream, a sixth team) and in Settings.
+export async function consumeFunnelHandoff() {
   const p = await loadOnboardingProfile();
-  if (!p || !p.plan || !p.signedUpInFunnel || p.planIntentHandled) return null;
+  if (!p || !p.signedUpInFunnel || p.funnelHandoffDone) return false;
   try {
-    await saveOnboardingProfile({...p, planIntentHandled: true});
+    await saveOnboardingProfile({...p, funnelHandoffDone: true});
   } catch {
-    return null;
+    return false;
   }
-  return p.plan;
+  return true;
 }
 
 // One in-flight promise per user so a screen focus racing the onboarding
