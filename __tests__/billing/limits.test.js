@@ -10,15 +10,55 @@ import {
   isBillingConfigured,
 } from '../../src/features/billing/config';
 
-// Billing is currently PARKED (BILLING_ENABLED=false) until the store setup is
-// done. These tests pin both the parked behaviour and the limits matrix that
-// takes effect when it's switched back on.
 describe('billing kill switch', () => {
   test('while parked, nothing is gated and the SDK stays unconfigured', () => {
     if (BILLING_ENABLED) return; // matrix assertions below cover the live case
     expect(limitFor(null, 'streams')).toBe(Infinity);
     expect(limitFor('hobby', 'teams')).toBe(Infinity);
     expect(isBillingConfigured()).toBe(false);
+  });
+
+  test('unconfigured billing gates nothing, so nobody is walled in', () => {
+    // A limit with no way to buy past it is a dead end: "Stream limit reached ->
+    // View plans" would land on a paywall that says billing isn't connected.
+    if (isBillingConfigured()) return;
+    expect(limitFor('free', 'streams')).toBe(Infinity);
+    expect(limitFor('free', 'teams')).toBe(Infinity);
+  });
+});
+
+// REGRESSION: a RevenueCat Test Store key (test_…) in a non-debug build makes
+// the SDK terminate the app on launch — "The app will close now to protect the
+// security of test purchases". It shipped to TestFlight once and crashed on
+// launch for every tester, and it cannot reproduce locally because Xcode and
+// Metro builds are __DEV__. The test key must therefore be __DEV__-gated.
+describe('release builds never carry a Test Store key', () => {
+  function configWithDev(dev) {
+    let mod;
+    const prev = global.__DEV__;
+    global.__DEV__ = dev;
+    jest.isolateModules(() => {
+      mod = require('../../src/features/billing/config');
+    });
+    global.__DEV__ = prev;
+    return mod;
+  }
+
+  test('the resolved iOS key is not a test key when __DEV__ is false', () => {
+    const {REVENUECAT_APPLE_API_KEY} = configWithDev(false);
+    expect(REVENUECAT_APPLE_API_KEY.startsWith('test_')).toBe(false);
+  });
+
+  test('no platform key is a test key in a release build', () => {
+    const {REVENUECAT_APPLE_API_KEY, REVENUECAT_GOOGLE_API_KEY} = configWithDev(false);
+    for (const key of [REVENUECAT_APPLE_API_KEY, REVENUECAT_GOOGLE_API_KEY]) {
+      expect(key.startsWith('test_')).toBe(false);
+    }
+  });
+
+  test('debug builds may still use the Test Store', () => {
+    const {REVENUECAT_APPLE_API_KEY} = configWithDev(true);
+    expect(REVENUECAT_APPLE_API_KEY.length).toBeGreaterThan(0);
   });
 });
 

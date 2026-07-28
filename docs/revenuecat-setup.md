@@ -52,7 +52,24 @@ The tier is matched by substring (`hobby` / `studio` / `pro` in the product id �
    because product ids like `sc_yearly` name no tier and were otherwise described with the FREE
    plan's limits). The Monthly/Annual toggle appears only when both package types exist.
 5. Copy the **public SDK keys** (Project settings → API keys) into
-   `src/features/billing/config.js` (`REVENUECAT_APPLE_API_KEY`, `REVENUECAT_GOOGLE_API_KEY`).
+   `src/features/billing/config.js` — `APPLE_PROD_KEY` (starts `appl_`) and
+   `GOOGLE_PROD_KEY` (starts `goog_`).
+
+   > **A `test_…` key crashes every non-debug build.** Test Store keys are for the
+   > RevenueCat simulated store; the SDK shows "Wrong API Key … The app will close
+   > now to protect the security of test purchases" and **terminates the app on
+   > launch** in anything that isn't `__DEV__`. It cannot reproduce in Xcode or
+   > against Metro — TestFlight is the first build that isn't debug, and that is
+   > exactly how it shipped once and crashed on launch for every tester.
+   >
+   > `APPLE_TEST_KEY` is therefore `__DEV__`-gated in `config.js` and can't reach a
+   > release binary. Never put a `test_` value in the PROD constants;
+   > `__tests__/billing/limits.test.js` fails if you do.
+
+   **A blank production key is safe, not fatal.** `isBillingConfigured()` goes
+   false, the SDK is never configured, the paywall explains itself, and
+   `limitFor()` gates nothing — so a release build with no key sells nothing but
+   also walls nobody in. That is the state of Android today (no `goog_` key).
 
 ## 2b. Webhook → Supabase (subscription state in the DB)
 

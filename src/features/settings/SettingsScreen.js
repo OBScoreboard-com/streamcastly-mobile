@@ -14,7 +14,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAuth} from '../auth/AuthContext';
 import {useSubscription} from '../billing/SubscriptionContext';
-import {BILLING_ENABLED, planLabel} from '../billing/config';
+import {isBillingConfigured, planLabel} from '../billing/config';
 import {PLATFORMS} from '../streaming/platforms';
 import {PlatformGlyph} from '../streaming/platformIcons';
 import {loadStreamKey, saveStreamKey, deleteStreamKey} from '../../utils/secureStorage';
@@ -267,9 +267,13 @@ export default function SettingsScreen({navigation}) {
           <ProfileHeader user={user} t={t} />
         </Reveal>
 
-        {/* ── Subscription — hidden while billing is parked (see
-            billing/config.js BILLING_ENABLED). ───────────────────── */}
-        {BILLING_ENABLED ? (
+        {/* ── Subscription — hidden unless billing is CONFIGURED, not merely
+            enabled. Without a usable key for this platform the paywall can only
+            render its "billing isn't connected, add the API keys in
+            config.js" notice, which is developer copy and must never reach a
+            real user. Applies to Android today (no goog_ key) and to any
+            release build shipped before APPLE_PROD_KEY is filled in. ────── */}
+        {isBillingConfigured() ? (
           <Reveal delay={40}>
           <Card>
             <SectionLabel>SUBSCRIPTION</SectionLabel>

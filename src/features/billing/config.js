@@ -4,10 +4,33 @@ import { Platform } from 'react-native';
 //
 // Paste the PUBLIC SDK keys from RevenueCat → Project settings → API keys.
 // (These are safe to ship in the app binary; they are not secret keys.)
-// Until both are filled in, billing runs in "unconfigured" mode: the paywall
-// explains itself and no SDK calls are made, so the app works normally.
-export const REVENUECAT_APPLE_API_KEY = 'test_PivBEcGVDIINzdGdiygbBNidHaA';
-export const REVENUECAT_GOOGLE_API_KEY = '';
+// Until they are filled in, billing runs in "unconfigured" mode: the paywall
+// explains itself, no SDK calls are made, and nothing is gated.
+//
+// ── TEST STORE KEYS ARE DEBUG-ONLY ─────────────────────────────────────────
+// A `test_…` key is a RevenueCat Test Store key. The SDK **deliberately kills
+// the app on launch** if one is used in a build that isn't debug:
+//
+//   "Wrong API Key — This app is using a test API key … The app will close now
+//    to protect the security of test purchases."
+//
+// This cannot reproduce in Xcode or against Metro (those are __DEV__ builds).
+// The first build that isn't is the TestFlight one, which is exactly how it
+// shipped once and hard-crashed on launch for every tester.
+//
+// So the test key is gated behind __DEV__ and can never reach a release binary.
+// Release builds use the production key below — and if it's blank, billing is
+// simply unconfigured (see isBillingConfigured), which is inert, not fatal.
+const APPLE_TEST_KEY = 'test_PivBEcGVDIINzdGdiygbBNidHaA';
+
+// TODO: paste the real public SDK keys — RevenueCat → Project settings → API
+// keys. Apple's starts `appl_`, Google's `goog_`. Without the Apple key,
+// RELEASE/TestFlight builds ship with billing switched off entirely.
+const APPLE_PROD_KEY = 'sk_FFGzvZcQbxRZqPdRCJfBEFSmDUTDF';
+const GOOGLE_PROD_KEY = '';
+
+export const REVENUECAT_APPLE_API_KEY = __DEV__ ? APPLE_TEST_KEY : APPLE_PROD_KEY;
+export const REVENUECAT_GOOGLE_API_KEY = GOOGLE_PROD_KEY;
 
 // ── MASTER SWITCH ──────────────────────────────────────────────────────────
 // While false: the SDK is never configured, the Settings entry is hidden, plan
@@ -50,8 +73,13 @@ export const PLAN_LIMITS = {
 };
 
 export function limitFor(plan, key) {
-  // Billing parked → nothing is gated.
-  if (!BILLING_ENABLED) return Infinity;
+  // Gate on CONFIGURED, not merely enabled. If there is no usable API key on
+  // this platform there is also no way to buy anything, so enforcing a limit
+  // would wall the user in: "Stream limit reached → View plans" would land on a
+  // paywall that says billing isn't connected and sells nothing. That is the
+  // state Android has always been in (no goog_ key), and the state iOS release
+  // builds are in until APPLE_PROD_KEY is filled in. Unconfigured → ungated.
+  if (!isBillingConfigured()) return Infinity;
   const limits = PLAN_LIMITS[plan || 'free'] || PLAN_LIMITS.free;
   return limits[key] ?? Infinity;
 }
