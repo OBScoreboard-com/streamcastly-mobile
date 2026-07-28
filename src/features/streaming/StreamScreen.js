@@ -840,7 +840,7 @@ export default function StreamScreen({ route, navigation }) {
       meta: isRally
         ? `GAMES ${isA ? score.setsA : score.setsB}`
         : `G ${isA ? score.gamesA : score.gamesB} · S ${isA ? score.setsA : score.setsB}`,
-      tint: isA ? '#C2EF4F' : '#6E8CA0',
+      tint: isA ? '#4DABF7' : '#22C55E',
       serving: score.servingTeam === team,
       disabled: score.matchOver,
       onPress: () => awardPoint(team),
@@ -1693,7 +1693,7 @@ const sheetStyles = StyleSheet.create({
   flagPreviewImg: {width: 26, height: 18, borderRadius: 3},
   flagPreviewText: {fontSize: 18, color: '#F4F2EE'},
   sheet: {
-    backgroundColor: '#17190F',
+    backgroundColor: '#151C24',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
@@ -1746,7 +1746,7 @@ const sheetStyles = StyleSheet.create({
   rowText: { flex: 1, gap: 1 },
   rowLabel: { color: '#F4F2EE', fontSize: 14, fontWeight: '600' },
   rowLabelDanger: { color: '#EF4444' },
-  rowSub: { color: '#8B9082', fontSize: 11 },
+  rowSub: { color: '#8A97A5', fontSize: 11 },
   cancel: {
     marginTop: 6,
     paddingVertical: 12,
@@ -1779,7 +1779,7 @@ const overlayPanelStyles = StyleSheet.create({
     marginBottom: 12,
   },
   title: { color: '#F4F2EE', fontSize: 13, fontWeight: '700', letterSpacing: 0.6 },
-  done: { color: '#C2EF4F', fontSize: 15, fontWeight: '600' },
+  done: { color: '#4DABF7', fontSize: 15, fontWeight: '600' },
 });
 
 // Critical-point badge formatters. Match point is colour-coded red (highest
@@ -1795,9 +1795,9 @@ function criticalLabel(cp, teamA, teamB, isRally) {
 }
 
 function criticalStyle(type) {
-  if (type === 'matchPoint') return { backgroundColor: '#E4463C' }; // danger — highest stakes
-  if (type === 'setPoint') return { backgroundColor: '#E9A93C' }; // amber
-  return { backgroundColor: '#42687F' };                            // steel — break point
+  if (type === 'matchPoint') return { backgroundColor: '#EF4444' }; // danger — highest stakes
+  if (type === 'setPoint') return { backgroundColor: '#F59E0B' }; // amber
+  return { backgroundColor: '#1565B0' };                            // steel — break point
 }
 
 const styles = StyleSheet.create({
@@ -1822,7 +1822,7 @@ const styles = StyleSheet.create({
   },
   panelHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
   panelSport: {
-    color: '#8B9082',
+    color: '#8A97A5',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.3,
@@ -1861,7 +1861,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.10)',
   },
-  panelTriggerOn: {backgroundColor: 'rgba(194,239,79,0.24)', borderColor: 'rgba(194,239,79,0.5)'},
+  panelTriggerOn: {backgroundColor: 'rgba(28,126,214,0.28)', borderColor: 'rgba(77,171,247,0.55)'},
   panelTriggerText: {color: '#F4F2EE', fontSize: 13, fontWeight: '700'},
   panelHint: {color: '#61707F', fontSize: 11, marginTop: 2},
   panelFooter: {gap: 10},
@@ -1970,7 +1970,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   zoomBtnTextActive: {
-    color: '#101208',
+    color: '#fff',
   },
   ctrlBtn: {
     width: 40,
@@ -2054,7 +2054,7 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 4.5,
-    backgroundColor: '#C2EF4F',
+    backgroundColor: '#4DABF7',
     borderWidth: 1.5,
     borderColor: '#0B0C09',
   },
@@ -2169,7 +2169,7 @@ const styles = StyleSheet.create({
   },
   triggerChipOn: { backgroundColor: '#1c6ccb', borderColor: '#1c6ccb' },
   triggerChipText: { color: '#F4F2EE', fontSize: 12, fontWeight: '700' },
-  triggerHint: { color: '#8B9082', fontSize: 11, marginLeft: 4 },
+  triggerHint: { color: '#8A97A5', fontSize: 11, marginLeft: 4 },
 
   errorBanner: {
     position: 'absolute',

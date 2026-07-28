@@ -20,13 +20,13 @@ import {useTheme} from '../../theme/ThemeContext';
 // floor glow. Rooted in the brand blue hue but premium through depth/contrast
 // rather than a flat fill. Fixed / theme-independent.
 const VIBRANT = {
-  baseTop: '#080A06',
-  baseMid: '#0E1209',
-  baseBottom: '#080A06',
-  glowCore: 'rgba(194,239,79,0.20)',
-  glowEdge: 'rgba(194,239,79,0)',
-  floorCore: 'rgba(143,187,37,0.11)',
-  floorEdge: 'rgba(143,187,37,0)',
+  baseTop: '#070C14',
+  baseMid: '#0A1420',
+  baseBottom: '#070D16',
+  glowCore: 'rgba(77,171,247,0.20)',
+  glowEdge: 'rgba(77,171,247,0)',
+  floorCore: 'rgba(28,126,214,0.11)',
+  floorEdge: 'rgba(28,126,214,0)',
 };
 
 // SVG `stop-color` carries no alpha channel — an `rgba(…)` string handed to

@@ -71,7 +71,7 @@ function describe(type, rally) {
     case 'match':
       return {label: 'MATCH WON', color: '#F59E0B', Icon: TrophyIcon};
     case 'set':
-      return {label: rally ? 'GAME WON' : 'SET WON', color: '#C2EF4F', Icon: LayersIcon};
+      return {label: rally ? 'GAME WON' : 'SET WON', color: '#4DABF7', Icon: LayersIcon};
     case 'game':
     default:
       return {label: 'GAME', color: '#22C55E', Icon: CheckIcon};

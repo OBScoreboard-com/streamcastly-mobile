@@ -15,59 +15,55 @@ import {FONT_DISPLAY, FONT_FAMILY} from './fonts';
 // Adding a new screen-level colour? Add the token here and update both
 // palettes so light/dark stay in sync.
 //
-// ---------------------------------------------------------------------------
-// "Court Night" — the house palette. Two deliberate decisions worth keeping:
+// Premium house palette (intentionally chosen for the mobile app — a confident
+// azure accent on blue-tinted cinematic darks). This diverges from the web's
+// muted #156289 brand by design; the goal is a more premium, broadcast feel.
+// Keep light & dark in lockstep when adding tokens.
 //
-//  1. NOTHING HERE IS A LIBRARY DEFAULT. The previous palette was the Tailwind
-//     slate ramp (#0F172A / #334155 / #64748B / #E2E8F0 …) with Open Color
-//     blue-7 on top, i.e. the exact colours every generated dashboard ships
-//     with. These neutrals are mixed warm — a faint olive cast, uneven steps —
-//     so they read as chosen rather than imported.
+// A warm olive-neutral variant with a yellow-green accent ("Court Night",
+// 9b14be6) shipped briefly and was reverted in full by request — palette only;
+// the typography scale and layout work from that commit stayed. Two constraints
+// it surfaced are worth keeping in mind before changing colour again:
 //
-//  2. THE ACCENT IS A BALL, NOT A BRAND BLUE. Racket-sport yellow-green. It
-//     also has to sit as far from red as possible: this is a live-broadcast
-//     app, and "LIVE" must never be confusable with "primary action". That
-//     rules out the amber/coral family entirely.
-//
-// The accent is used as a foreground colour ~85 times against ~7 fills, so it
-// has to stay legible as text in BOTH modes. Dark mode gets the bright cut;
-// light mode drops to a deep moss of the same hue, which reads on paper and
-// still takes white text when filled. Hence accentOn differing per mode.
-// ---------------------------------------------------------------------------
+//  - `danger` is Go Live. Nothing in the accent family may drift toward red.
+//  - The accent is a FOREGROUND colour ~85 times against ~7 fills, so judge a
+//    replacement as text on these darks, not as a button fill. Azure is dark
+//    enough to take white text, so `accentOn` is #FFFFFF in both modes — read it
+//    from the palette rather than hardcoding, since that has not always held.
 const DARK = {
   mode: 'dark',
   fontFamily: FONT_FAMILY,
   fontDisplay: FONT_DISPLAY,
-  bg: '#0B0C09',         // near-black, faintly olive
-  surface: '#17190F',    // panel
-  surfaceAlt: '#1A1D16',
-  surfaceMuted: '#111310', // inset / muted fill
-  border: '#282B23',
-  borderStrong: '#3D4136',
-  text: '#F4F5EE',
-  textMuted: '#C3C7B8',
-  textSubtle: '#8B9082',
-  textFaint: '#6A6E63',
-  accent: '#C2EF4F',     // primary CTA / active state (court yellow-green)
-  accentOn: '#101208',   // text/icons ON an accent fill — dark, not white
-  accentDeep: '#8FBB25', // darker accent (gradients/depth)
-  accentBright: '#DCFB8A', // bright highlight — focus rings, accents
-  info: '#6E8CA0',       // dusty steel — the one cool colour, for info states
-  success: '#3FBF8F',    // teal-leaning, so it can't be read as the accent
-  danger: '#E4463C',     // Go Live / destructive
-  gold: '#E9A93C',       // rating stars / celebratory highlights
-  inputBg: '#141610',
-  placeholder: '#7B8073',
-  overlay: 'rgba(6,7,5,0.74)',
+  bg: '#0C1116',         // deep blue-black
+  surface: '#151C24',    // panel
+  surfaceAlt: '#151C24',
+  surfaceMuted: '#10161C', // inset / muted fill
+  border: '#232D38',
+  borderStrong: '#36424F',
+  text: '#F5F8FB',
+  textMuted: '#C5CFD9',
+  textSubtle: '#8A97A5',
+  textFaint: '#5C6672',
+  accent: '#1C7ED6',     // primary CTA / active state (azure)
+  accentOn: '#FFFFFF',
+  accentDeep: '#1565B0', // darker accent (gradients/depth)
+  accentBright: '#4DABF7', // bright highlight — glows, focus rings, accents
+  info: '#64748B',       // slate, secondary highlights
+  success: '#22C55E',
+  danger: '#EF4444',     // Go Live / destructive (vivid)
+  gold: '#FF9F0A',       // rating stars / celebratory highlights
+  inputBg: '#141B23',
+  placeholder: '#8A97A5',
+  overlay: 'rgba(5,9,13,0.72)',
 
   // Depth tokens — backdrop gradients, accent glows, elevated surfaces,
   // hairline highlights, shadow colour.
-  gradientFrom: '#090A07',
-  gradientTo: '#12140E',
-  glow: 'rgba(194,239,79,0.16)',
-  glowSoft: 'rgba(194,239,79,0.07)',
-  elevated: '#1E211A',
-  hairline: 'rgba(255,255,255,0.06)',
+  gradientFrom: '#0A0E13',
+  gradientTo: '#11161C',
+  glow: 'rgba(77,171,247,0.38)',
+  glowSoft: 'rgba(77,171,247,0.15)',
+  elevated: '#1B232E',
+  hairline: 'rgba(255,255,255,0.07)',
   shadow: '#000000',
 };
 
@@ -75,37 +71,37 @@ const LIGHT = {
   mode: 'light',
   fontFamily: FONT_FAMILY,
   fontDisplay: FONT_DISPLAY,
-  bg: '#FAFAF5',         // warm paper, not #FFFFFF
+  bg: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceAlt: '#FFFFFF',
-  surfaceMuted: '#F0F0E7',
-  border: '#E2E2D6',
-  borderStrong: '#A8AB9B',
-  text: '#15170F',
-  textMuted: '#3D4136',
-  textSubtle: '#6C7064',
-  textFaint: '#8D9182',
-  accent: '#4F6B0F',     // deep moss — same hue as dark mode, legible on paper
+  surfaceMuted: '#F1F5F9',
+  border: '#E2E8F0',
+  borderStrong: '#94A3B8',
+  text: '#0F172A',
+  textMuted: '#334155',
+  textSubtle: '#64748B',
+  textFaint: '#94A3B8',
+  accent: '#1C7ED6',
   accentOn: '#FFFFFF',
-  accentDeep: '#3B510A',
-  accentBright: '#6E9418',
-  info: '#4A667A',
-  success: '#127C6C',
-  danger: '#C7362C',
-  gold: '#B87A0E',
+  accentDeep: '#1565B0',
+  accentBright: '#4DABF7',
+  info: '#64748B',
+  success: '#16A34A',
+  danger: '#DC2626',
+  gold: '#F59F00',
   inputBg: '#FFFFFF',
-  placeholder: '#8D9182',
+  placeholder: '#94A3B8',
   // Scrim behind modals/sheets. Deep enough to clearly separate the sheet from
   // the (light) page beneath it — 0.40 read as barely-there on white.
-  overlay: 'rgba(21,23,15,0.55)',
+  overlay: 'rgba(15,23,42,0.55)',
 
   gradientFrom: '#FFFFFF',
-  gradientTo: '#F1F1E6',
-  glow: 'rgba(79,107,15,0.10)',
-  glowSoft: 'rgba(79,107,15,0.04)',
+  gradientTo: '#EEF2F7',
+  glow: 'rgba(28,126,214,0.14)',
+  glowSoft: 'rgba(28,126,214,0.06)',
   elevated: '#FFFFFF',
-  hairline: 'rgba(21,23,15,0.07)',
-  shadow: '#15170F',
+  hairline: 'rgba(15,23,42,0.06)',
+  shadow: '#0F172A',
 };
 
 function resolvePalette(mode, systemScheme) {

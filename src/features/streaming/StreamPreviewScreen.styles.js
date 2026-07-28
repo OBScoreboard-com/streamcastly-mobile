@@ -7,7 +7,7 @@ import {StyleSheet} from 'react-native';
 //
 // Local palette (intentionally not theme-aware):
 //   charcoal #0B0E13 · warm white #F4F2EE · muted #99A1AB
-//   accent (active/secondary) #C2EF4F · live red #F23B47
+//   accent (active/secondary) #4DABF7 · live red #F23B47
 export default StyleSheet.create({
   root: {flex: 1, backgroundColor: '#0B0E13'},
 
@@ -47,14 +47,14 @@ export default StyleSheet.create({
     zIndex: 4,
   },
   anchorDotActive: {
-    backgroundColor: 'rgba(194,239,79,0.20)',
-    borderColor: '#C2EF4F',
-    shadowColor: '#C2EF4F',
+    backgroundColor: 'rgba(77,171,247,0.22)',
+    borderColor: '#4DABF7',
+    shadowColor: '#4DABF7',
     shadowOpacity: 0.9,
     shadowRadius: 10,
     shadowOffset: {width: 0, height: 0},
   },
-  anchorDotCore: {width: 8, height: 8, borderRadius: 4, backgroundColor: '#C2EF4F'},
+  anchorDotCore: {width: 8, height: 8, borderRadius: 4, backgroundColor: '#4DABF7'},
 
   // The draggable overlay sits above the snap spots; translate is driven by
   // the PanResponder via Animated.
@@ -101,14 +101,14 @@ export default StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(194,239,79,0.12)',
+    backgroundColor: 'rgba(77,171,247,0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(194,239,79,0.32)',
+    borderColor: 'rgba(77,171,247,0.32)',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  posChipDot: {width: 7, height: 7, borderRadius: 4, backgroundColor: '#C2EF4F'},
+  posChipDot: {width: 7, height: 7, borderRadius: 4, backgroundColor: '#4DABF7'},
   posChipText: {color: '#9FD0F7', fontSize: 13, fontWeight: '700', letterSpacing: 0.2},
 
   // Hero action — brightest element on the screen.

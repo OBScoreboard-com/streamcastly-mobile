@@ -139,10 +139,9 @@ If a pattern repeats across **two screens**, it belongs in `src/components/ui/`.
 
 All colour goes through `useTheme()` from `src/theme/ThemeContext.js` (read `palette` off it: `const {palette: t} = useTheme()`). Semantic tokens: `bg`, `surface`, `surfaceAlt`, `surfaceMuted`, `border`, `borderStrong`, `text`, `textMuted`, `textSubtle`, `textFaint`, `accent`, `accentOn`, `accentDeep`, `accentBright`, `info`, `success`, `danger`, `gold`, `inputBg`, `placeholder`, `overlay`, plus depth tokens `gradientFrom`, `gradientTo`, `glow`, `glowSoft`, `elevated`, `hairline`, `shadow`, and the two font tokens `fontFamily` / `fontDisplay`.
 
-The palette is **"Court Night"** — warm olive-tinted neutrals with a racket-sport yellow-green accent. Two rules keep it distinctive:
+The palette is an **azure accent** (`#1C7ED6`) on **blue-tinted cinematic darks** — deliberately more premium/broadcast than the web's muted `#156289` brand. A warm-olive-neutral, yellow-green-accent variant ("Court Night", `9b14be6`) shipped briefly and was **reverted in full by request**; only the palette was rolled back, the typography scale and layout work from that commit stayed. Rules:
 
-- **No library defaults.** The palette this replaced was the Tailwind slate ramp plus Open Color blue-7, i.e. the exact values every generated UI ships with. If you add a colour, don't paste it from a framework.
-- **The accent is light in dark mode and deep in light mode**, because it is used as a foreground colour roughly ten times more often than as a fill. `accentOn` is therefore **near-black in dark mode and white in light mode** — never hardcode `'#fff'` on an accent fill, it will be unreadable. Platform brand fills (YouTube red, etc.) still take white.
+- **The accent is a foreground colour first** — text/icons roughly ten times more often than a fill, so judge any replacement as text on these darks, not as a button. Azure takes white text when filled, so `accentOn` is `#FFFFFF` in both modes; read it from the palette rather than hardcoding, since that has not always held.
 - **`danger` must stay unmistakable.** This is a live-broadcast app; nothing in the accent family may drift toward red.
 
 Other rules:
