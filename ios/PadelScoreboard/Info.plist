@@ -66,6 +66,18 @@
 	<string>Stream Castly needs photo library access so you can pick team logos for your scoreboard.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Inter_18pt-ExtraBold.ttf</string>
+		<string>Inter_18pt-BoldItalic.ttf</string>
+		<string>Inter_18pt-Bold.ttf</string>
+		<string>Inter_18pt-Medium.ttf</string>
+		<string>Inter_18pt-Black.ttf</string>
+		<string>Inter_18pt-Italic.ttf</string>
+		<string>Inter_18pt-SemiBold.ttf</string>
+		<string>Inter_18pt-Regular.ttf</string>
+		<string>BarlowSemiCondensed-Bold.ttf</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>
@@ -87,17 +99,5 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>
-	<key>UIAppFonts</key>
-	<array>
-		<string>Inter_18pt-ExtraBold.ttf</string>
-		<string>Inter_18pt-BoldItalic.ttf</string>
-		<string>Inter_18pt-Bold.ttf</string>
-		<string>Inter_18pt-Medium.ttf</string>
-		<string>Inter_18pt-Black.ttf</string>
-		<string>Inter_18pt-Italic.ttf</string>
-		<string>Inter_18pt-SemiBold.ttf</string>
-		<string>Inter_18pt-Regular.ttf</string>
-		<string>BarlowSemiCondensed-Bold.ttf</string>
-	</array>
 </dict>
 </plist>
