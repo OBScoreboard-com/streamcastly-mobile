@@ -29,13 +29,32 @@ const VIBRANT = {
   floorEdge: 'rgba(143,187,37,0)',
 };
 
+// SVG `stop-color` carries no alpha channel — an `rgba(…)` string handed to
+// stopColor renders FULLY OPAQUE. Every glow token is rgba (they double as real
+// background fills elsewhere, where the alpha does work), so the "soft" halo
+// shipped as a solid accent wash across the top third of every screen, ending
+// in a hard edge where the radial ran out. Split the alpha off and give it to
+// stopOpacity, which is where SVG actually wants it.
+function alpha(c) {
+  const m = /^rgba?\(([^)]+)\)$/i.exec(c || '');
+  if (!m) return [c, 1];
+  const p = m[1].split(',').map(s => s.trim());
+  const a = p.length > 3 ? parseFloat(p[3]) : 1;
+  return [`rgb(${p[0]},${p[1]},${p[2]})`, Number.isNaN(a) ? 1 : a];
+}
+
 export default function Backdrop({variant = 'screen'}) {
   const {palette: t} = useTheme();
   const {width, height} = useWindowDimensions();
   const auth = variant === 'auth';
   const vibrant = variant === 'vibrant';
 
+  const [glowC, glowA] = alpha(auth ? t.glow : t.glowSoft);
+  const [softC, softA] = alpha(t.glowSoft);
+
   if (vibrant) {
+    const [vGlowC, vGlowA] = alpha(VIBRANT.glowCore);
+    const [vFloorC, vFloorA] = alpha(VIBRANT.floorCore);
     return (
       <Svg
         style={StyleSheet.absoluteFill}
@@ -49,12 +68,13 @@ export default function Backdrop({variant = 'screen'}) {
             <Stop offset="1" stopColor={VIBRANT.baseBottom} />
           </LinearGradient>
           <RadialGradient id="bd-vib-glow" cx="50%" cy="34%" rx="78%" ry="46%">
-            <Stop offset="0" stopColor={VIBRANT.glowCore} />
-            <Stop offset="1" stopColor={VIBRANT.glowEdge} />
+            <Stop offset="0" stopColor={vGlowC} stopOpacity={vGlowA} />
+            <Stop offset="0.55" stopColor={vGlowC} stopOpacity={vGlowA * 0.32} />
+            <Stop offset="1" stopColor={vGlowC} stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id="bd-vib-floor" cx="50%" cy="108%" rx="95%" ry="42%">
-            <Stop offset="0" stopColor={VIBRANT.floorCore} />
-            <Stop offset="1" stopColor={VIBRANT.floorEdge} />
+            <Stop offset="0" stopColor={vFloorC} stopOpacity={vFloorA} />
+            <Stop offset="1" stopColor={vFloorC} stopOpacity="0" />
           </RadialGradient>
         </Defs>
         <Rect x="0" y="0" width={width} height={height} fill="url(#bd-vib)" />
@@ -81,12 +101,15 @@ export default function Backdrop({variant = 'screen'}) {
           cy={auth ? '2%' : '-8%'}
           rx={auth ? '85%' : '90%'}
           ry={auth ? '55%' : '38%'}>
-          <Stop offset="0" stopColor={auth ? t.glow : t.glowSoft} />
-          <Stop offset="1" stopColor={auth ? t.glow : t.glowSoft} stopOpacity="0" />
+          {/* Three stops, not two: a linear ramp to zero reads as a visible
+              ring where it lands. The mid stop puts the falloff on a curve. */}
+          <Stop offset="0" stopColor={glowC} stopOpacity={glowA} />
+          <Stop offset="0.5" stopColor={glowC} stopOpacity={glowA * 0.34} />
+          <Stop offset="1" stopColor={glowC} stopOpacity="0" />
         </RadialGradient>
         <RadialGradient id="bd-glow-corner" cx="12%" cy="98%" rx="70%" ry="55%">
-          <Stop offset="0" stopColor={t.glowSoft} />
-          <Stop offset="1" stopColor={t.glowSoft} stopOpacity="0" />
+          <Stop offset="0" stopColor={softC} stopOpacity={softA} />
+          <Stop offset="1" stopColor={softC} stopOpacity="0" />
         </RadialGradient>
       </Defs>
       <Rect x="0" y="0" width={width} height={height} fill="url(#bd-base)" />

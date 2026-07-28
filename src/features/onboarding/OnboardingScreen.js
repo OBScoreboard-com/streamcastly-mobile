@@ -64,6 +64,24 @@ const PREVIEW_STEPS = {
   success: 'Ready to go live',
 };
 
+// Steps whose whole content is one headline plus a small block. Pinned under
+// the top bar they left the bottom two-thirds of a large phone empty, which
+// read as a half-loaded screen. A lead spacer paired with the trailing one
+// each of these already renders settles the block just above centre. Question
+// steps join the set automatically — they have no CTA to anchor the bottom,
+// so they were the worst offenders. Long steps (board picker, signup) are
+// excluded: they scroll, and the spacers would only shrink to nothing anyway.
+const CENTRED_STEPS = new Set([
+  'transition',
+  'review1',
+  'review2',
+  'goal-proof',
+  'news-bad',
+  'news-good',
+  'promise',
+  'success',
+]);
+
 export default function OnboardingScreen({onDone}) {
   const {palette: t} = useTheme();
   const insets = useSafeAreaInsets();
@@ -364,6 +382,9 @@ export default function OnboardingScreen({onDone}) {
           ))}
         </View>,
         )}
+        {/* Answering advances, so there is no CTA to hold the bottom — this
+            pairs with the lead spacer to keep the block optically centred. */}
+        <View style={styles.spacer} />
       </>
     );
   };
@@ -502,6 +523,7 @@ export default function OnboardingScreen({onDone}) {
               ))}
             </View>,
             )}
+            <View style={styles.spacer} />
           </>
         );
 
@@ -760,7 +782,10 @@ export default function OnboardingScreen({onDone}) {
 
   return (
     <View style={[styles.root, {backgroundColor: t.bg}]}>
-      <Backdrop variant="screen" />
+      {/* "auth", not "screen": the funnel is a marketing surface with a lot of
+          air around short copy, and the plain screen halo left the lower half a
+          flat black rectangle. This adds the floor wash that fills it. */}
+      <Backdrop variant="auth" />
 
       {/* One quiet bar instead of a branded header stacked on a progress
           strip: back, chapter segments, one optional text action. The logo
@@ -838,8 +863,9 @@ export default function OnboardingScreen({onDone}) {
               },
             ]}
             keyboardShouldPersistTaps="handled">
+            {CENTRED_STEPS.has(stepId) || step.q ? <View style={styles.lead} /> : null}
             {step.q ? (
-              <Text style={[styles.stepNo, {color: t.textFaint}]}>
+              <Text style={[styles.stepNo, {color: t.textSubtle}]}>
                 Question {step.q} of 6
               </Text>
             ) : null}
@@ -929,28 +955,42 @@ function OptionRow({t, icon, label, selected, onPress, grid}) {
         grid && styles.optGridItem,
         {backgroundColor: selected ? t.glowSoft : t.surface, borderColor: selected ? t.accent : t.border},
       ]}>
-      {icon}
+      {/* In the grid the icon sits in its own chip: a bare stroke glyph
+          floating over a big empty card gave the tiles no centre of gravity,
+          and selection had nothing to land on but the border. */}
+      {grid ? (
+        <View
+          style={[
+            styles.optIcon,
+            {
+              backgroundColor: selected ? t.accent : t.glowSoft,
+              borderColor: selected ? t.accent : t.hairline,
+            },
+          ]}>
+          {selected ? React.cloneElement(icon, {color: t.accentOn}) : icon}
+        </View>
+      ) : (
+        icon
+      )}
       <Text style={[styles.optLabel, grid && styles.optGridLabel, {color: t.text}]}>{label}</Text>
       {selected && !grid ? <CheckIcon size={18} color={t.accent} strokeWidth={2.5} /> : null}
     </TouchableOpacity>
   );
 }
 
+// Testimonial. The quote leads and the attribution follows it, the way a
+// pull-quote actually reads — the old card opened with a star row and a name,
+// so the thing the user came for started on line three. Highlighted phrases
+// are accent, not gold: gold now means "rating" and nothing else.
 function ReviewCard({t, who, quote, children}) {
+  const initial = (who || '?').replace(/[^a-z0-9]/gi, '').charAt(0).toUpperCase();
   return (
-    <View style={[styles.review, {backgroundColor: t.surface, borderColor: t.border, borderLeftColor: t.gold}]}>
-      <View style={styles.reviewTop}>
-        <View style={styles.stars}>
-          {Array.from({length: 5}).map((_, i) => (
-            <StarIcon key={i} size={15} color={t.gold} fill={t.gold} />
-          ))}
-        </View>
-        <Text style={[styles.reviewWho, {color: t.textSubtle}]}>— {who}</Text>
-      </View>
+    <View style={[styles.review, {backgroundColor: t.elevated, borderColor: t.hairline}]}>
+      <Text style={[styles.quoteMark, {color: t.accent}]}>“</Text>
       {quote ? (
-        <Text style={[styles.reviewText, {color: t.textMuted}]}>
+        <Text style={[styles.reviewText, {color: t.text}]}>
           {quote.map((seg, i) => (
-            <Text key={i} style={seg.hl ? [styles.bold, {color: t.gold}] : null}>
+            <Text key={i} style={seg.hl ? [styles.bold, {color: t.accentBright}] : null}>
               {seg.t}
             </Text>
           ))}
@@ -958,26 +998,52 @@ function ReviewCard({t, who, quote, children}) {
       ) : (
         children
       )}
+      <View style={[styles.reviewFoot, {borderTopColor: t.hairline}]}>
+        <View style={[styles.avatar, {backgroundColor: t.glowSoft, borderColor: t.hairline}]}>
+          <Text style={[styles.avatarText, {color: t.accent}]}>{initial}</Text>
+        </View>
+        <Text style={[styles.reviewWho, {color: t.text}]} numberOfLines={1}>
+          {who}
+        </Text>
+        <View style={styles.stars}>
+          {Array.from({length: 5}).map((_, i) => (
+            <StarIcon key={i} size={13} color={t.gold} fill={t.gold} />
+          ))}
+        </View>
+      </View>
     </View>
   );
 }
 
-// Floating sport glyphs on the transition step (the artifact's bobbing emojis).
+// Floating sport glyphs on the transition step. Laid out as a deliberate arc —
+// biggest in the middle, dropping and shrinking toward the edges — rather than
+// the absolute-positioned scatter it started as, which read as five chips that
+// happened to land where they did. Spaced by flex, so it holds on any width.
 const FLOATS = [
-  {sport: 'padel', left: '6%', top: 8, delay: 0},
-  {sport: 'tennis', left: '68%', top: 0, delay: 500},
-  {sport: 'badminton', left: '28%', top: 66, delay: 1000},
-  {sport: 'pickleball', left: '56%', top: 82, delay: 1500},
-  {sport: 'tabletennis', left: '84%', top: 42, delay: 300},
+  {sport: 'padel', drop: 54, size: 44, delay: 0},
+  {sport: 'tennis', drop: 20, size: 50, delay: 420},
+  {sport: 'badminton', drop: 0, size: 58, delay: 840, hero: true},
+  {sport: 'pickleball', drop: 20, size: 50, delay: 1260},
+  {sport: 'tabletennis', drop: 54, size: 44, delay: 1680},
 ];
 
 function FloatZone({t}) {
   return (
     <View style={styles.floatZone}>
       {FLOATS.map(f => (
-        <Bob key={f.sport} delay={f.delay} style={{left: f.left, top: f.top}}>
-          <View style={[styles.floatChip, {backgroundColor: t.surface, borderColor: t.hairline}]}>
-            <SportGlyph sport={f.sport} size={24} color={t.accentBright} />
+        <Bob key={f.sport} delay={f.delay} style={{marginTop: f.drop}}>
+          <View
+            style={[
+              styles.floatChip,
+              {
+                width: f.size,
+                height: f.size,
+                borderRadius: f.size / 3.1,
+                backgroundColor: f.hero ? t.glowSoft : t.elevated,
+                borderColor: f.hero ? t.accent : t.hairline,
+              },
+            ]}>
+            <SportGlyph sport={f.sport} size={f.size * 0.5} color={f.hero ? t.accent : t.accentBright} />
           </View>
         </Bob>
       ))}

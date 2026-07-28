@@ -94,6 +94,9 @@ export default StyleSheet.create({
   headline: {...type.hero, fontSize: 33, lineHeight: 36, marginBottom: 10, maxWidth: 560},
   subline: {...type.body, fontSize: 16, lineHeight: 24, maxWidth: 520},
   spacer: {flex: 1, minHeight: 20},
+  // Deliberately lighter than `spacer` so centred steps sit above the optical
+  // centre rather than dead in the middle, which always reads as sagging.
+  lead: {flex: 0.85},
   ctaWrap: {width: '100%'},
   cta: {width: '100%', marginTop: 18},
 
@@ -120,9 +123,18 @@ export default StyleSheet.create({
     flexGrow: 1,
     flexDirection: 'column',
     justifyContent: 'center',
-    gap: 9,
+    gap: 12,
+    minHeight: 126,
     paddingVertical: 18,
     paddingHorizontal: 10,
+  },
+  optIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   optGridLabel: {...type.subStrong, flex: 0, textAlign: 'center'},
   stepNum: {
@@ -138,23 +150,46 @@ export default StyleSheet.create({
   // review card
   review: {
     borderWidth: 1,
-    borderLeftWidth: 3,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 20,
+    paddingTop: 14,
     marginTop: 22,
   },
-  reviewTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  // Pulled tight to the quote it opens, so it reads as punctuation rather
+  // than as a stray character on its own line.
+  quoteMark: {...type.hero, fontSize: 46, lineHeight: 48, opacity: 0.5, marginBottom: -12},
+  reviewText: {...type.body, fontSize: 16, lineHeight: 25},
+  reviewFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  avatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: type.subStrong,
+  reviewWho: {...type.subStrong, flex: 1},
   stars: {flexDirection: 'row', gap: 2},
-  reviewWho: type.subStrong,
-  reviewText: {...type.body, fontSize: 15, lineHeight: 23, marginTop: 12},
 
-  // transition float zone
-  floatZone: {height: 140, marginTop: 6, marginBottom: 14},
-  floatItem: {position: 'absolute'},
+  // transition float zone — a row laid out as an arc via per-chip marginTop
+  floatZone: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    height: 116,
+    marginTop: 4,
+    marginBottom: 30,
+  },
+  floatItem: {alignItems: 'center'},
   floatChip: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
