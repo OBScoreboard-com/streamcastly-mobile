@@ -11,7 +11,7 @@ export default StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 7,
   },
-  sportBadgeText: {fontSize: 11, fontWeight: '800', letterSpacing: 0.5},
+  sportBadgeText: {fontSize: 11, fontWeight: '700', letterSpacing: 0.5},
   previewBadge: {position: 'absolute', top: 8, left: 8, zIndex: 2},
 
   // Preview
@@ -47,12 +47,12 @@ export default StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
-  previewSourceLive: {backgroundColor: 'rgba(28,126,214,0.75)'},
+  previewSourceLive: {backgroundColor: 'rgba(228,70,60,0.85)'},
   previewSourceText: {
     color: '#FFFFFF',
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
 
   card: {gap: 14},
@@ -72,7 +72,7 @@ export default StyleSheet.create({
     overflow: 'hidden',
   },
   assetImage: {width: '100%', height: '100%', resizeMode: 'contain'},
-  assetPlaceholder: {fontSize: 11.5, fontWeight: '600'},
+  assetPlaceholder: {fontSize: 12, fontWeight: '600'},
   assetActions: {gap: 8},
 
   rallyNote: {fontSize: 13, lineHeight: 19},
@@ -87,5 +87,5 @@ export default StyleSheet.create({
   },
   footerBtn: {flex: 1},
   footerBtnInner: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8},
-  footerBtnText: {fontSize: 17, fontWeight: '800', letterSpacing: 0.3},
+  footerBtnText: {fontSize: 17, fontWeight: '700', letterSpacing: 0.3},
 });

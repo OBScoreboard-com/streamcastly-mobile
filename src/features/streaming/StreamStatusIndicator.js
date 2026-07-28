@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(242,59,71,0.45)',
   },
   dot: {width: 8, height: 8, borderRadius: 4},
-  label: {fontSize: 11, fontWeight: '800', letterSpacing: 1},
+  label: {fontSize: 11, fontWeight: '700', letterSpacing: 0.3},
   duration: {
     color: '#fff',
     fontSize: 12,
@@ -149,5 +149,5 @@ const styles = StyleSheet.create({
   healthBadge: {borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1},
   healthFair: {backgroundColor: '#FFA000'},
   healthPoor: {backgroundColor: '#DC2626'},
-  healthText: {color: '#fff', fontSize: 10, fontWeight: '800', letterSpacing: 0.5},
+  healthText: {color: '#fff', fontSize: 10, fontWeight: '700', letterSpacing: 0.5},
 });

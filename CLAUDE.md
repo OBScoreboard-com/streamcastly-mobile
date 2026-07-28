@@ -137,11 +137,42 @@ If a pattern repeats across **two screens**, it belongs in `src/components/ui/`.
 
 ### Theming
 
-All colour goes through `useTheme()` from `src/theme/ThemeContext.js` (read `palette` off it: `const {palette: t} = useTheme()`). Semantic tokens: `bg`, `surface`, `surfaceAlt`, `surfaceMuted`, `border`, `borderStrong`, `text`, `textMuted`, `textSubtle`, `textFaint`, `accent`, `accentOn` (on-accent text, usually white), `accentDeep`, `accentBright`, `info`, `success`, `danger`, `inputBg`, `placeholder`, `overlay`, plus depth tokens `gradientFrom`, `gradientTo`, `glow`, `glowSoft`, `elevated`, `hairline`, `shadow`. Use `accentOn` instead of a literal `'#fff'` for text/icons on an accent fill (keeps `react-native/no-inline-styles` quiet and stays theme-correct).
+All colour goes through `useTheme()` from `src/theme/ThemeContext.js` (read `palette` off it: `const {palette: t} = useTheme()`). Semantic tokens: `bg`, `surface`, `surfaceAlt`, `surfaceMuted`, `border`, `borderStrong`, `text`, `textMuted`, `textSubtle`, `textFaint`, `accent`, `accentOn`, `accentDeep`, `accentBright`, `info`, `success`, `danger`, `gold`, `inputBg`, `placeholder`, `overlay`, plus depth tokens `gradientFrom`, `gradientTo`, `glow`, `glowSoft`, `elevated`, `hairline`, `shadow`, and the two font tokens `fontFamily` / `fontDisplay`.
+
+The palette is **"Court Night"** — warm olive-tinted neutrals with a racket-sport yellow-green accent. Two rules keep it distinctive:
+
+- **No library defaults.** The palette this replaced was the Tailwind slate ramp plus Open Color blue-7, i.e. the exact values every generated UI ships with. If you add a colour, don't paste it from a framework.
+- **The accent is light in dark mode and deep in light mode**, because it is used as a foreground colour roughly ten times more often than as a fill. `accentOn` is therefore **near-black in dark mode and white in light mode** — never hardcode `'#fff'` on an accent fill, it will be unreadable. Platform brand fills (YouTube red, etc.) still take white.
+- **`danger` must stay unmistakable.** This is a live-broadcast app; nothing in the accent family may drift toward red.
+
+Other rules:
 
 - **Never hardcode hex** in screens or stylesheets. If a new colour is needed, add a token in `ThemeContext.js` so light and dark stay in lockstep.
 - The UI primitives already consume `useTheme()`. Screens only need it for screen-specific elements (e.g. a winner-name colour set to `t.success`).
-- **`StreamScreen` (the live broadcast screen) intentionally stays dark and unthemed** — a glowing phone makes for poor live video. Every other screen, including `StreamSetupScreen`, is themed via the primitives. The helper text in Settings → Appearance documents the live-screen exception — don't try to "fix" it.
+- **`StreamScreen` (the live broadcast screen) intentionally stays dark and unthemed** — a glowing phone makes for poor live video. Every other screen, including `StreamSetupScreen`, is themed via the primitives. The helper text in Settings → Appearance documents the live-screen exception — don't try to "fix" it. Its hardcoded colours are still kept in the house palette by hand.
+
+### Typography
+
+Two faces, one scale, in `src/theme/typography.js` — import `{type}` and spread a preset rather than inventing sizes:
+
+- **Inter** (`t.fontFamily`) for anything you read: `body`, `bodyStrong`, `sub`, `subStrong`, `caption`, `label`, `status`, `button*`.
+- **Barlow Semi Condensed** (`t.fontDisplay`) for titles, names and figures: `hero`, `title`, `heading`, `subheading`, `numeric`. The contrast is a *width* contrast — that's the point, so don't "fix" it by using Inter Bold instead.
+
+- **No half-point sizes and no ad-hoc values.** `fontSize: 13.5` means the scale was bypassed.
+- **Body copy is 400/500.** Reserve 700 for titles and the odd emphasised label; when everything is bold, nothing is.
+- **`letterSpacing` stays ≤ 0.2** except `type.status` (small uppercase, 0.5). Wide-tracked caps on every section heading is a look this codebase has already been dug out of once.
+- Broadcast graphics under `src/components/overlays/` and `src/components/scoreboards/` are **exempt** — heavy weights and wide tracking are what survive video compression on a TV.
+
+`src/theme/fonts.js` wraps `StyleSheet.create` so every text style inherits the body face, and an explicit `fontFamily` always wins. Only styles that **define** a font (`fontSize` / `fontWeight` / `fontStyle`) get one — a modifier that merely places text (`{textAlign: 'center'}`, `{letterSpacing: 0.5}`) deliberately stays family-less, because modifiers are composed **last** in a style array and would otherwise silently override a display-face style. That regression shipped once: the centred onboarding intro headlines took `styles.centerText` as an override and rendered in Inter while every other step used the condensed face. It must stay the **first import in `index.js`**, before any module that builds styles at import time. Note the trap it replaced: RN's `<Text>` is a function component, so React 19 ignores `Text.defaultProps` — the old global-font hook was a silent no-op. `__tests__/theme/fonts.test.js` guards this.
+
+Adding or changing a font file requires a **native rebuild** (`npx react-native-asset` then `npm run ios` / `npm run android`); Android additionally needs the `res/font/*.xml` family resource, not just the ttf.
+
+### Shape and depth
+
+- **Buttons and cards are soft rectangles** (radius 10–14). `borderRadius: 999` is reserved for status badges, avatars, crests and dots — things where "pill" or "circle" carries meaning. When everything is a capsule, roundness stops signalling anything.
+- **`Card` takes `level={0|1|2}`.** 0 = flush (nested cards, rows), 1 = default, 2 = genuinely lifted, for the single most important thing on a screen. Don't put a level-2 card in a list — that's how the previous design ended up with a shadow on everything and hierarchy from none of it.
+- **No coloured glows behind controls.** Depth comes from the surface ramp and the border.
+- **Lists should not be uniform.** Home leads with one hero card and drops the rest to compact rows; a list of N identical full-width cards gives a live stream and a stale draft the same weight, which is the single most recognisable "generated UI" tell.
 
 ### Styles live next to screens, not inside them
 

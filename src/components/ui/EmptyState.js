@@ -47,7 +47,7 @@ const styles = StyleSheet.create({
     shadowOffset: {width: 0, height: 0},
     elevation: 6,
   },
-  title: {fontSize: 22, fontWeight: '800', letterSpacing: -0.4, marginBottom: 8, textAlign: 'center'},
+  title: {fontSize: 22, fontWeight: '700', letterSpacing: -0.4, marginBottom: 8, textAlign: 'center'},
   subtitle: {fontSize: 14, lineHeight: 20, textAlign: 'center', maxWidth: 300},
   actions: {marginTop: 28, width: '100%', maxWidth: 340, gap: 10},
 });

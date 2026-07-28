@@ -18,7 +18,7 @@ export default StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 10,
   },
-  title: {fontSize: 18, fontWeight: '800'},
+  title: {fontSize: 18, fontWeight: '700'},
   closeBtn: {padding: 6},
   done: {fontSize: 15, fontWeight: '700'},
   tabs: {marginBottom: 10},

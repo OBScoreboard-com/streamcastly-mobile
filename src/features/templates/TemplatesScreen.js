@@ -48,8 +48,6 @@ import {
   SectionLabel,
   CloseIcon,
   MoreIcon,
-  LiveIcon,
-  ClockIcon,
   dialog,
 } from '../../components/ui';
 import { timeAgo } from '../../utils/time';
@@ -224,6 +222,18 @@ export default function TemplatesScreen({ navigation }) {
   const { width: winW } = useWindowDimensions();
   const cardW = winW - 40; // list padding 20 each side
 
+  // One stream leads the page and the rest are compact rows. The list used to
+  // be N identical full-width cards, which meant a stream going out right now
+  // and a draft from six months ago carried exactly the same visual weight —
+  // perfectly even lists are the thing that reads as generated. A live stream
+  // takes the lead slot if there is one; otherwise the most recent does.
+  const [featured, rest] = useMemo(() => {
+    if (!visible.length) return [null, []];
+    const liveIdx = visible.findIndex(x => (x.status || 'draft') === 'live');
+    const lead = liveIdx >= 0 ? liveIdx : 0;
+    return [visible[lead], visible.filter((_, i) => i !== lead)];
+  }, [visible]);
+
   // Plan gate for creating streams. At the limit → upsell into the paywall.
   const guardCreate = useCallback(() => {
     const limit = limitFor(plan, 'streams');
@@ -315,18 +325,34 @@ export default function TemplatesScreen({ navigation }) {
               </Text>
             </View>
           ) : null}
-          {visible.map((tpl, i) => (
-            <Reveal key={tpl.id} delay={Math.min(i, 6) * 55}>
+          {featured ? (
+            <Reveal>
               <StreamCard
-                tpl={tpl}
+                tpl={featured}
                 t={t}
                 width={cardW}
                 statusBadgeColor={statusBadgeColor}
-                onOpen={() => handleUseTemplate(tpl)}
-                onMenu={() => setMenuTpl(tpl)}
+                onOpen={() => handleUseTemplate(featured)}
+                onMenu={() => setMenuTpl(featured)}
               />
             </Reveal>
-          ))}
+          ) : null}
+
+          {rest.length ? (
+            <View style={styles.rows}>
+              {rest.map((tpl, i) => (
+                <Reveal key={tpl.id} delay={Math.min(i, 6) * 45}>
+                  <StreamRow
+                    tpl={tpl}
+                    t={t}
+                    statusBadgeColor={statusBadgeColor}
+                    onOpen={() => handleUseTemplate(tpl)}
+                    onMenu={() => setMenuTpl(tpl)}
+                  />
+                </Reveal>
+              ))}
+            </View>
+          ) : null}
           {/* <Button
             variant="secondary"
             label="Quick start (don't save)"
@@ -403,17 +429,27 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
   );
   const status = STATUS_META[tpl.status];
   const isLive = tpl.status === 'live';
-  const pills = isCommonTpl
+
+  // One quiet line instead of a wrapping row of bordered grey pills. Three
+  // pills for "Padel / Golden Point / Best of 3" gave settings the same
+  // prominence as the team names, and a card that shows every column it has is
+  // a card nobody decided anything about.
+  const meta = (isCommonTpl
     ? ['Common stream']
     : [
       getSport(tpl.sport)?.label,
-      tpl.goldenPoint ? 'Golden Point' : 'Advantage',
       `Best of ${tpl.setsToWin * 2 - 1}`,
-    ].filter(Boolean);
+      tpl.goldenPoint ? 'Golden point' : null,
+    ]
+  ).filter(Boolean);
+  const lastRun = tpl.lastStreamedAt
+    ? `Streamed ${timeAgo(tpl.lastStreamedAt)}`
+    : 'Never streamed';
 
   return (
     <Card
       padded={false}
+      level={2}
       style={[
         styles.card,
         { backgroundColor: t.elevated, borderColor: t.hairline, shadowColor: t.shadow },
@@ -492,44 +528,92 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
             </View>
           ) : null}
 
-          <View style={styles.metaRow}>
-            {pills.map(p => (
-              <View
-                key={p}
-                style={[styles.pill, { backgroundColor: t.surfaceMuted, borderColor: t.hairline }]}>
-                <Text style={[styles.pillText, { color: t.textSubtle }]}>{p}</Text>
-              </View>
-            ))}
-          </View>
-
-          {/* Human-readable timestamps */}
-          <View style={[styles.timeRow, { borderTopColor: t.hairline }]}>
-            <View style={styles.timeItem}>
-              <ClockIcon size={13} color={t.textFaint} />
-              <Text style={[styles.timeText, { color: t.textFaint }]} numberOfLines={1}>
-                Created {timeAgo(tpl.createdAt) || 'recently'}
-              </Text>
-            </View>
-            {tpl.lastStreamedAt ? (
-              <View style={styles.timeItem}>
-                <LiveIcon size={13} color={t.textFaint} />
-                <Text style={[styles.timeText, { color: t.textFaint }]} numberOfLines={1}>
-                  Streamed {timeAgo(tpl.lastStreamedAt)}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.timeItem}>
-                <LiveIcon size={13} color={t.textFaint} />
-                <Text style={[styles.timeText, { color: t.textFaint }]} numberOfLines={1}>
-                  Never streamed
-                </Text>
-              </View>
-            )}
-          </View>
+          <Text style={[styles.metaLine, { color: t.textFaint }]} numberOfLines={1}>
+            {[...meta, lastRun].join('  ·  ')}
+          </Text>
         </View>
       </TouchableOpacity>
 
     </Card>
+  );
+}
+
+// Everything below the lead card. Deliberately a different SHAPE, not a
+// smaller copy of the card: no preview band, no dividers, one line of meta.
+// The point of the split is that you can tell at a glance which stream the
+// page is about.
+function StreamRow({ tpl, t, statusBadgeColor, onOpen, onMenu }) {
+  const isCommonTpl = tpl.streamType === 'common';
+  const status = STATUS_META[tpl.status];
+  const meta = isCommonTpl
+    ? 'Common stream'
+    : [tpl.teamA, tpl.teamB].filter(Boolean).join(' vs ') ||
+      getSport(tpl.sport)?.label ||
+      'No teams yet';
+
+  return (
+    <Card padded={false} level={0} style={styles.row}>
+      <TouchableOpacity activeOpacity={0.75} onPress={onOpen} style={styles.rowInner}>
+        <View style={styles.rowCrests}>
+          <RowCrest name={tpl.teamA} logo={tpl.teamALogoUrl} color={tpl.teamAColor} t={t} />
+          <RowCrest
+            name={tpl.teamB}
+            logo={tpl.teamBLogoUrl}
+            color={tpl.teamBColor}
+            t={t}
+            style={styles.rowCrestBack}
+          />
+        </View>
+
+        <View style={styles.rowText}>
+          <Text style={[styles.rowName, { color: t.text }]} numberOfLines={1}>
+            {tpl.name}
+          </Text>
+          <Text style={[styles.rowMeta, { color: t.textFaint }]} numberOfLines={1}>
+            {meta}
+          </Text>
+        </View>
+
+        {status && tpl.status !== 'draft' ? (
+          <View
+            style={[styles.rowDot, { backgroundColor: statusBadgeColor(status.tone) }]}
+          />
+        ) : null}
+
+        <TouchableOpacity
+          onPress={onMenu}
+          accessibilityRole="button"
+          accessibilityLabel="Stream options"
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+          <MoreIcon size={17} color={t.textFaint} />
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Card>
+  );
+}
+
+// Small crest used in the compact rows — the two overlap slightly, which reads
+// as "a fixture" without spelling out A-versus-B again.
+function RowCrest({ name, logo, color, t, style }) {
+  if (logo) {
+    return (
+      <Image source={{ uri: logo }} style={[styles.rowCrest, { borderColor: t.surface }, style]} />
+    );
+  }
+  return (
+    <View
+      style={[
+        styles.rowCrest,
+        styles.teamCrestMono,
+        { backgroundColor: color || t.surfaceMuted, borderColor: t.surface },
+        style,
+      ]}>
+      {!color ? (
+        <Text style={[styles.rowCrestInitial, { color: t.textSubtle }]}>
+          {(name || '?').trim().charAt(0).toUpperCase()}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 

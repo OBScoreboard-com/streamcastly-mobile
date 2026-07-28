@@ -16,17 +16,17 @@ import {useTheme} from '../../theme/ThemeContext';
 // as the first child of an unpadded root (see <Screen backdrop />).
 
 // Cinematic onboarding backdrop: a deep near-black navy base lit by a single
-// focused teal glow (the "light source" behind the hero icon) plus a faint
+// focused accent glow (the "light source" behind the hero icon) plus a faint
 // floor glow. Rooted in the brand blue hue but premium through depth/contrast
 // rather than a flat fill. Fixed / theme-independent.
 const VIBRANT = {
-  baseTop: '#070C14',
-  baseMid: '#0A1420',
-  baseBottom: '#070D16',
-  glowCore: 'rgba(77,171,247,0.32)',
-  glowEdge: 'rgba(77,171,247,0)',
-  floorCore: 'rgba(28,126,214,0.15)',
-  floorEdge: 'rgba(28,126,214,0)',
+  baseTop: '#080A06',
+  baseMid: '#0E1209',
+  baseBottom: '#080A06',
+  glowCore: 'rgba(194,239,79,0.20)',
+  glowEdge: 'rgba(194,239,79,0)',
+  floorCore: 'rgba(143,187,37,0.11)',
+  floorEdge: 'rgba(143,187,37,0)',
 };
 
 export default function Backdrop({variant = 'screen'}) {

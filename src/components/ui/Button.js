@@ -1,9 +1,10 @@
 import React, {useRef} from 'react';
 import {Pressable, Animated, Text, ActivityIndicator, StyleSheet} from 'react-native';
 import {useTheme} from '../../theme/ThemeContext';
+import {type} from '../../theme/typography';
 
 // Variants:
-//   primary  — solid accent (red); used for the main CTA on a screen.
+//   primary  — solid accent; used for the main CTA on a screen.
 //   secondary — surface with border; used for non-primary actions.
 //   ghost    — transparent; used for inline/tertiary actions and links.
 //   danger   — surface with red text/border; used for destructive secondaries.
@@ -11,8 +12,13 @@ import {useTheme} from '../../theme/ThemeContext';
 // Sizes:
 //   sm | md (default) | lg
 //
-// Filled variants (primary/solid) float on a soft accent-tinted glow and
-// dip-scale on press; the whole app inherits that feel through this one file.
+// Shape note: these are soft rectangles, not capsules. Every button in the app
+// used to be borderRadius 999 at every size, which — combined with circular
+// icon buttons and pill badges — left the UI with no shape language at all:
+// when everything is maximally round, roundness stops meaning anything. The
+// capsule is now reserved for status badges, where "pill" reads as a state.
+// The accent-tinted drop glow that used to sit under every filled button is
+// gone for the same reason; depth comes from the surface ramp instead.
 export default function Button({
   variant = 'primary',
   size = 'md',
@@ -34,16 +40,6 @@ export default function Button({
 
   const sizeStyle = SIZES[size] || SIZES.md;
   const variantStyle = resolveVariant(variant, t, color);
-  const elevated = variant === 'primary' || variant === 'solid';
-  const glow = elevated
-    ? {
-        shadowColor: variant === 'solid' ? color || t.accent : t.accent,
-        shadowOpacity: 0.4,
-        shadowRadius: 16,
-        shadowOffset: {width: 0, height: 8},
-        elevation: 8,
-      }
-    : null;
 
   const press = to =>
     Animated.spring(scale, {
@@ -57,7 +53,7 @@ export default function Button({
     <Animated.View style={[{transform: [{scale}]}, style]}>
       <Pressable
         onPress={onPress}
-        onPressIn={() => press(0.97)}
+        onPressIn={() => press(0.98)}
         onPressOut={() => press(1)}
         disabled={isDisabled}
         accessibilityLabel={accessibilityLabel}
@@ -67,7 +63,6 @@ export default function Button({
           styles.base,
           sizeStyle.btn,
           variantStyle.btn,
-          glow,
           isDisabled && styles.disabled,
         ]}>
         {loading ? (
@@ -77,12 +72,7 @@ export default function Button({
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.85}
-            style={[
-              sizeStyle.text,
-              variantStyle.text,
-              {fontFamily: t.fontFamily},
-              textColor && {color: textColor},
-            ]}>
+            style={[sizeStyle.text, variantStyle.text, textColor && {color: textColor}]}>
             {content}
           </Text>
         ) : (
@@ -97,49 +87,47 @@ function resolveVariant(variant, t, color) {
   switch (variant) {
     case 'secondary':
       return {
-        btn: {backgroundColor: t.surfaceAlt, borderColor: t.borderStrong, borderWidth: 1},
-        text: {color: t.text, fontWeight: '700'},
+        btn: {backgroundColor: t.surfaceAlt, borderColor: t.border, borderWidth: 1},
+        text: {color: t.text},
       };
     case 'ghost':
       return {
         btn: {backgroundColor: 'transparent'},
-        text: {color: t.textMuted, fontWeight: '600'},
+        text: {color: t.textMuted},
       };
     case 'danger':
       return {
-        btn: {backgroundColor: t.surfaceAlt, borderColor: t.borderStrong, borderWidth: 1},
-        text: {color: t.danger, fontWeight: '700'},
+        btn: {backgroundColor: t.surfaceAlt, borderColor: t.border, borderWidth: 1},
+        text: {color: t.danger},
       };
     case 'solid':
       return {
         btn: {backgroundColor: color || t.accent},
-        text: {color: '#fff', fontWeight: '800', letterSpacing: 0.4},
+        text: {color: '#fff', fontWeight: '700'},
       };
     case 'primary':
     default:
       return {
-        // Tighter tracking than before: the labels are larger now, and wide
-        // tracking on a long CTA ("SET UP & GO LIVE") pushed it to wrap.
         btn: {backgroundColor: t.accent},
-        text: {color: t.accentOn, fontWeight: '800', letterSpacing: 0.6},
+        text: {color: t.accentOn, fontWeight: '700'},
       };
   }
 }
 
-// Capsule shape across every size (radius 999 = fully rounded pill), with
-// generous horizontal padding so short labels still read as capsules.
+// Soft rectangles. The radius grows a little with the button so a large CTA
+// doesn't look tighter-cornered than a small one at the same value.
 const SIZES = {
   sm: {
-    btn: {paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999},
-    text: {fontSize: 14},
+    btn: {paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10},
+    text: type.buttonSm,
   },
   md: {
-    btn: {paddingHorizontal: 22, paddingVertical: 13, borderRadius: 999},
-    text: {fontSize: 16},
+    btn: {paddingHorizontal: 20, paddingVertical: 13, borderRadius: 12},
+    text: type.button,
   },
   lg: {
-    btn: {paddingHorizontal: 30, paddingVertical: 16, borderRadius: 999},
-    text: {fontSize: 17},
+    btn: {paddingHorizontal: 26, paddingVertical: 16, borderRadius: 14},
+    text: type.buttonLg,
   },
 };
 

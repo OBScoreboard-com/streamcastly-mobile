@@ -24,12 +24,12 @@ export default StyleSheet.create({
   },
   heading: {
     fontSize: 30,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.6,
     textAlign: 'center',
   },
   subhead: {
-    fontSize: 14.5,
+    fontSize: 15,
     lineHeight: 20,
     marginTop: 8,
     marginBottom: 30,
@@ -47,7 +47,7 @@ export default StyleSheet.create({
   dividerText: {
     marginHorizontal: 14,
     fontSize: 11,
-    letterSpacing: 1,
+    letterSpacing: 0.3,
     textTransform: 'uppercase',
     fontWeight: '600',
   },
@@ -63,6 +63,6 @@ export default StyleSheet.create({
   googleLabel: {fontSize: 16, fontWeight: '700'},
   disabled: {opacity: 0.5},
   linkBtn: {marginTop: 26, alignItems: 'center'},
-  linkText: {fontSize: 13.5},
+  linkText: {fontSize: 14},
   linkStrong: {fontWeight: '700'},
 });

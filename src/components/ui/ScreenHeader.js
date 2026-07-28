@@ -1,6 +1,7 @@
 import React from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import {useTheme} from '../../theme/ThemeContext';
+import {type} from '../../theme/typography';
 import {BackIcon} from './icons';
 import IconButton from './IconButton';
 
@@ -35,7 +36,7 @@ export default function ScreenHeader({title, subtitle, onBack, right, align = 'c
       <View style={styles.rowLeft}>
         <View style={styles.leftBlock}>
           {onBack ? <View style={styles.backCircle}>{backButton}</View> : null}
-          <Text style={[styles.titleLeft, {color: t.text, fontFamily: t.fontFamily}]} numberOfLines={1}>
+          <Text style={[styles.titleLeft, {color: t.text}]} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
@@ -56,7 +57,7 @@ export default function ScreenHeader({title, subtitle, onBack, right, align = 'c
       <View style={styles.side}>{onBack ? backButton : null}</View>
 
       <View style={styles.center}>
-        <Text style={[styles.title, {color: t.text, fontFamily: t.fontFamily}]} numberOfLines={1}>
+        <Text style={[styles.title, {color: t.text}]} numberOfLines={1}>
           {title}
         </Text>
         {subtitle ? (
@@ -82,8 +83,8 @@ const styles = StyleSheet.create({
   side: {minWidth: 72, justifyContent: 'center'},
   rightSide: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8},
   center: {flex: 1, alignItems: 'center'},
-  title: {fontSize: 18, fontWeight: '700', textAlign: 'center'},
-  subtitle: {fontSize: 12, marginTop: 2},
+  title: {...type.subheading, fontSize: 19, textAlign: 'center'},
+  subtitle: {...type.caption, marginTop: 1},
 
   // align="left" — big root-screen title with actions pinned right.
   rowLeft: {
@@ -96,7 +97,7 @@ const styles = StyleSheet.create({
   },
   leftBlock: {flex: 1},
   backCircle: {alignSelf: 'flex-start', marginBottom: 12},
-  titleLeft: {fontSize: 26, fontWeight: '800', letterSpacing: -0.5},
-  subtitleLeft: {fontSize: 13, marginTop: 3},
+  titleLeft: type.title,
+  subtitleLeft: {...type.sub, marginTop: 2},
   rightSlot: {flexDirection: 'row', alignItems: 'center', gap: 8},
 });

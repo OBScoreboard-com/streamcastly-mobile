@@ -840,7 +840,7 @@ export default function StreamScreen({ route, navigation }) {
       meta: isRally
         ? `GAMES ${isA ? score.setsA : score.setsB}`
         : `G ${isA ? score.gamesA : score.gamesB} · S ${isA ? score.setsA : score.setsB}`,
-      tint: isA ? '#4DABF7' : '#22C55E',
+      tint: isA ? '#C2EF4F' : '#6E8CA0',
       serving: score.servingTeam === team,
       disabled: score.matchOver,
       onPress: () => awardPoint(team),
@@ -1665,17 +1665,17 @@ const hudStyles = StyleSheet.create({
   name: {
     color: '#F4F2EE',
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontWeight: '700',
+    letterSpacing: 0.3,
     flexShrink: 1,
   },
-  meta: { color: '#8A929C', fontSize: 9.5, fontWeight: '700', letterSpacing: 0.6 },
+  meta: { color: '#8A929C', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
   // adjustsFontSizeToFit so word-points ("Deuce"/"Adv") shrink instead of
   // overflowing the fixed slot.
   point: {
     color: '#F4F2EE',
     fontSize: 27,
-    fontWeight: '900',
+    fontWeight: '800',
     letterSpacing: 0.5,
     fontVariant: ['tabular-nums'],
     minWidth: 46,
@@ -1693,7 +1693,7 @@ const sheetStyles = StyleSheet.create({
   flagPreviewImg: {width: 26, height: 18, borderRadius: 3},
   flagPreviewText: {fontSize: 18, color: '#F4F2EE'},
   sheet: {
-    backgroundColor: '#151C24',
+    backgroundColor: '#17190F',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
@@ -1723,8 +1723,8 @@ const sheetStyles = StyleSheet.create({
   title: {
     color: '#F4F2EE',
     fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 2,
+    fontWeight: '700',
+    letterSpacing: 0.6,
     marginBottom: 4,
   },
   row: {
@@ -1746,7 +1746,7 @@ const sheetStyles = StyleSheet.create({
   rowText: { flex: 1, gap: 1 },
   rowLabel: { color: '#F4F2EE', fontSize: 14, fontWeight: '600' },
   rowLabelDanger: { color: '#EF4444' },
-  rowSub: { color: '#8A97A5', fontSize: 11 },
+  rowSub: { color: '#8B9082', fontSize: 11 },
   cancel: {
     marginTop: 6,
     paddingVertical: 12,
@@ -1754,7 +1754,7 @@ const sheetStyles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.06)',
     alignItems: 'center',
   },
-  cancelText: { color: '#F4F2EE', fontSize: 13, fontWeight: '700', letterSpacing: 1 },
+  cancelText: { color: '#F4F2EE', fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
 });
 
 // Live overlay-manager panel — slides in from the right over the dark feed.
@@ -1778,8 +1778,8 @@ const overlayPanelStyles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 12,
   },
-  title: { color: '#F4F2EE', fontSize: 13, fontWeight: '800', letterSpacing: 2 },
-  done: { color: '#4DABF7', fontSize: 15, fontWeight: '700' },
+  title: { color: '#F4F2EE', fontSize: 13, fontWeight: '700', letterSpacing: 0.6 },
+  done: { color: '#C2EF4F', fontSize: 15, fontWeight: '600' },
 });
 
 // Critical-point badge formatters. Match point is colour-coded red (highest
@@ -1795,9 +1795,9 @@ function criticalLabel(cp, teamA, teamB, isRally) {
 }
 
 function criticalStyle(type) {
-  if (type === 'matchPoint') return { backgroundColor: '#EF4444' }; // danger — highest stakes
-  if (type === 'setPoint') return { backgroundColor: '#F59E0B' }; // amber
-  return { backgroundColor: '#1565B0' };                            // deep azure — break point
+  if (type === 'matchPoint') return { backgroundColor: '#E4463C' }; // danger — highest stakes
+  if (type === 'setPoint') return { backgroundColor: '#E9A93C' }; // amber
+  return { backgroundColor: '#42687F' };                            // steel — break point
 }
 
 const styles = StyleSheet.create({
@@ -1822,10 +1822,10 @@ const styles = StyleSheet.create({
   },
   panelHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
   panelSport: {
-    color: '#8A97A5',
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    color: '#8B9082',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   panelScroll: {flex: 1},
   panelScrollContent: {gap: 16, paddingBottom: 8},
@@ -1833,8 +1833,8 @@ const styles = StyleSheet.create({
   panelLabel: {
     color: '#61707F',
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.1,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   panelUndoRow: {flexDirection: 'row', gap: 8},
   panelMiniBtn: {
@@ -1849,7 +1849,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.10)',
   },
-  panelMiniText: {color: '#F4F2EE', fontSize: 11, fontWeight: '800', letterSpacing: 0.6},
+  panelMiniText: {color: '#F4F2EE', fontSize: 11, fontWeight: '700', letterSpacing: 0.2},
   panelMiniTextOff: {color: '#566070'},
   panelIconRow: {flexDirection: 'row', gap: 8},
   panelZoomRow: {flexDirection: 'row', gap: 8},
@@ -1861,8 +1861,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.10)',
   },
-  panelTriggerOn: {backgroundColor: 'rgba(28,126,214,0.28)', borderColor: 'rgba(77,171,247,0.55)'},
-  panelTriggerText: {color: '#F4F2EE', fontSize: 12.5, fontWeight: '700'},
+  panelTriggerOn: {backgroundColor: 'rgba(194,239,79,0.24)', borderColor: 'rgba(194,239,79,0.5)'},
+  panelTriggerText: {color: '#F4F2EE', fontSize: 13, fontWeight: '700'},
   panelHint: {color: '#61707F', fontSize: 11, marginTop: 2},
   panelFooter: {gap: 10},
   panelFooterRow: {flexDirection: 'row', justifyContent: 'center', gap: 10},
@@ -1881,7 +1881,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#F23B47',
   },
-  panelGoText: {color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: 1},
+  panelGoText: {color: '#fff', fontSize: 14, fontWeight: '700', letterSpacing: 0.3},
   panelGoTextStop: {color: '#F23B47'},
   topBar: {
     position: 'absolute',
@@ -1924,8 +1924,8 @@ const styles = StyleSheet.create({
   sportChipText: {
     color: '#C9D1DA',
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   statusGroup: {
     flexDirection: 'row',
@@ -1966,11 +1966,11 @@ const styles = StyleSheet.create({
   },
   zoomBtnText: {
     color: '#F4F2EE',
-    fontSize: 9.5,
-    fontWeight: '800',
+    fontSize: 10,
+    fontWeight: '700',
   },
   zoomBtnTextActive: {
-    color: '#0C1116',
+    color: '#101208',
   },
   ctrlBtn: {
     width: 40,
@@ -2054,9 +2054,9 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 4.5,
-    backgroundColor: '#4DABF7',
+    backgroundColor: '#C2EF4F',
     borderWidth: 1.5,
-    borderColor: '#0B0E13',
+    borderColor: '#0B0C09',
   },
   // Round GO LIVE "shutter" — the camera-app pattern: big red circle with a
   // white ring, pulsing halo behind, tiny caption below.
@@ -2094,9 +2094,9 @@ const styles = StyleSheet.create({
   },
   goCaption: {
     color: '#F4F2EE',
-    fontSize: 8.5,
-    fontWeight: '800',
-    letterSpacing: 1.2,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
 
   // ── Bottom score HUD ──
@@ -2152,8 +2152,8 @@ const styles = StyleSheet.create({
   criticalBadgeText: {
     color: '#fff',
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.2,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   matchOverBadge: { backgroundColor: '#F59E0B' },
 
@@ -2169,7 +2169,7 @@ const styles = StyleSheet.create({
   },
   triggerChipOn: { backgroundColor: '#1c6ccb', borderColor: '#1c6ccb' },
   triggerChipText: { color: '#F4F2EE', fontSize: 12, fontWeight: '700' },
-  triggerHint: { color: '#8A97A5', fontSize: 10.5, marginLeft: 4 },
+  triggerHint: { color: '#8B9082', fontSize: 11, marginLeft: 4 },
 
   errorBanner: {
     position: 'absolute',
@@ -2207,7 +2207,7 @@ const styles = StyleSheet.create({
   endedTitle: {
     color: '#F4F2EE',
     fontSize: 26,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 4,
     marginBottom: 6,
   },
@@ -2237,8 +2237,8 @@ const styles = StyleSheet.create({
   endedBtnText: {
     color: '#fff',
     fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 1.5,
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
   endedLinks: {
     flexDirection: 'row',
@@ -2343,10 +2343,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(242,59,71,0.4)',
     marginBottom: 4,
   },
-  errorTitle: {color: '#fff', fontSize: 18, fontWeight: '800', letterSpacing: -0.3},
+  errorTitle: {color: '#fff', fontSize: 18, fontWeight: '700', letterSpacing: -0.3},
   errorMessage: {
     color: 'rgba(255,255,255,0.7)',
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
     maxWidth: 460,

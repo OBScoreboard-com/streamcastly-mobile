@@ -23,7 +23,7 @@ export default StyleSheet.create({
     elevation: 8,
   },
   cardBody: {flex: 1},
-  cardTitle: {fontSize: 17, fontWeight: '800'},
+  cardTitle: {fontSize: 17, fontWeight: '700'},
   cardSub: {fontSize: 13, marginTop: 4, lineHeight: 18},
   check: {
     width: 24,

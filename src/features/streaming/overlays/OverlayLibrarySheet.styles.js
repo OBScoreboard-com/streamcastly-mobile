@@ -28,7 +28,7 @@ export default StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 10,
   },
-  title: {fontSize: 18, fontWeight: '800'},
+  title: {fontSize: 18, fontWeight: '700'},
   closeBtn: {padding: 6},
   doneText: {fontSize: 15, fontWeight: '700'},
   spacer: {flex: 1},

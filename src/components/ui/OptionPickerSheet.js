@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     elevation: 24,
   },
   grabber: {width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 14},
-  title: {fontSize: 18, fontWeight: '800', letterSpacing: -0.3, marginBottom: 6},
+  title: {fontSize: 18, fontWeight: '700', letterSpacing: -0.3, marginBottom: 6},
   option: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -129,6 +129,6 @@ const styles = StyleSheet.create({
   },
   optionIcon: {width: 24, alignItems: 'center', justifyContent: 'center'},
   optionText: {flex: 1},
-  optionLabel: {fontSize: 15.5, fontWeight: '700'},
-  optionSub: {fontSize: 12.5, marginTop: 2},
+  optionLabel: {fontSize: 16, fontWeight: '700'},
+  optionSub: {fontSize: 13, marginTop: 2},
 });

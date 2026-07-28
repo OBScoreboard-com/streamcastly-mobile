@@ -23,36 +23,55 @@ import {
   HeartIcon,
 } from '../../components/ui';
 
-// Ordered step list. `prog` drives the top progress strip (0–100), `q` marks a
-// question step ("n / 6" indicator, answer auto-advances), `wide` hides the
-// live-preview pane, `noback` hides the back button, `skip` is the
-// step the transition screen's "Skip questions" button jumps to.
+// The funnel's chapters, in order. These drive the segmented progress bar:
+// one segment each, the current one filling as you move through its steps.
+// A single 0–100 strip across 22 steps crawled and told the user nothing;
+// chapters give the funnel a visible shape ("I'm in the questions, there are
+// three parts left") and each segment completing is its own small reward.
+export const CHAPTERS = ['intro', 'questions', 'insight', 'design', 'account'];
+
+// Ordered step list. `ch` is the chapter the step belongs to, `q` marks a
+// question step (answer auto-advances), `wide` hides the live-preview pane,
+// `noback` hides the back button, `skip` is the step the transition screen's
+// "Skip questions" button jumps to.
 export const STEPS = [
-  {id: 'intro1', prog: 8},
-  {id: 'intro2', prog: 16},
-  {id: 'intro3', prog: 24},
-  {id: 'transition', prog: 28, skip: 'overlay'},
-  {id: 'q-sport', prog: 34, q: 1},
-  {id: 'q-audience', prog: 40, q: 2},
-  {id: 'review1', prog: 44},
-  {id: 'q-experience', prog: 50, q: 3},
-  {id: 'q-frequency', prog: 56, q: 4},
-  {id: 'review2', prog: 60},
-  {id: 'q-struggle', prog: 66, q: 5},
-  {id: 'q-goal', prog: 72, q: 6},
-  {id: 'goal-proof', prog: 76, chart: 'goal'},
+  {id: 'intro1', ch: 'intro'},
+  {id: 'intro2', ch: 'intro'},
+  {id: 'intro3', ch: 'intro'},
+  {id: 'transition', ch: 'intro', skip: 'overlay'},
+  {id: 'q-sport', ch: 'questions', q: 1},
+  {id: 'q-audience', ch: 'questions', q: 2},
+  {id: 'review1', ch: 'questions'},
+  {id: 'q-experience', ch: 'questions', q: 3},
+  {id: 'q-frequency', ch: 'questions', q: 4},
+  {id: 'review2', ch: 'questions'},
+  {id: 'q-struggle', ch: 'questions', q: 5},
+  {id: 'q-goal', ch: 'questions', q: 6},
+  {id: 'goal-proof', ch: 'questions', chart: 'goal'},
   // `transient`: an auto-advancing step — back navigation skips over it so the
   // user is never dropped back into a screen that immediately pushes them on.
-  {id: 'analyzing', prog: 80, noback: true, transient: true},
-  {id: 'news', prog: 82},
-  {id: 'news-bad', prog: 84, chart: 'bad'},
-  {id: 'news-good', prog: 86, chart: 'good'},
-  {id: 'overlay', prog: 90},
-  {id: 'customize', prog: 94},
-  {id: 'signup', prog: 96},
-  {id: 'promise', prog: 98},
-  {id: 'success', prog: 100, noback: true},
+  {id: 'analyzing', ch: 'insight', noback: true, transient: true},
+  {id: 'news', ch: 'insight'},
+  {id: 'news-bad', ch: 'insight', chart: 'bad'},
+  {id: 'news-good', ch: 'insight', chart: 'good'},
+  {id: 'overlay', ch: 'design'},
+  {id: 'customize', ch: 'design'},
+  {id: 'signup', ch: 'account'},
+  {id: 'promise', ch: 'account'},
+  {id: 'success', ch: 'account', noback: true},
 ];
+
+// How far through the funnel a step sits, as {chapter index, 0–1 fill within
+// that chapter}. Derived from STEPS so adding a step never needs a hand-tuned
+// percentage kept in sync by hand.
+export function chapterProgress(stepId) {
+  const step = STEPS.find(s => s.id === stepId);
+  if (!step) return {index: 0, fill: 0};
+  const index = CHAPTERS.indexOf(step.ch);
+  const within = STEPS.filter(s => s.ch === step.ch);
+  const at = within.findIndex(s => s.id === stepId);
+  return {index, fill: (at + 1) / within.length};
+}
 
 export const QUESTIONS = {
   audience: {

@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
     shadowOffset: {width: 0, height: 16},
     elevation: 24,
   },
-  title: {fontSize: 18, fontWeight: '800', letterSpacing: -0.3, textAlign: 'center'},
+  title: {fontSize: 18, fontWeight: '700', letterSpacing: -0.3, textAlign: 'center'},
   message: {fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 8},
   actions: {marginTop: 22},
   actionsRow: {flexDirection: 'row', gap: 10},

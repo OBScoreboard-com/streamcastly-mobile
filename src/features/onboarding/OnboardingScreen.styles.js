@@ -1,85 +1,37 @@
 import {StyleSheet} from 'react-native';
+import {type} from '../../theme/typography';
 
 // Layout only — every colour is applied inline from the theme palette at
 // render time (plus the fixed broadcast-design constants in content.js).
 export default StyleSheet.create({
   root: {flex: 1},
   flex: {flex: 1},
-  bold: {fontWeight: '800'},
+  bold: {fontWeight: '700'},
   centerText: {textAlign: 'center', maxWidth: '100%'},
+  hidden: {opacity: 0},
 
-  // header + progress
-  hdr: {
+  // ---- Top bar -----------------------------------------------------------
+  // back · chapter segments · one text action. Chrome should be the quietest
+  // thing on the screen in a funnel; the previous logo header + glowing comet
+  // bar took two stacked rows to say less than this one does.
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingBottom: 10,
-    gap: 10,
+    gap: 14,
+    paddingBottom: 18,
   },
-  logoChip: {
-    padding: 3,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  logo: {width: 28, height: 28, borderRadius: 9},
-  wordmark: {fontSize: 18, fontWeight: '400', letterSpacing: -0.3},
-  loginPill: {
-    marginLeft: 'auto',
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-  },
-  loginPillText: {fontSize: 13, fontWeight: '700'},
-  // Inset pill track; the fill's spring is echoed by a glowing comet head.
-  progressTrack: {
-    height: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    marginHorizontal: 20,
-    marginTop: 10,
-  },
-  progressFill: {
-    height: 5,
-    borderRadius: 999,
-    position: 'absolute',
-    left: 0,
-    top: 0,
-  },
-  progressDot: {
-    position: 'absolute',
-    top: -3,
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    marginLeft: -6,
-    shadowOpacity: 0.9,
-    shadowRadius: 7,
-    shadowOffset: {width: 0, height: 0},
-    elevation: 4,
-  },
+  topBack: {width: 24, alignItems: 'flex-start', justifyContent: 'center'},
+  segments: {flex: 1, flexDirection: 'row', gap: 4},
+  segment: {flex: 1, height: 3, borderRadius: 1.5, overflow: 'hidden'},
+  segmentFill: {height: 3, borderRadius: 1.5},
+  segmentDone: {width: '100%'},
+  // Fixed width so the segments don't resize as the action appears and goes.
+  topAction: {width: 42, alignItems: 'flex-end'},
+  topActionText: type.subStrong,
 
   // step scroll shell
-  scroll: {flexGrow: 1, paddingTop: 12},
-  navRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
-    marginBottom: 10,
-  },
-  backBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backStub: {width: 42, height: 42},
-  stepNo: {fontSize: 13, fontWeight: '700'},
-  skipBtn: {borderRadius: 999, paddingVertical: 9, paddingHorizontal: 16},
-  skipText: {fontSize: 13.5, fontWeight: '600'},
+  scroll: {flexGrow: 1, paddingTop: 4},
+  stepNo: {...type.label, marginBottom: 14},
 
   preview: {marginBottom: 22},
 
@@ -100,7 +52,7 @@ export default StyleSheet.create({
     shadowOffset: {width: 0, height: 4},
     elevation: 4,
   },
-  platMore: {fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4},
+  platMore: type.status,
   flowRow: {flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26},
   flowStep: {alignItems: 'center', gap: 7, width: 76},
   flowIcon: {
@@ -111,7 +63,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  flowLabel: {fontSize: 12, fontWeight: '600'},
+  flowLabel: type.caption,
   heroLogo: {
     width: 108,
     height: 108,
@@ -136,16 +88,11 @@ export default StyleSheet.create({
   },
 
   // type
-  eyebrow: {fontSize: 13.5, fontWeight: '700', marginBottom: 6},
-  headline: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-    marginBottom: 8,
-    maxWidth: 560,
-  },
-  subline: {fontSize: 15, lineHeight: 23, maxWidth: 520},
+  eyebrow: {...type.status, textTransform: 'uppercase', marginBottom: 10},
+  // The funnel's headlines are the product's voice — they get the display
+  // face at a size that actually carries a screen.
+  headline: {...type.hero, fontSize: 33, lineHeight: 36, marginBottom: 10, maxWidth: 560},
+  subline: {...type.body, fontSize: 16, lineHeight: 24, maxWidth: 520},
   spacer: {flex: 1, minHeight: 20},
   ctaWrap: {width: '100%'},
   cta: {width: '100%', marginTop: 18},
@@ -161,7 +108,7 @@ export default StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 17,
   },
-  optLabel: {flex: 1, fontSize: 15, fontWeight: '600'},
+  optLabel: {...type.bodyStrong, flex: 1},
   optGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -177,7 +124,7 @@ export default StyleSheet.create({
     paddingVertical: 18,
     paddingHorizontal: 10,
   },
-  optGridLabel: {flex: 0, fontSize: 13.5, textAlign: 'center'},
+  optGridLabel: {...type.subStrong, flex: 0, textAlign: 'center'},
   stepNum: {
     width: 32,
     height: 32,
@@ -186,20 +133,20 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepNumText: {fontSize: 14, fontWeight: '800'},
+  stepNumText: type.subheading,
 
   // review card
   review: {
     borderWidth: 1,
-    borderLeftWidth: 4,
-    borderRadius: 14,
+    borderLeftWidth: 3,
+    borderRadius: 12,
     padding: 20,
     marginTop: 22,
   },
   reviewTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   stars: {flexDirection: 'row', gap: 2},
-  reviewWho: {fontSize: 13.5, fontWeight: '600'},
-  reviewText: {fontSize: 15, lineHeight: 23, marginTop: 12},
+  reviewWho: type.subStrong,
+  reviewText: {...type.body, fontSize: 15, lineHeight: 23, marginTop: 12},
 
   // transition float zone
   floatZone: {height: 140, marginTop: 6, marginBottom: 14},
@@ -215,13 +162,13 @@ export default StyleSheet.create({
 
   // analyzing ring
   ringWrap: {alignSelf: 'center', marginVertical: 26, alignItems: 'center', justifyContent: 'center'},
-  pct: {position: 'absolute', fontSize: 36, fontWeight: '800', letterSpacing: -0.5},
+  pct: {...type.hero, position: 'absolute', fontSize: 38, lineHeight: 40},
 
   // board picker
   boardList: {gap: 14, marginTop: 22},
   boardCard: {
     borderWidth: 1.5,
-    borderRadius: 14,
+    borderRadius: 12,
     overflow: 'hidden',
     padding: 14,
     paddingBottom: 12,
@@ -235,14 +182,14 @@ export default StyleSheet.create({
     shadowOffset: {width: 0, height: 6},
     elevation: 5,
   },
-  ovlLabel: {fontSize: 14, fontWeight: '700'},
-  ovlSub: {fontSize: 12, marginTop: 2},
-  moreDesigns: {fontSize: 12.5, marginTop: 14},
+  ovlLabel: type.bodyStrong,
+  ovlSub: {...type.caption, marginTop: 2},
+  moreDesigns: {...type.sub, marginTop: 14},
 
   // customize
   formCol: {gap: 20, marginTop: 22},
   field: {},
-  fieldLabel: {fontSize: 12, fontWeight: '700', letterSpacing: 0.7, marginBottom: 8},
+  fieldLabel: {...type.label, marginBottom: 8},
 
   // signup
   googleBtn: {
@@ -250,38 +197,38 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    borderWidth: 1.5,
-    borderRadius: 999,
+    borderWidth: 1,
+    borderRadius: 14,
     paddingVertical: 15,
     marginTop: 22,
   },
-  googleLabel: {fontSize: 16, fontWeight: '700'},
+  googleLabel: type.buttonLg,
   dim: {opacity: 0.5},
   orRow: {flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 16},
   orLine: {flex: 1, height: 1},
-  orText: {fontSize: 13},
+  orText: type.sub,
   laterBtn: {marginTop: 6},
-  fineprint: {fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 12},
+  fineprint: {...type.caption, lineHeight: 18, textAlign: 'center', marginTop: 12},
 
   // promise list
   promiseItem: {borderWidth: 1, alignItems: 'flex-start'},
-  promiseText: {flex: 1, fontSize: 15, lineHeight: 22, fontWeight: '600'},
+  promiseText: {...type.bodyStrong, flex: 1, lineHeight: 22},
 
   // pricing
   priceHead: {alignItems: 'center', marginBottom: 22},
   billToggle: {
     flexDirection: 'row',
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: 12,
     padding: 4,
     marginTop: 18,
   },
-  billBtn: {borderRadius: 999, paddingVertical: 9, paddingHorizontal: 20},
-  billText: {fontSize: 14, fontWeight: '700'},
-  saveTag: {fontSize: 11, fontWeight: '800'},
+  billBtn: {borderRadius: 9, paddingVertical: 9, paddingHorizontal: 20},
+  billText: type.subStrong,
+  saveTag: type.status,
   plan: {
     borderWidth: 1.5,
-    borderRadius: 16,
+    borderRadius: 14,
     padding: 22,
     paddingTop: 24,
     marginBottom: 20,
@@ -300,19 +247,19 @@ export default StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 14,
   },
-  planBadgeText: {color: '#FFFFFF', fontSize: 11.5, fontWeight: '800'},
-  planName: {fontSize: 18, fontWeight: '800'},
-  planDesc: {fontSize: 13, marginTop: 3},
-  planPrice: {fontSize: 34, fontWeight: '800', letterSpacing: -0.6, marginTop: 10},
-  planPer: {fontSize: 14, fontWeight: '600', letterSpacing: 0},
-  planNote: {fontSize: 12, marginTop: 2},
+  planBadgeText: {...type.status, color: '#FFFFFF'},
+  planName: type.heading,
+  planDesc: {...type.sub, marginTop: 3},
+  planPrice: {...type.hero, fontSize: 36, lineHeight: 38, marginTop: 10},
+  planPer: type.subStrong,
+  planNote: {...type.caption, marginTop: 2},
   planCta: {marginTop: 14},
   planFeats: {marginTop: 16, paddingTop: 14, borderTopWidth: 1, gap: 9},
   planFeat: {flexDirection: 'row', alignItems: 'flex-start', gap: 8},
-  planFeatText: {flex: 1, fontSize: 13.5, lineHeight: 19},
+  planFeatText: {...type.body, flex: 1, fontSize: 14, lineHeight: 19},
   skipRow: {alignItems: 'center', paddingVertical: 10},
-  skipPlanText: {fontSize: 14, fontWeight: '600'},
-  trust: {fontSize: 13, textAlign: 'center', marginTop: 8},
+  skipPlanText: type.subStrong,
+  trust: {...type.sub, textAlign: 'center', marginTop: 8},
 
   // success
   successTitleRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
@@ -323,7 +270,7 @@ export default StyleSheet.create({
   offer: {
     width: '100%',
     maxWidth: 440,
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 30,
     alignItems: 'center',
@@ -336,10 +283,10 @@ export default StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 10,
   },
-  offerBig: {fontSize: 22, lineHeight: 28, fontWeight: '800', letterSpacing: -0.4, textAlign: 'center'},
-  offerFifty: {fontSize: 48, fontWeight: '800', letterSpacing: -1.5, marginVertical: 2},
-  offerPrice: {fontSize: 15, textAlign: 'center'},
+  offerBig: {...type.title, textAlign: 'center'},
+  offerFifty: {...type.hero, fontSize: 52, lineHeight: 56, letterSpacing: -0.8, marginVertical: 2},
+  offerPrice: {...type.body, textAlign: 'center'},
   strike: {textDecorationLine: 'line-through'},
-  offerTimer: {fontSize: 14, marginTop: 8, fontVariant: ['tabular-nums']},
+  offerTimer: {...type.subStrong, marginTop: 8, fontVariant: ['tabular-nums']},
   offerCta: {width: '100%', marginTop: 14},
 });

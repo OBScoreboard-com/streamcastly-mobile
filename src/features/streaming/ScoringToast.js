@@ -71,7 +71,7 @@ function describe(type, rally) {
     case 'match':
       return {label: 'MATCH WON', color: '#F59E0B', Icon: TrophyIcon};
     case 'set':
-      return {label: rally ? 'GAME WON' : 'SET WON', color: '#4DABF7', Icon: LayersIcon};
+      return {label: rally ? 'GAME WON' : 'SET WON', color: '#C2EF4F', Icon: LayersIcon};
     case 'game':
     default:
       return {label: 'GAME', color: '#22C55E', Icon: CheckIcon};
@@ -113,6 +113,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   textCol: {flexShrink: 1},
-  label: {fontSize: 14, fontWeight: '800', letterSpacing: 2},
-  sub: {color: '#C5CFD9', fontSize: 12.5, fontWeight: '600', marginTop: 2},
+  label: {fontSize: 14, fontWeight: '700', letterSpacing: 0.6},
+  sub: {color: '#C5CFD9', fontSize: 13, fontWeight: '600', marginTop: 2},
 });

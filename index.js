@@ -2,12 +2,13 @@
  * @format
  */
 
+// Must come first: patches StyleSheet.create so every text style picks up the
+// app's typefaces. Any module that builds styles at import time (i.e. every
+// *.styles.js) has to be evaluated after this.
+import './src/theme/fonts';
+
 import { AppRegistry } from 'react-native';
 import App from './App';
 import { name as appName } from './app.json';
-import { configureGlobalFonts } from './src/theme/fonts';
-
-// Inject global font family defaultProps for React Native Text/TextInput
-configureGlobalFonts();
 
 AppRegistry.registerComponent(appName, () => App);

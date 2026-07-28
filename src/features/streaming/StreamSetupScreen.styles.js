@@ -42,7 +42,7 @@ export default StyleSheet.create({
   destAvatar: {width: 28, height: 28, borderRadius: 14},
   destInfo: {flex: 1, gap: 3},
   destTitle: {fontSize: 15, fontWeight: '700'},
-  destStatus: {fontSize: 12.5},
+  destStatus: {fontSize: 13},
   destAction: {
     paddingHorizontal: 14,
     paddingVertical: 8,

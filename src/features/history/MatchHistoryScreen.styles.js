@@ -23,9 +23,9 @@ export default StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1,
   },
-  sportText: {fontSize: 10, fontWeight: '800', letterSpacing: 1.5},
+  sportText: {fontSize: 10, fontWeight: '700', letterSpacing: 0.5},
   date: {fontSize: 12},
-  teams: {fontSize: 16, fontWeight: '800', letterSpacing: -0.3, marginBottom: 10},
+  teams: {fontSize: 16, fontWeight: '700', letterSpacing: -0.3, marginBottom: 10},
   metaRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   pill: {
     paddingHorizontal: 9,
@@ -36,7 +36,7 @@ export default StyleSheet.create({
   pillText: {fontSize: 11, fontWeight: '600', letterSpacing: 0.2},
   winnerRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10},
   winnerDot: {width: 7, height: 7, borderRadius: 4},
-  winner: {fontSize: 12.5, fontWeight: '700'},
+  winner: {fontSize: 13, fontWeight: '700'},
   watchLink: {flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10},
   watchText: {fontSize: 13, fontWeight: '700'},
   deleteBtn: {

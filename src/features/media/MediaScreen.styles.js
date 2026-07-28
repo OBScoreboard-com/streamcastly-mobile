@@ -31,7 +31,7 @@ export default StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2.5,
   },
-  badgeText: {fontSize: 9.5, fontWeight: '700', letterSpacing: 0.3},
+  badgeText: {fontSize: 10, fontWeight: '700', letterSpacing: 0.3},
   tileFooter: {
     flexDirection: 'row',
     alignItems: 'center',

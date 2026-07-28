@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Display face (screen titles, card names, numerals). We ship a single
+     weight on purpose: one strong condensed cut is the whole point of the
+     pairing, and mapping every weight to it stops Android from synthesising
+     a faux-bold when a style asks for 600/800. -->
+<font-family xmlns:app="http://schemas.android.com/apk/res-auto">
+    <font app:fontStyle="normal" app:fontWeight="400" app:font="@font/barlow_semi_condensed_bold" />
+    <font app:fontStyle="normal" app:fontWeight="500" app:font="@font/barlow_semi_condensed_bold" />
+    <font app:fontStyle="normal" app:fontWeight="600" app:font="@font/barlow_semi_condensed_bold" />
+    <font app:fontStyle="normal" app:fontWeight="700" app:font="@font/barlow_semi_condensed_bold" />
+    <font app:fontStyle="normal" app:fontWeight="800" app:font="@font/barlow_semi_condensed_bold" />
+    <font app:fontStyle="normal" app:fontWeight="900" app:font="@font/barlow_semi_condensed_bold" />
+</font-family>

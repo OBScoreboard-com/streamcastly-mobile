@@ -7,11 +7,16 @@ import {useTheme} from '../../theme/ThemeContext';
 //
 //   <Chip label="720p" active={resolution==='720p'} onPress={...} />
 //
-// Pass `activeColor` to override the default info-blue active state (used
-// by platform chips, which want the platform's brand colour when selected).
+// Pass `activeColor` to override the default accent active state (used by
+// platform chips, which want the platform's brand colour when selected).
+//
+// The selected label can't be hardcoded white any more: the house accent is a
+// light yellow-green, so white-on-accent is unreadable. Brand overrides are
+// dark fills and still take white.
 export function Chip({label, active, onPress, activeColor, disabled, style}) {
   const {palette: t} = useTheme();
   const accent = activeColor ?? t.accent;
+  const activeText = activeColor ? '#fff' : t.accentOn;
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -22,12 +27,7 @@ export function Chip({label, active, onPress, activeColor, disabled, style}) {
       style={[
         styles.chip,
         {backgroundColor: t.surfaceMuted, borderColor: t.hairline},
-        active && {
-          backgroundColor: accent,
-          borderColor: accent,
-          shadowColor: accent,
-          ...styles.activeGlow,
-        },
+        active && {backgroundColor: accent, borderColor: accent},
         disabled && styles.disabled,
         style,
       ]}>
@@ -35,7 +35,7 @@ export function Chip({label, active, onPress, activeColor, disabled, style}) {
         style={[
           styles.text,
           {color: t.textMuted, fontFamily: t.fontFamily},
-          active && styles.textActive,
+          active && [styles.textActive, {color: activeText}],
         ]}>
         {label}
       </Text>
@@ -56,13 +56,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
   },
-  activeGlow: {
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    shadowOffset: {width: 0, height: 3},
-    elevation: 3,
-  },
-  text: {fontSize: 14, fontWeight: '600'},
-  textActive: {color: '#fff', fontWeight: '700'},
+  text: {fontSize: 14, fontWeight: '500'},
+  textActive: {fontWeight: '600'},
   disabled: {opacity: 0.5},
 });

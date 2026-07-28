@@ -23,12 +23,12 @@ export default StyleSheet.create({
   },
   heading: {
     fontSize: 30,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.6,
     textAlign: 'center',
   },
   subhead: {
-    fontSize: 14.5,
+    fontSize: 15,
     lineHeight: 20,
     marginTop: 8,
     marginBottom: 28,
@@ -66,13 +66,13 @@ export default StyleSheet.create({
   errorText: {fontSize: 13, marginTop: 2, marginBottom: 6, textAlign: 'center'},
   cta: {marginTop: 18, width: '100%'},
   legal: {
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     textAlign: 'center',
     marginTop: 16,
     paddingHorizontal: 16,
   },
   linkBtn: {marginTop: 26, alignItems: 'center'},
-  linkText: {fontSize: 13.5},
+  linkText: {fontSize: 14},
   linkStrong: {fontWeight: '700'},
 });

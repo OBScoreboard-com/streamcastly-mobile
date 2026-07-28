@@ -46,8 +46,8 @@ export default StyleSheet.create({
   },
   sbMetaText: {flex: 1},
   sbName: {fontSize: 15, fontWeight: '700'},
-  sbSub: {fontSize: 11.5, fontWeight: '600', letterSpacing: 0.6, marginTop: 1},
-  sbChange: {fontSize: 13.5, fontWeight: '700'},
+  sbSub: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, marginTop: 1},
+  sbChange: {fontSize: 14, fontWeight: '700'},
 
   swatchRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   swatch: {
@@ -67,7 +67,7 @@ export default StyleSheet.create({
   // Common-overlay config list
   commonList: {gap: 14},
   commonHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  commonName: {fontSize: 15, fontWeight: '800'},
+  commonName: {fontSize: 15, fontWeight: '700'},
   multiline: {minHeight: 72, textAlignVertical: 'top'},
 
   // ── New-stream wizard ──────────────────────────────────────────────
@@ -81,7 +81,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepDotText: {fontSize: 12, fontWeight: '800'},
+  stepDotText: {fontSize: 12, fontWeight: '700'},
   stepDotLabel: {fontSize: 11, fontWeight: '700'},
   stepConnector: {position: 'absolute', top: 13, left: '62%', right: -8, height: 2},
 
@@ -120,7 +120,7 @@ export default StyleSheet.create({
   destGlyph: {width: 28, alignItems: 'center', justifyContent: 'center'},
   destInfo: {flex: 1, gap: 3},
   destTitle: {fontSize: 15, fontWeight: '700'},
-  destStatus: {fontSize: 12.5},
+  destStatus: {fontSize: 13},
   destAction: {
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -139,7 +139,7 @@ export default StyleSheet.create({
     gap: 6,
   },
   typeCardHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  typeTitle: {fontSize: 15.5, fontWeight: '800'},
+  typeTitle: {fontSize: 16, fontWeight: '700'},
   typeSub: {fontSize: 12, lineHeight: 17},
   sportGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
   sportTile: {
@@ -153,5 +153,5 @@ export default StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 6,
   },
-  sportTileText: {fontSize: 12.5, fontWeight: '700', textAlign: 'center'},
+  sportTileText: {fontSize: 13, fontWeight: '700', textAlign: 'center'},
 });

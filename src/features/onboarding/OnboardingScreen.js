@@ -44,6 +44,8 @@ import SportGlyph from './SportGlyph';
 import {CourtCard, ChartCard, Confetti} from './ScoreBug';
 import {
   STEPS,
+  CHAPTERS,
+  chapterProgress,
   QUESTIONS,
   REVIEWS,
   GOAL_STORIES,
@@ -90,15 +92,26 @@ export default function OnboardingScreen({onDone}) {
   const step = STEPS.find(s => s.id === stepId) || STEPS[0];
   const sportLabel = answers.sport ? SPORTS[answers.sport]?.label : null;
 
-  const prog = useRef(new Animated.Value(STEPS[0].prog)).current;
+  // Progress is a row of chapter segments; only the current one animates.
+  // Earlier segments are simply full and later ones empty, so there is nothing
+  // to interpolate across the whole bar.
+  const {index: chapterIdx, fill: chapterFill} = chapterProgress(stepId);
+  const segFill = useRef(new Animated.Value(chapterFill)).current;
+  const lastChapter = useRef(chapterIdx);
   useEffect(() => {
-    Animated.spring(prog, {
-      toValue: step.prog,
+    // Crossing into a new chapter restarts its segment from empty, otherwise
+    // the fresh segment would animate down from the previous one's fill.
+    if (lastChapter.current !== chapterIdx) {
+      lastChapter.current = chapterIdx;
+      segFill.setValue(0);
+    }
+    Animated.spring(segFill, {
+      toValue: chapterFill,
       useNativeDriver: false,
       friction: 9,
       tension: 50,
     }).start();
-  }, [prog, step.prog]);
+  }, [segFill, chapterFill, chapterIdx]);
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
@@ -740,51 +753,76 @@ export default function OnboardingScreen({onDone}) {
   };
 
   const showBack = !step.noback && historyRef.current.length > 0;
-  const showHeaderLogin = !user && stepId !== 'success';
+  // The "I already have an account" escape hatch belongs where someone would
+  // actually reach for it — the opening slides and the point they're asked to
+  // sign up — not parked in the corner of all 22 steps.
+  const showHeaderLogin = !user && (step.ch === 'intro' || stepId === 'signup');
 
   return (
     <View style={[styles.root, {backgroundColor: t.bg}]}>
       <Backdrop variant="screen" />
 
-      <View style={[styles.hdr, {paddingTop: insets.top + 10}]}>
-        <View style={[styles.logoChip, {backgroundColor: t.surface, borderColor: t.hairline}]}>
-          <Image source={require('../../assets/images/streamcastly-logo.png')} style={styles.logo} resizeMode="cover" />
-        </View>
-        <Text style={[styles.wordmark, {color: t.text}]}>
-          Stream <Text style={styles.bold}>Castly</Text>
-        </Text>
-        {showHeaderLogin ? (
-          <TouchableOpacity
-            onPress={exitToLogin}
-            accessibilityRole="button"
-            accessibilityLabel="Log in"
-            style={[styles.loginPill, {backgroundColor: t.surfaceAlt, borderColor: t.borderStrong}]}>
-            <Text style={[styles.loginPillText, {color: t.text}]}>Log in</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      {/* One quiet bar instead of a branded header stacked on a progress
+          strip: back, chapter segments, one optional text action. The logo
+          and wordmark are gone — the user just came from the splash and
+          knows what they opened; repeating it on all 22 steps only ate the
+          space the content wanted. */}
+      <View
+        style={[
+          styles.topBar,
+          {paddingTop: insets.top + 8, paddingLeft: insets.left + 20, paddingRight: insets.right + 20},
+        ]}>
+        <TouchableOpacity
+          onPress={back}
+          disabled={!showBack}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={{top: 14, bottom: 14, left: 14, right: 14}}
+          style={[styles.topBack, !showBack && styles.hidden]}>
+          <BackIcon size={22} color={t.textMuted} />
+        </TouchableOpacity>
 
-      {/* Progress: inset pill track + spring fill with a glowing "comet" head. */}
-      <View style={[styles.progressTrack, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
-        <Animated.View
-          style={[
-            styles.progressFill,
-            {
-              backgroundColor: t.accent,
-              width: prog.interpolate({inputRange: [0, 100], outputRange: ['0%', '100%']}),
-            },
-          ]}
-        />
-        <Animated.View
-          style={[
-            styles.progressDot,
-            {
-              backgroundColor: t.accentBright,
-              shadowColor: t.accent,
-              left: prog.interpolate({inputRange: [0, 100], outputRange: ['0%', '100%']}),
-            },
-          ]}
-        />
+        <View style={styles.segments}>
+          {CHAPTERS.map((name, i) => (
+            <View key={name} style={[styles.segment, {backgroundColor: t.surfaceMuted}]}>
+              {i < chapterIdx ? (
+                <View style={[styles.segmentFill, styles.segmentDone, {backgroundColor: t.accent}]} />
+              ) : i === chapterIdx ? (
+                <Animated.View
+                  style={[
+                    styles.segmentFill,
+                    {
+                      backgroundColor: t.accent,
+                      width: segFill.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0%', '100%'],
+                      }),
+                    },
+                  ]}
+                />
+              ) : null}
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.topAction}>
+          {step.skip ? (
+            <TouchableOpacity
+              onPress={() => go(step.skip)}
+              accessibilityRole="button"
+              hitSlop={{top: 14, bottom: 14, left: 14, right: 14}}>
+              <Text style={[styles.topActionText, {color: t.textMuted}]}>Skip</Text>
+            </TouchableOpacity>
+          ) : showHeaderLogin ? (
+            <TouchableOpacity
+              onPress={exitToLogin}
+              accessibilityRole="button"
+              accessibilityLabel="Log in"
+              hitSlop={{top: 14, bottom: 14, left: 14, right: 14}}>
+              <Text style={[styles.topActionText, {color: t.textMuted}]}>Log in</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -800,29 +838,11 @@ export default function OnboardingScreen({onDone}) {
               },
             ]}
             keyboardShouldPersistTaps="handled">
-            <View style={styles.navRow}>
-              {showBack ? (
-                <TouchableOpacity
-                  onPress={back}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back"
-                  style={[styles.backBtn, {backgroundColor: t.surface, borderColor: t.border}]}>
-                  <BackIcon size={19} color={t.text} />
-                </TouchableOpacity>
-              ) : (
-                <View style={styles.backStub} />
-              )}
-              {step.q ? (
-                <Text style={[styles.stepNo, {color: t.accentBright}]}>{step.q} / 6</Text>
-              ) : step.skip ? (
-                <TouchableOpacity
-                  onPress={() => go(step.skip)}
-                  accessibilityRole="button"
-                  style={[styles.skipBtn, {backgroundColor: t.surfaceMuted}]}>
-                  <Text style={[styles.skipText, {color: t.textMuted}]}>Skip questions</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
+            {step.q ? (
+              <Text style={[styles.stepNo, {color: t.textFaint}]}>
+                Question {step.q} of 6
+              </Text>
+            ) : null}
             {renderPreview()}
             {renderStep()}
           </ScrollView>

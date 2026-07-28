@@ -16,6 +16,7 @@
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		91FEB68760BD60765DA319CC /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		B2325334BA8A4CE48939CC7C /* Inter_18pt-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E6D079640CD245B597E90527 /* Inter_18pt-SemiBold.ttf */; };
+		B73E9478B93940E29965E60A /* BarlowSemiCondensed-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9E49E220C33345338860B3CD /* BarlowSemiCondensed-Bold.ttf */; };
 		B894DC8A3EC84CDE874BB9E1 /* Inter_18pt-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E78016F636014F1A9B6F49BA /* Inter_18pt-BoldItalic.ttf */; };
 		C6B04EF7A1FE41CA814C39F8 /* Inter_18pt-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0CF4DE325DDB4830994FA6E1 /* Inter_18pt-ExtraBold.ttf */; };
 		E0FB998C5CA7404D8742DA2E /* Inter_18pt-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 35D5EDAF01464CE294DB2999 /* Inter_18pt-Bold.ttf */; };
@@ -40,6 +41,7 @@
 		6FE886853C9D405792DC894B /* Inter_18pt-Italic.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-Italic.ttf"; path = "../assets/fonts/Inter_18pt-Italic.ttf"; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = PadelScoreboard/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = PadelScoreboard/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		9E49E220C33345338860B3CD /* BarlowSemiCondensed-Bold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "BarlowSemiCondensed-Bold.ttf"; path = "../assets/fonts/BarlowSemiCondensed-Bold.ttf"; sourceTree = "<group>"; };
 		D06E068E02E34474A84DBE81 /* Inter_18pt-Regular.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-Regular.ttf"; path = "../assets/fonts/Inter_18pt-Regular.ttf"; sourceTree = "<group>"; };
 		D382E434C11DBC01566DC06F /* libPods-PadelScoreboard.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-PadelScoreboard.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		E6D079640CD245B597E90527 /* Inter_18pt-SemiBold.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Inter_18pt-SemiBold.ttf"; path = "../assets/fonts/Inter_18pt-SemiBold.ttf"; sourceTree = "<group>"; };
@@ -131,6 +133,7 @@
 				6FE886853C9D405792DC894B /* Inter_18pt-Italic.ttf */,
 				E6D079640CD245B597E90527 /* Inter_18pt-SemiBold.ttf */,
 				D06E068E02E34474A84DBE81 /* Inter_18pt-Regular.ttf */,
+				9E49E220C33345338860B3CD /* BarlowSemiCondensed-Bold.ttf */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -215,6 +218,7 @@
 				4AC2603450F54E02B76B125A /* Inter_18pt-Italic.ttf in Resources */,
 				B2325334BA8A4CE48939CC7C /* Inter_18pt-SemiBold.ttf in Resources */,
 				E74CE3BFDE694001A63331B5 /* Inter_18pt-Regular.ttf in Resources */,
+				B73E9478B93940E29965E60A /* BarlowSemiCondensed-Bold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -245,9 +249,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -284,9 +292,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PadelScoreboard/Pods-PadelScoreboard-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;

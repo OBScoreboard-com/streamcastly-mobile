@@ -7,7 +7,7 @@ import {StyleSheet} from 'react-native';
 //
 // Local palette (intentionally not theme-aware):
 //   charcoal #0B0E13 · warm white #F4F2EE · muted #99A1AB
-//   blue (active/secondary) #4DABF7 · live red #F23B47
+//   accent (active/secondary) #C2EF4F · live red #F23B47
 export default StyleSheet.create({
   root: {flex: 1, backgroundColor: '#0B0E13'},
 
@@ -47,14 +47,14 @@ export default StyleSheet.create({
     zIndex: 4,
   },
   anchorDotActive: {
-    backgroundColor: 'rgba(77,171,247,0.22)',
-    borderColor: '#4DABF7',
-    shadowColor: '#4DABF7',
+    backgroundColor: 'rgba(194,239,79,0.20)',
+    borderColor: '#C2EF4F',
+    shadowColor: '#C2EF4F',
     shadowOpacity: 0.9,
     shadowRadius: 10,
     shadowOffset: {width: 0, height: 0},
   },
-  anchorDotCore: {width: 8, height: 8, borderRadius: 4, backgroundColor: '#4DABF7'},
+  anchorDotCore: {width: 8, height: 8, borderRadius: 4, backgroundColor: '#C2EF4F'},
 
   // The draggable overlay sits above the snap spots; translate is driven by
   // the PanResponder via Animated.
@@ -92,23 +92,23 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
   },
-  title: {color: '#F4F2EE', fontSize: 18, fontWeight: '800', letterSpacing: -0.3},
-  subtitle: {color: '#99A1AB', fontSize: 12.5, lineHeight: 18, marginTop: 6},
+  title: {color: '#F4F2EE', fontSize: 18, fontWeight: '700', letterSpacing: -0.3},
+  subtitle: {color: '#99A1AB', fontSize: 13, lineHeight: 18, marginTop: 6},
   divider: {height: 1, backgroundColor: 'rgba(255,255,255,0.09)', marginVertical: 16},
-  panelLabel: {color: '#8A929C', fontSize: 10, fontWeight: '800', letterSpacing: 1.4, marginBottom: 8},
+  panelLabel: {color: '#8A929C', fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginBottom: 8},
   posChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(77,171,247,0.12)',
+    backgroundColor: 'rgba(194,239,79,0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(77,171,247,0.32)',
+    borderColor: 'rgba(194,239,79,0.32)',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  posChipDot: {width: 7, height: 7, borderRadius: 4, backgroundColor: '#4DABF7'},
+  posChipDot: {width: 7, height: 7, borderRadius: 4, backgroundColor: '#C2EF4F'},
   posChipText: {color: '#9FD0F7', fontSize: 13, fontWeight: '700', letterSpacing: 0.2},
 
   // Hero action — brightest element on the screen.
@@ -136,5 +136,5 @@ export default StyleSheet.create({
     backgroundColor: '#fff',
   },
   liveDot: {width: 9, height: 9, borderRadius: 5, backgroundColor: '#fff'},
-  goLiveBtnText: {color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 1.5},
+  goLiveBtnText: {color: '#fff', fontSize: 15, fontWeight: '700', letterSpacing: 0.4},
 });

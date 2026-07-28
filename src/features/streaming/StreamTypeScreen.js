@@ -70,7 +70,7 @@ export default function StreamTypeScreen({navigation}) {
                 </View>
                 {active ? (
                   <View style={[styles.check, {backgroundColor: t.accent}]}>
-                    <CheckIcon size={14} color="#fff" strokeWidth={3} />
+                    <CheckIcon size={14} color={t.accentOn} strokeWidth={3} />
                   </View>
                 ) : null}
               </TouchableOpacity>

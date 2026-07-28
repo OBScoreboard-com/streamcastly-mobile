@@ -77,7 +77,7 @@ export default function ColorPickerSheet({
 }) {
   const {palette: t} = useTheme();
   const [hsv, setHsv] = useState({h: 210, s: 0.8, v: 0.9});
-  const [hexText, setHexText] = useState('#1C7ED6');
+  const [hexText, setHexText] = useState('#C2EF4F');
   const svSize = useRef({w: 1});
   const hueSize = useRef({w: 1});
   const [svW, setSvW] = useState(0);
@@ -220,7 +220,7 @@ export default function ColorPickerSheet({
             <TextField
               value={hexText}
               onChangeText={onHexChange}
-              placeholder="#1C7ED6"
+              placeholder="#C2EF4F"
               autoCapitalize="characters"
               autoCorrect={false}
               style={styles.hexField}
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 20,
   },
-  title: {fontSize: 16, fontWeight: '800', marginBottom: 16},
+  title: {fontSize: 16, fontWeight: '700', marginBottom: 16},
   svBox: {
     height: SV_HEIGHT,
     borderRadius: 12,

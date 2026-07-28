@@ -4,7 +4,7 @@ import {StyleSheet} from 'react-native';
 export default StyleSheet.create({
   // Composited preview of the editable stack (what TAKE will push).
   previewWrap: {marginBottom: 12, gap: 6},
-  previewLabel: {fontSize: 11, fontWeight: '800', letterSpacing: 1},
+  previewLabel: {fontSize: 11, fontWeight: '700', letterSpacing: 0.3},
   previewStage: {
     alignSelf: 'stretch',
     alignItems: 'center',
@@ -33,7 +33,7 @@ export default StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.5,
   },
   pgmActions: {flexDirection: 'row', alignItems: 'center', gap: 8},
@@ -46,7 +46,7 @@ export default StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 8,
   },
-  headerTitle: {fontSize: 13, fontWeight: '800', letterSpacing: 1},
+  headerTitle: {fontSize: 13, fontWeight: '700', letterSpacing: 0.3},
 
   // Layer list. `gap` must stay in sync with LIST_GAP in OverlayManager.js
   // (the drag-to-reorder maths uses row height + gap as the row pitch).
@@ -82,7 +82,7 @@ export default StyleSheet.create({
   emptyWrap: {paddingVertical: 20, alignItems: 'center'},
   emptyText: {fontSize: 13, textAlign: 'center'},
   addBtnInner: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  addBtnText: {fontSize: 13, fontWeight: '800', letterSpacing: 0.4},
+  addBtnText: {fontSize: 13, fontWeight: '700', letterSpacing: 0.4},
   addBtnTextLg: {fontSize: 15},
   emptyAddBtn: {alignSelf: 'stretch', marginTop: 16},
 
@@ -93,7 +93,7 @@ export default StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: 12,
   },
-  inspectorTitle: {fontSize: 15, fontWeight: '800'},
+  inspectorTitle: {fontSize: 15, fontWeight: '700'},
   field: {gap: 6},
   multiline: {minHeight: 72, textAlignVertical: 'top'},
   imageField: {flexDirection: 'row', alignItems: 'center', gap: 12},

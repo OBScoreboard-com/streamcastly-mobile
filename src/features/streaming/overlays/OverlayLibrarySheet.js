@@ -99,7 +99,7 @@ const OverlayTile = memo(function OverlayTile({item, added, sport, t, onAdd}) {
           {added ? (
             <CheckIcon size={13} color={t.success} strokeWidth={3} />
           ) : (
-            <PlusIcon size={13} color="#fff" strokeWidth={3} />
+            <PlusIcon size={13} color={t.accentOn} strokeWidth={3} />
           )}
           <Text
             style={[styles.addText, {color: added ? t.textSubtle : t.accentOn}]}>
