@@ -32,6 +32,21 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   // Current camera position so switchCamera can flip to the other one.
   private var currentCameraPosition: AVCaptureDevice.Position = .back
 
+  // THE ZOOM BASE — the single most confusing thing about multi-lens iPhones.
+  //
+  // We now open a *virtual* device (triple / dual-wide) rather than the bare
+  // wide-angle one, because that is the only way to reach the 0.5x ultra-wide
+  // and the 3x/5x tele at all. The catch: on a virtual device
+  // `videoZoomFactor == 1.0` means the WIDEST constituent lens, so on any phone
+  // with an ultra-wide, "1.0" is the 0.5x shot — not the 1x the user means.
+  //
+  // So we record the device zoom factor at which the ordinary wide-angle lens
+  // takes over and treat THAT as 1x. Every factor crossing the JS bridge is a
+  // user-facing display factor (0.5, 1, 2, 5); this converts to and from the
+  // device's own scale. Without it, opening a virtual device would silently
+  // change the default framing of every broadcast to ultra-wide.
+  private var zoomBaseFactor: CGFloat = 1.0
+
   private let sessionQueue = DispatchQueue(label: "com.padelscoreboard.session", qos: .userInteractive)
   private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
@@ -62,6 +77,29 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   private var currentVideoWidth = 1280
   private var currentVideoHeight = 720
   private var currentFps = 30
+
+  // Which way the capture connection feeds frames. Portrait broadcasts encode a
+  // transposed frame (720x1080 rather than 1280x720), and the capture
+  // connection has to agree with the encoder or every frame arrives rotated —
+  // the overlay would then be composited against a sideways picture.
+  //
+  // Set from JS via lockOrientation, which App.js already calls with the
+  // stream's own orientation on the way into the live screen. That happens
+  // BEFORE startPreview, so the preview is upright from the first frame rather
+  // than snapping round when the encoder starts.
+  private var portraitCapture = false
+
+  private var captureVideoOrientation: AVCaptureVideoOrientation {
+    portraitCapture ? .portrait : .landscapeRight
+  }
+
+  /// Applies the current orientation to the live capture connection. Safe to
+  /// call at any time; a no-op when there is no session yet.
+  private func applyCaptureOrientation() {
+    guard let connection = videoOutput?.connection(with: .video),
+          connection.isVideoOrientationSupported else { return }
+    connection.videoOrientation = captureVideoOrientation
+  }
   private var isStreaming = false
   private var isTearingDown = false
   // Set when the RTMP connect succeeded but publish() was rejected by the
@@ -416,8 +454,7 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
       }
       let nextPosition: AVCaptureDevice.Position =
         self.currentCameraPosition == .back ? .front : .back
-      guard let newDevice = AVCaptureDevice.default(
-        .builtInWideAngleCamera, for: .video, position: nextPosition),
+      guard let newDevice = Self.bestCamera(for: nextPosition),
             let newInput = try? AVCaptureDeviceInput(device: newDevice)
       else {
         reject("NO_DEVICE", "Camera not available for position \(nextPosition.rawValue)", nil)
@@ -434,16 +471,22 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
         // Front cameras deliver a mirrored feed; flip orientation accordingly.
         if let connection = self.videoOutput?.connection(with: .video),
            connection.isVideoOrientationSupported {
-          connection.videoOrientation = .landscapeRight
+          connection.videoOrientation = self.captureVideoOrientation
           if connection.isVideoMirroringSupported {
             connection.automaticallyAdjustsVideoMirroring = false
             connection.isVideoMirrored = (nextPosition == .front)
           }
         }
+        // The front camera has a different lens set (usually one lens), so the
+        // base has to be recomputed or setZoom would scale against the back
+        // camera's ultra-wide offset.
+        self.zoomBaseFactor = Self.wideBaseZoom(for: newDevice)
         // Restore fps clamp on the new device.
         try? newDevice.lockForConfiguration()
         newDevice.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(self.currentFps))
         newDevice.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(self.currentFps))
+        newDevice.videoZoomFactor = max(newDevice.minAvailableVideoZoomFactor,
+                                        min(newDevice.maxAvailableVideoZoomFactor, self.zoomBaseFactor))
         newDevice.unlockForConfiguration()
         session.commitConfiguration()
         resolve(nil)
@@ -482,12 +525,13 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     }
   }
 
-  // Pinch-to-zoom. factor is the absolute zoom factor (1.0 = no zoom).
-  // Clamped to the device's reported min/max — going beyond that throws.
+  // Pinch-to-zoom. `factor` is a USER-FACING factor (1.0 = the normal wide
+  // shot, 0.5 = ultra-wide), converted to the device's own scale via
+  // zoomBaseFactor — see the property comment for why those differ.
   @objc func setZoom(_ factor: NSNumber) {
     sessionQueue.async { [weak self] in
-      guard let device = self?.videoDeviceInput?.device else { return }
-      let requested = CGFloat(factor.doubleValue)
+      guard let self, let device = self.videoDeviceInput?.device else { return }
+      let requested = CGFloat(factor.doubleValue) * self.zoomBaseFactor
       let clamped = max(device.minAvailableVideoZoomFactor,
                         min(device.maxAvailableVideoZoomFactor, requested))
       do {
@@ -497,6 +541,131 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
       } catch {
         Self.log("setZoom failed: \(error)")
       }
+    }
+  }
+
+  // MARK: - Camera selection & capabilities
+
+  /// The best capture device for a position: a virtual multi-lens device when
+  /// the hardware has one, falling back to the plain wide angle.
+  ///
+  /// Ordered widest-capability first. A virtual device is what makes optical
+  /// lens switching possible at all — AVFoundation handles the handover between
+  /// physical lenses as `videoZoomFactor` crosses the switch-over points, which
+  /// is both smoother and better-exposed than swapping AVCaptureDeviceInputs.
+  private static func bestCamera(for position: AVCaptureDevice.Position) -> AVCaptureDevice? {
+    let types: [AVCaptureDevice.DeviceType] = [
+      .builtInTripleCamera,     // ultra-wide + wide + tele
+      .builtInDualWideCamera,   // ultra-wide + wide
+      .builtInDualCamera,       // wide + tele
+      .builtInWideAngleCamera,  // wide only — every device has this
+    ]
+    for t in types {
+      if let d = AVCaptureDevice.default(t, for: .video, position: position) { return d }
+    }
+    return nil
+  }
+
+  /// Device zoom factor at which the ordinary wide-angle lens takes over.
+  ///
+  /// Constituent devices are ordered widest-first, and
+  /// `virtualDeviceSwitchOverVideoZoomFactors[i-1]` is the factor at which
+  /// constituent `i` engages. So if the wide angle is constituent 0 the base is
+  /// 1.0; otherwise it is the switch-over factor that brings it in.
+  private static func wideBaseZoom(for device: AVCaptureDevice) -> CGFloat {
+    let constituents = device.constituentDevices
+    guard !constituents.isEmpty else { return 1.0 }
+    guard let wideIndex = constituents.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera })
+    else { return 1.0 }
+    if wideIndex == 0 { return 1.0 }
+    let switchOvers = device.virtualDeviceSwitchOverVideoZoomFactors
+    guard wideIndex - 1 < switchOvers.count else { return 1.0 }
+    return CGFloat(truncating: switchOvers[wideIndex - 1])
+  }
+
+  /// User-facing zoom stops (0.5, 1, 2, …) for a device, one per physical lens.
+  private static func lensStops(for device: AVCaptureDevice, base: CGFloat) -> [CGFloat] {
+    let constituents = device.constituentDevices
+    guard constituents.count > 1 else { return [1.0] }
+    let switchOvers = device.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat(truncating: $0) }
+    // Constituent 0 starts at device factor 1.0; constituent i starts at the
+    // switch-over factor before it.
+    var stops: [CGFloat] = [1.0 / base]
+    for f in switchOvers { stops.append(f / base) }
+    return stops
+  }
+
+  /// What this camera can do, in the same user-facing units `setZoom` takes.
+  /// Read once by the viewfinder so it can render the real lens set instead of
+  /// a hardcoded 1x/2x pair that is wrong on most modern phones.
+  @objc func getCameraCapabilities(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    sessionQueue.async { [weak self] in
+      guard let self else { return }
+      // Prefer the live device; fall back to interrogating the hardware so the
+      // viewfinder can lay out its rail before the session is up.
+      let device = self.videoDeviceInput?.device
+        ?? Self.bestCamera(for: self.currentCameraPosition)
+      guard let device else {
+        resolve(nil)
+        return
+      }
+      let base = self.videoDeviceInput != nil ? self.zoomBaseFactor : Self.wideBaseZoom(for: device)
+      let stops = Self.lensStops(for: device, base: base)
+      let hasFront = AVCaptureDevice.default(
+        .builtInWideAngleCamera, for: .video, position: .front) != nil
+
+      resolve([
+        "minZoom": Double(device.minAvailableVideoZoomFactor / base),
+        // Digital zoom runs to absurd factors (100x+); report the real ceiling
+        // but JS caps the rail at the optical stops.
+        "maxZoom": Double(device.maxAvailableVideoZoomFactor / base),
+        "lenses": stops.map { Double($0) },
+        "hasTorch": device.hasTorch,
+        "hasFrontCamera": hasFront,
+        "position": self.currentCameraPosition == .front ? "front" : "back",
+      ])
+    }
+  }
+
+  /// Battery, thermal and disk — the pre-flight signals that are nothing to do
+  /// with the network. Read on demand rather than observed: the Go Live screen
+  /// polls this only while it is on screen.
+  @objc func getDeviceStatus(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.main.async {
+      // Battery monitoring is off by default and returns -1 until enabled.
+      UIDevice.current.isBatteryMonitoringEnabled = true
+      let level = UIDevice.current.batteryLevel
+      let state = UIDevice.current.batteryState
+
+      let thermal: String
+      switch ProcessInfo.processInfo.thermalState {
+      case .nominal:  thermal = "nominal"
+      case .fair:     thermal = "fair"
+      case .serious:  thermal = "serious"
+      case .critical: thermal = "critical"
+      @unknown default: thermal = "nominal"
+      }
+
+      var freeBytes: Double = 0
+      if let attrs = try? FileManager.default.attributesOfFileSystem(
+        forPath: NSHomeDirectory()),
+         let free = attrs[.systemFreeSize] as? NSNumber {
+        freeBytes = free.doubleValue
+      }
+
+      resolve([
+        // -1 means "unknown" on the simulator; pass null rather than a lie.
+        "batteryLevel": level < 0 ? NSNull() : Double(level),
+        "batteryCharging": state == .charging || state == .full,
+        "thermalState": thermal,
+        "freeDiskBytes": freeBytes,
+      ])
     }
   }
 
@@ -715,13 +884,14 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     let session = AVCaptureSession()
     session.beginConfiguration()
     guard
-      let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentCameraPosition),
+      let device = Self.bestCamera(for: currentCameraPosition),
       let videoInput = try? AVCaptureDeviceInput(device: device),
       session.canAddInput(videoInput)
     else { throw NSError(domain: "StreamingModule", code: 1,
                          userInfo: [NSLocalizedDescriptionKey: "Camera unavailable"]) }
     session.addInput(videoInput)
     self.videoDeviceInput = videoInput
+    self.zoomBaseFactor = Self.wideBaseZoom(for: device)
     let output = AVCaptureVideoDataOutput()
     output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
     output.setSampleBufferDelegate(self, queue: sessionQueue)
@@ -734,14 +904,20 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     // CameraPreviewView.didMoveToWindow).
     Self.activeSession = session
     self.videoOutput = output
-    // Force landscape orientation on the data output connection
+    // Match the data output to the broadcast's orientation (landscape unless
+    // JS locked us portrait — see portraitCapture).
     if let connection = output.connection(with: .video),
        connection.isVideoOrientationSupported {
-      connection.videoOrientation = .landscapeRight
+      connection.videoOrientation = captureVideoOrientation
     }
     try device.lockForConfiguration()
     device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
     device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+    // Open at the ordinary wide shot. On a virtual device zoom 1.0 is the
+    // ultra-wide, so without this every broadcast would silently start much
+    // wider than it used to — a framing regression disguised as a zoom feature.
+    device.videoZoomFactor = max(device.minAvailableVideoZoomFactor,
+                                 min(device.maxAvailableVideoZoomFactor, self.zoomBaseFactor))
     device.unlockForConfiguration()
   }
 
@@ -1047,28 +1223,158 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     }
   }
 
-  @objc func lockOrientation(_ orientation: NSString) {
+  /**
+   Lock the app — screen AND capture — to one orientation. Resolves when the
+   rotation has actually SETTLED (or immediately, if nothing needed to move).
+
+   Two halves, and they must not drift: a portrait UI over a landscape capture
+   connection streams a sideways picture with an upright overlay burned onto it.
+
+   `portraitCapture` is assigned synchronously so a startPreview arriving right
+   behind this call already sees it. The CONNECTION mutation goes on
+   `sessionQueue`: every other reader/writer of the capture graph runs there, and
+   reaching into a live AVCaptureConnection from this module's method queue while
+   the session is being configured is the kind of cross-queue mutation that
+   stalls the capture pipeline.
+
+   WHY THIS IS A PROMISE — the whole go-live sequencing story.
+
+   The app used to rotate as a side effect of navigating: push the live screen,
+   and a navigation-state listener fires lockOrientation mid-transition. That
+   put three heavyweights on the main thread at once — the RNS push transition,
+   the forced rotation, and the camera hand-over — and on device they piled up
+   into a measured NINE-SECOND main-thread stall (probe file, iPhone 14: lock at
+   t+0.00, next main-queue turn at t+9.01), felt by the user as the live screen
+   frozen mid-layout. Making the call awaitable lets GoLiveScreen do these one
+   at a time instead: rotate FIRST, on the viewfinder, and only navigate once
+   this resolves — so the push transition starts in a world that is already
+   landscape and nothing races.
+
+   The promise always resolves, never rejects — worst case it resolves after
+   the retry window with the rotation still pending, because a broadcast must
+   never be blocked on cosmetics. Callers that don't care (App.js's
+   reconciliation on every route change) just ignore the result.
+   */
+  @objc func lockOrientation(
+    _ orientation: NSString,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    portraitCapture = (orientation != "landscape")
+    sessionQueue.async { [weak self] in
+      self?.applyCaptureOrientation()
+    }
+
     DispatchQueue.main.async {
-      let mask: UIInterfaceOrientationMask
-      if orientation == "landscape" {
-        mask = .landscapeRight
-      } else {
-        mask = .portrait
-      }
-      
+      let mask: UIInterfaceOrientationMask = orientation == "landscape" ? .landscapeRight : .portrait
       AppDelegate.orientationLock = mask
-      
-      if #available(iOS 16.0, *) {
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-          windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
-            print("Geometry update failed: \(error)")
-          }
-        }
-      } else {
-        let value = mask == .portrait ? UIInterfaceOrientation.portrait.rawValue : UIInterfaceOrientation.landscapeRight.rawValue
-        UIDevice.current.setValue(value, forKey: "orientation")
-        UIViewController.attemptRotationToDeviceOrientation()
+
+      Self.rotate(to: mask, attemptsLeft: Self.rotationAttempts) {
+        resolve(nil)
       }
+    }
+  }
+
+  // How many times the rotation nudge is re-attempted, and how long between.
+  // ~1.5s of cover in total: a real rotation transition completes well inside
+  // it, and a genuinely impossible rotation gives up (and resolves) quietly.
+  private static let rotationAttempts = 15
+  private static let rotationRetryDelay = 0.1
+  // Extra beat between "the scene reports the new orientation" and resolving.
+  // The report flips at the START of UIKit's rotation transition; the animation
+  // runs ~0.3s more. Resolving on the flip alone let GoLiveScreen push the live
+  // screen mid-animation — and a native-stack push issued during an active
+  // rotation transition is silently swallowed: the route committed, the screen
+  // never appeared, and the user was left on a landscape viewfinder. Only paid
+  // when a rotation actually ran; the already-settled path resolves instantly.
+  private static let rotationSettleDelay = 0.5
+
+  /**
+   Rotate by telling UIKit the supported set changed — NOT by forcing geometry.
+
+   Two failure modes measured on device shaped this method:
+
+   - Forcing via `requestGeometryUpdate` moves the SCENE's geometry directly.
+     When the view-controller hierarchy hasn't caught up, the scene lands in
+     landscape while the window and root view stay at portrait bounds — on an
+     iPhone 14 that was a landscape screen with every pixel past 1170 (the
+     portrait width) clipped away. Never do this.
+
+   - A single `setNeedsUpdateOfSupportedInterfaceOrientations` can land while
+     UIKit is mid-transition and get swallowed. Hence the polling loop: nudge,
+     wait a beat, check whether the scene actually rotated, repeat.
+
+   The nudge is the sanctioned iOS 16+ route: UIKit re-queries the controllers
+   and, if the current orientation is no longer supported, performs a REAL
+   rotation transition — the kind that resizes the window, the root view and
+   RN's layout together, atomically. It is a request, not a command, which is
+   exactly why it cannot leave the geometry inconsistent.
+
+   `completion` fires once the scene reports an orientation inside `mask` AND
+   the transition animation has had time to finish (see rotationSettleDelay),
+   or after the attempts run out — always on the main queue, exactly once.
+   `didRotate` is recursion bookkeeping: it records that at least one attempt
+   found the scene mismatched, i.e. a real rotation ran and its animation tail
+   must be waited out before anyone navigates.
+   */
+  private static func rotate(
+    to mask: UIInterfaceOrientationMask,
+    attemptsLeft: Int,
+    didRotate: Bool = false,
+    completion: @escaping () -> Void
+  ) {
+    guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.first as? UIWindowScene
+    else {
+      completion()
+      return
+    }
+
+    // Settled — the scene is inside the requested mask. If we had to rotate to
+    // get here, hold completion until the transition animation is over too:
+    // the orientation report flips at the START of the animation, and a screen
+    // pushed during the remaining ~0.3s is silently dropped by the navigation
+    // stack (measured on device — route committed, screen never appeared).
+    if mask.contains(orientationMask(for: scene.interfaceOrientation)) {
+      if didRotate {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.rotationSettleDelay, execute: completion)
+      } else {
+        completion()
+      }
+      return
+    }
+
+    if #available(iOS 16.0, *) {
+      // Nudge the whole controller chain, not just the root: presented modals
+      // (dialogs) sit above it, and the mask UIKit reads is the composite.
+      var vc = (scene.keyWindow ?? scene.windows.first)?.rootViewController
+      while let current = vc {
+        current.setNeedsUpdateOfSupportedInterfaceOrientations()
+        vc = current.presentedViewController ?? current.children.last
+      }
+    } else {
+      UIViewController.attemptRotationToDeviceOrientation()
+    }
+
+    guard attemptsLeft > 1 else {
+      Self.log("rotation to mask \(mask.rawValue) never settled (still \(scene.interfaceOrientation.rawValue))")
+      completion()
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.rotationRetryDelay) {
+      Self.rotate(to: mask, attemptsLeft: attemptsLeft - 1, didRotate: true, completion: completion)
+    }
+  }
+
+  private static func orientationMask(for o: UIInterfaceOrientation) -> UIInterfaceOrientationMask {
+    switch o {
+    case .portrait: return .portrait
+    case .portraitUpsideDown: return .portraitUpsideDown
+    case .landscapeLeft: return .landscapeLeft
+    case .landscapeRight: return .landscapeRight
+    default: return .portrait
     }
   }
 }

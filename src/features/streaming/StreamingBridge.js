@@ -145,9 +145,59 @@ export function setZoom(factor) {
   StreamingModule.setZoom(factor);
 }
 
+/**
+ * What this device's camera can actually do.
+ *
+ * Returns `{minZoom, maxZoom, lenses: number[], hasTorch, hasFrontCamera}`,
+ * where `lenses` are the zoom factors at which the hardware switches optical
+ * elements (e.g. [0.5, 1, 2] on a dual-wide phone). The viewfinder renders one
+ * button per entry instead of the hardcoded 1x/2x pair, which was wrong on
+ * every phone with an ultrawide or a 5x tele.
+ *
+ * Resolves to null on binaries that predate the call, so callers must have a
+ * fallback rather than assuming a shape.
+ */
+export function getCameraCapabilities() {
+  if (!StreamingModule || !StreamingModule.getCameraCapabilities) {
+    return Promise.resolve(null);
+  }
+  return StreamingModule.getCameraCapabilities().catch(() => null);
+}
+
+/**
+ * Battery, thermal state and free disk — the pre-flight signals that have
+ * nothing to do with the network. `{batteryLevel: 0..1, batteryCharging: bool,
+ * thermalState: 'nominal'|'fair'|'serious'|'critical', freeDiskBytes}`.
+ * Null on older binaries.
+ */
+export function getDeviceStatus() {
+  if (!StreamingModule || !StreamingModule.getDeviceStatus) {
+    return Promise.resolve(null);
+  }
+  return StreamingModule.getDeviceStatus().catch(() => null);
+}
+
+/**
+ * Lock the app to 'portrait' | 'landscape' — the screen AND the encoder.
+ *
+ * This is what actually rotates the app on iOS; the navigator's per-screen
+ * `orientation` option does not do it on its own (measured on device — see
+ * AppDelegate.swift).
+ *
+ * Returns a promise that resolves once the rotation has SETTLED (immediately
+ * when nothing needed to move; after a bounded retry window otherwise — it
+ * never rejects and never hangs). Await it when the next step must not race
+ * the rotation — GoLiveScreen awaits it BEFORE navigating to the live screen,
+ * which is what keeps the push transition, the rotation and the camera
+ * hand-over from piling onto the main thread at once. Fire-and-forget callers
+ * (App.js's per-route reconciliation) can ignore the result.
+ *
+ * iOS-only; Android's encoder derives orientation from the frame size it is
+ * handed, so the call resolves immediately there.
+ */
 export function lockOrientation(orientation) {
-  if (!StreamingModule || !StreamingModule.lockOrientation) return;
-  StreamingModule.lockOrientation(orientation);
+  if (!StreamingModule || !StreamingModule.lockOrientation) return Promise.resolve();
+  return StreamingModule.lockOrientation(orientation).catch(() => {});
 }
 
 export function addEventListener(event, callback) {
@@ -168,6 +218,8 @@ export default {
   switchCamera,
   focusAt,
   setZoom,
+  getCameraCapabilities,
+  getDeviceStatus,
   lockOrientation,
   addSecondaryDestination,
   addEventListener,

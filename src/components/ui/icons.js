@@ -64,6 +64,9 @@ import {
   X,
   Palette,
   Clock,
+  BatteryMedium,
+  SignalHigh,
+  Thermometer,
 } from 'lucide-react-native';
 
 // Single source of truth for line icons across the app. Every glyph comes
@@ -150,4 +153,7 @@ export const StarIcon = make(Star);
 export const CloseIcon = make(X);
 export const PaletteIcon = make(Palette);
 export const ClockIcon = make(Clock);
+export const BatteryIcon = make(BatteryMedium);
+export const SignalIcon = make(SignalHigh);
+export const ThermometerIcon = make(Thermometer);
 

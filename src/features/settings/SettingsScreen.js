@@ -39,6 +39,7 @@ import {
   OptionPickerSheet,
   Reveal,
   LiveIcon,
+  HistoryIcon,
   ResolutionIcon,
   BitrateIcon,
   TrophyIcon,
@@ -295,6 +296,14 @@ export default function SettingsScreen({navigation}) {
             icon={<LiveIcon size={19} color={t.accent} />}
             value="Stream Destinations"
             onPress={() => navigation.navigate('StreamDestinations')}
+          />
+          {/* Moved off the tab bar to make room for the centre GO LIVE action.
+              History is something you consult after a match, not one of the
+              four places you live in. */}
+          <ListRow
+            icon={<HistoryIcon size={19} color={t.accent} />}
+            value="Match History"
+            onPress={() => navigation.navigate('MatchHistory')}
           />
         </Card>
         </Reveal>

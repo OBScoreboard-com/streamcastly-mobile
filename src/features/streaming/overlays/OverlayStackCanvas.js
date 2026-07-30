@@ -1,6 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import {getCatalogItem} from '../../../components/overlays/catalog';
+import {ORIENTATION, frameHeight} from '../orientation';
 import OverlayBoundary from '../../../components/overlays/OverlayBoundary';
 import {SAMPLE_FLAG_A, SAMPLE_FLAG_B} from '../../../assets/sample';
 
@@ -28,11 +29,23 @@ import {SAMPLE_FLAG_A, SAMPLE_FLAG_B} from '../../../assets/sample';
  *   animated whether overlay components animate (false for the captured copy)
  */
 const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
-  {stack = [], width = 960, context = {}, animated = false, fillParent = false},
+  {
+    stack = [],
+    width = 960,
+    context = {},
+    animated = false,
+    fillParent = false,
+    orientation = ORIENTATION.LANDSCAPE,
+  },
   ref,
 ) {
-  const height = Math.round((width * 9) / 16);
-  const pad = Math.round(width * 0.03);
+  // The frame's aspect MUST equal the encoded video's. Native burns this canvas
+  // in edge-to-edge; a 16:9 canvas over a 9:16 encode composites stretched.
+  const height = frameHeight(width, orientation);
+  // Pad off the SHORT edge so the inset looks the same in both orientations —
+  // 3% of a portrait frame's height would be a far bigger gap than 3% of its
+  // width, and the boards would sit noticeably lower than they do landscape.
+  const pad = Math.round(Math.min(width, height) * 0.03);
   const frameStyle = fillParent ? StyleSheet.absoluteFill : {width, height};
 
   // index 0 = front -> render reversed so it paints on top.
@@ -43,7 +56,7 @@ const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
       {ordered.map(inst => {
         const item = getCatalogItem(inst.catalogId);
         if (!item) return null;
-        const node = renderInstance(item, inst, context, width, animated);
+        const node = renderInstance(item, inst, context, width, animated, orientation);
         if (!node) return null;
         // Items with an explicit `layout` (fractional x/y/w of the frame) are
         // placed absolutely — used by coordinated sets like the Watch-Along
@@ -93,9 +106,24 @@ function fmtClock(total) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function renderInstance(item, inst, ctx, frameWidth, animated) {
+// widthFrac is authored against a 16:9 frame. A portrait frame is 9 units wide
+// where landscape is 16, so the SAME fraction renders a board ~44% narrower —
+// legible on a desktop player, not on a phone. Rescaling by 16/9 keeps a board
+// the same physical width relative to the video's long edge, which is what the
+// eye actually compares. Capped just under full-bleed so the frame padding and
+// the board's own shadow don't get clipped at the edges.
+const PORTRAIT_WIDTH_SCALE = 16 / 9;
+const PORTRAIT_WIDTH_MAX = 0.94;
+
+function scaleFrac(frac, orientation) {
+  if (orientation !== ORIENTATION.PORTRAIT) return frac;
+  return Math.min(PORTRAIT_WIDTH_MAX, frac * PORTRAIT_WIDTH_SCALE);
+}
+
+function renderInstance(item, inst, ctx, frameWidth, animated, orientation) {
   const Comp = item.component;
-  const w = Math.round(frameWidth * (item.layout ? item.layout.w : item.widthFrac || 0.4));
+  const frac = item.layout ? item.layout.w : item.widthFrac || 0.4;
+  const w = Math.round(frameWidth * scaleFrac(frac, orientation));
 
   if (item.category === 'scoreboard') {
     return <Comp {...buildScoreboardProps(item, inst, ctx, w, animated)} />;

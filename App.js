@@ -19,16 +19,21 @@ export default function App() {
     });
   }, []);
 
+  // Return the app to portrait when LEAVING a live screen. That is this
+  // listener's ONLY job now.
+  //
+  // Entering is owned by the live screen itself: StreamScreen locks its own
+  // orientation AFTER its push transition ends (see the orientation-lock
+  // effect there for the three measured failures that ordering avoids —
+  // notably that a screen pushed into an already-rotated world gets portrait
+  // layout dimensions from Fabric). Locking landscape from here fired
+  // mid-transition and must not come back.
   const handleStateChange = () => {
     const currentRoute = navigationRef.getCurrentRoute();
-    if (currentRoute) {
-      const name = currentRoute.name;
-      if (name === 'StreamPreview' || name === 'Stream') {
-        lockOrientation('landscape');
-      } else {
-        lockOrientation('portrait');
-      }
-    }
+    if (!currentRoute) return;
+    const {name} = currentRoute;
+    if (name === 'StreamPreview' || name === 'Stream') return;
+    lockOrientation('portrait');
   };
 
   return (

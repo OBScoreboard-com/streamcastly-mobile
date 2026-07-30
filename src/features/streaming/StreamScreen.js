@@ -13,7 +13,6 @@ import {
   ScrollView,
   StyleSheet,
   Share,
-  PanResponder,
   Animated,
   Modal,
   ActivityIndicator,
@@ -31,12 +30,14 @@ import { getTemplate } from '../../components/scoreboards';
 import CommonOverlayLayer from '../../components/overlays/CommonOverlayLayer';
 import { COMMON_OVERLAYS } from '../../components/overlays';
 import useStreaming, { STREAM_STATUS } from './useStreaming';
+import useCameraGestures from './useCameraGestures';
 import useMatchScore from './scoring/useMatchScore';
 import { getSport } from './scoring';
 import { saveMatch } from '../history/data';
 import { setTemplateStatus, setTemplateFlags } from '../templates/data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
 import { anchorStyle } from './overlayPosition';
+import { ORIENTATION, orientationOf, aspectFor, orientationNotice, screenOrientation } from './orientation';
 import {
   useOverlayStack,
   useStackCapture,
@@ -80,6 +81,17 @@ import ManualScoreSheet from './ManualScoreSheet';
 // the bar offset themselves by HUD_H + inset.
 const HUD_H = 60;
 
+// How long the "Starting camera…" placeholder may stay up before we conclude
+// the camera is not coming and show an actionable error instead. Generous: a
+// genuine cold start plus an Android surface handshake can take several
+// seconds on a slow device, and a false alarm here is worse than a slow start.
+const CAMERA_START_TIMEOUT_MS = 15_000;
+
+// How long a blur must persist before the camera is actually released. Long
+// enough to absorb the blur/re-focus pair that the portrait→landscape rotation
+// into this screen produces; far shorter than any real screen transition.
+const TEARDOWN_GRACE_MS = 400;
+
 export default function StreamScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const {
@@ -109,6 +121,12 @@ export default function StreamScreen({ route, navigation }) {
     commonConfig = null,
     overlays = null,
     scoringConfig = null,
+    // Set by the Go Live viewfinder, which already collected the destination,
+    // sport and format and already took the user's GO LIVE press. Without it
+    // the operator would arrive here and have to press GO LIVE a second time —
+    // the exact wizard step the viewfinder exists to remove. The ceremony
+    // (orientation notice + 3-2-1) still runs; only the extra press is gone.
+    autoStart = false,
   } = route.params || {};
   const isCommon = streamType === 'common' || !!commonConfig;
   // Sport metadata drives every operator-facing label so the console reads
@@ -138,14 +156,21 @@ export default function StreamScreen({ route, navigation }) {
   // the rest), so on-screen overlays must size to the STAGE, not the window —
   // otherwise the scoreboard renders at full-screen scale and spills.
   const [stageSize, setStageSize] = useState({width: 0, height: 0});
-  // Broadcast frame: the largest 16:9 box that fits the stage, centred. The
-  // encoder ships 16:9, so fitting the preview to it means what the operator
-  // sees is exactly what goes out (no hidden crop from aspect-fill).
+  // Broadcast frame: the largest box of the ENCODED aspect that fits the stage,
+  // centred. Fitting the preview to it means what the operator sees is exactly
+  // what goes out (no hidden crop from aspect-fill). The aspect follows the
+  // stream's own orientation — a 9:16 broadcast previews as a tall frame — and
+  // is derived from the encoded dimensions so it can never disagree with them.
+  const streamOrientation = orientationOf(streamConfig?.width, streamConfig?.height);
+  const frameAspect = aspectFor(streamOrientation);
+  // Captured overlay PNG: keep the LONG edge at 960 in both orientations so a
+  // portrait stream doesn't get a 960x1707 texture pushed at every score change.
+  const captureW = streamOrientation === ORIENTATION.PORTRAIT ? 540 : 960;
   const stageW = stageSize.width || winW;
   const frameW = stageSize.height
-    ? Math.min(stageSize.width, (stageSize.height * 16) / 9)
+    ? Math.min(stageSize.width, stageSize.height * frameAspect)
     : stageW;
-  const frameH = Math.round((frameW * 9) / 16);
+  const frameH = Math.round(frameW / frameAspect);
   const template = getTemplate(templateId);
   const Scoreboard = template.component;
   const scoreboardProps = template.props || {};
@@ -351,11 +376,33 @@ export default function StreamScreen({ route, navigation }) {
   // 3-2-1 go-live countdown (null = not counting). Ending spinner overlay
   // during teardown. Both are pure-UI overlays over the frozen feed.
   const [countdown, setCountdown] = useState(null);
+  // Pre-flight orientation notice, shown for a beat before the 3-2-1. The lock
+  // is the thing worth stating: the encoder is configured once at startStream
+  // and RTMP cannot renegotiate frame size, so rotating mid-broadcast would
+  // letterbox or break every viewer's player. Saying so here — while backing
+  // out is still free — is what makes the hard lock read as deliberate rather
+  // than as the app refusing to rotate.
+  const [preflight, setPreflight] = useState(null);
   const [ending, setEnding] = useState(false);
   // True from screen focus until the native preview reports back that the
   // capture session is running. Drives the "Starting camera…" placeholder so
   // the brief camera warmup never reads as a broken black screen.
   const [cameraStarting, setCameraStarting] = useState(!fromPreview);
+  // Set by the watchdog when the camera never came up. Distinct from
+  // cameraStarting: one means "wait", the other means "this is not going to
+  // happen, here is what you can do about it".
+  const [cameraFailed, setCameraFailed] = useState(false);
+  // Which await the startup sequence is currently sitting on. Shown under the
+  // spinner and logged with timings, because "Starting camera…" on its own
+  // cannot distinguish a slow permission round-trip from a parked native
+  // preview promise — and those have completely different fixes.
+  //
+  // 'mounting' MUST stay distinct from the first real phase. It was initialised
+  // to 'permissions' at first, which made "stuck at permissions" and "the
+  // startup never ran" render identically — and the latter is exactly what was
+  // happening. An initial value that collides with a real state is not an
+  // instrument, it is camouflage.
+  const [cameraPhase, setCameraPhase] = useState('mounting');
   const [finalDuration, setFinalDuration] = useState(0);
   const isInitialFocusRef = useRef(true);
   // Bottom sheet of less-frequent actions (Reset, overlay toggle, share).
@@ -419,38 +466,188 @@ export default function StreamScreen({ route, navigation }) {
     ]);
   }, [streamEnded, score, handleSaveMatch, isCommon]);
 
+  // The startup sequence itself, deliberately NOT tied to the focus effect.
+  // Idempotent: startPreview short-circuits when a session is already running
+  // (iOS) or rebinds to the current surface (Android), so calling it twice is
+  // cheap and safe. That is what lets the mount-level safety net below re-run
+  // it without coordinating with the focus effect.
+  const cameraUpRef = useRef(false);
+  const startupRanRef = useRef(false);
+  const pendingTeardownRef = useRef(null);
+  const startCamera = useCallback(
+    async reason => {
+      startupRanRef.current = true;
+      const t0 = Date.now();
+      const mark = phase => {
+        setCameraPhase(phase);
+        console.log(`[StreamScreen] camera startup (${reason}) → ${phase} (+${Date.now() - t0}ms)`);
+      };
+      try {
+        mark('permissions');
+        const { granted, neverAskAgain } = await ensureStreamPermissions();
+        if (!granted) {
+          showStreamPermissionAlert(neverAskAgain);
+          return;
+        }
+        mark('preview');
+        await startPreview();
+        mark('ready');
+        cameraUpRef.current = true;
+        setCameraFailed(false);
+      } catch (e) {
+        console.warn('[StreamScreen] camera startup failed:', e?.message || e);
+        setCameraFailed(true);
+      } finally {
+        // Deliberately unguarded. A stale `false` renders a usable screen; a
+        // stale `true` renders an inescapable spinner.
+        setCameraStarting(false);
+      }
+    },
+    [startPreview],
+  );
+
   // Own the camera only while this screen is focused. React Navigation keeps
-  // the previous screen (StreamPreview) mounted on push, so unmount-driven
-  // teardown isn't enough — the native camera would stay bound to the wrong
-  // OpenGlView. useFocusEffect runs on every focus transition, so going
-  // Preview → Stream → Preview hands the camera off cleanly each time.
+  // the previous screen mounted on push, so unmount-driven teardown isn't
+  // enough — the native camera would stay bound to the wrong OpenGlView.
   useFocusEffect(
     useCallback(() => {
-      let cancelled = false;
       const shouldShowLoader = !fromPreview || !isInitialFocusRef.current;
       if (shouldShowLoader) {
         setCameraStarting(true);
       }
       isInitialFocusRef.current = false;
-      (async () => {
-        const { granted, neverAskAgain } = await ensureStreamPermissions();
-        if (cancelled) return;
-        if (!granted) {
-          setCameraStarting(false);
-          showStreamPermissionAlert(neverAskAgain);
-          return;
-        }
-        // startPreview resolves once the native session is running, which is
-        // when frames begin flowing — hide the placeholder then.
-        await startPreview();
-        if (!cancelled) setCameraStarting(false);
-      })();
+      // A re-focus within the teardown window means the previous blur was
+      // churn, not an exit — cancel the pending release.
+      if (pendingTeardownRef.current) {
+        clearTimeout(pendingTeardownRef.current);
+        pendingTeardownRef.current = null;
+      }
+      startCamera('focus');
+
       return () => {
-        cancelled = true;
-        stopStream();
+        cameraUpRef.current = false;
+        // DEFERRED TEARDOWN, not immediate.
+        //
+        // Entering this screen rotates the device (it is landscape-locked,
+        // everything else is portrait), and that rotation makes React
+        // Navigation blur and re-focus in quick succession. An immediate
+        // stopStream() on each of those destroyed the capture session as fast
+        // as startCamera could bring it up — the camera never won, and the
+        // placeholder sat on its first phase forever because each cleanup also
+        // cleared the watchdog that was supposed to rescue it.
+        //
+        // Waiting a beat costs nothing on a real exit (the next screen does not
+        // need the camera within 400ms) and makes transient churn free.
+        pendingTeardownRef.current = setTimeout(() => {
+          pendingTeardownRef.current = null;
+          stopStream();
+        }, TEARDOWN_GRACE_MS);
       };
-    }, [startPreview, stopStream, fromPreview]),
+    }, [startCamera, stopStream, fromPreview]),
   );
+
+  // Release the camera for good when the screen actually goes away, even if the
+  // grace timer above is still pending.
+  useEffect(
+    () => () => {
+      if (pendingTeardownRef.current) {
+        clearTimeout(pendingTeardownRef.current);
+        pendingTeardownRef.current = null;
+        stopStream();
+      }
+    },
+    [stopStream],
+  );
+
+  // MOUNT-LEVEL SAFETY NET.
+  //
+  // "Starting camera…" is a full-screen placeholder with no way out, so nothing
+  // about it may depend on an effect that might not run. It previously did: the
+  // startup AND its watchdog both lived inside useFocusEffect, so when that
+  // effect did not fire — which is exactly what happened arriving here straight
+  // from the Go Live tab — the screen sat on its initial state forever with no
+  // timeout to rescue it.
+  //
+  // These two timers are armed on mount and cannot be cancelled by focus
+  // churn: one re-runs the startup if the focus effect never did, the other
+  // guarantees the spinner is replaced by an actionable error no matter what.
+  useEffect(() => {
+    const fallback = setTimeout(() => {
+      if (startupRanRef.current) return;
+      console.warn('[StreamScreen] focus effect never ran — starting camera from mount');
+      setCameraStarting(true);
+      startCamera('mount-fallback');
+    }, 700);
+
+    const hardStop = setTimeout(() => {
+      if (cameraUpRef.current) return;
+      console.warn('[StreamScreen] camera startup timed out');
+      setCameraStarting(false);
+      setCameraFailed(true);
+    }, CAMERA_START_TIMEOUT_MS);
+
+    return () => {
+      clearTimeout(fallback);
+      clearTimeout(hardStop);
+    };
+  }, [startCamera]);
+
+  // THIS SCREEN LOCKS ITS OWN ORIENTATION — after its push transition ends,
+  // never before. The ordering is the product of three measured failures:
+  //
+  //  - Rotating DURING the push (App.js's state listener fired the lock the
+  //    moment the route changed) piled the push transition, the rotation and
+  //    the camera hand-over onto one main-thread window: a 9-second freeze on
+  //    an iPhone 14.
+  //  - Rotating BEFORE navigating (GoLive awaited the lock, then pushed) hit
+  //    a react-native-screens sizing bug: a screen freshly pushed into an
+  //    already-landscape world gets PORTRAIT layout dimensions from Fabric —
+  //    native container full-screen, React content a portrait-shaped column,
+  //    with the viewfinder showing through beside it.
+  //  - Rotating an ALREADY-MOUNTED screen is the one path that provably works
+  //    (every mounted screen relaid out perfectly in all of the above runs).
+  //
+  // So: push in portrait like any other screen, and once the transition is
+  // done and this screen is mounted and settled, rotate it. transitionEnd is
+  // the precise signal; the timeout is a belt-and-braces fallback for entry
+  // paths that skip the animation (it fires the same idempotent lock).
+  //
+  // `orientationSettled` is the sequencing gate for everything that renders
+  // heavily on this screen — above all the auto-start ceremony. On the Go Live
+  // path the camera arrives WARM (handed over from the viewfinder), so
+  // auto-start used to fire within milliseconds of mount and put the
+  // full-screen orientation notice + countdown into the SAME window as the
+  // push transition and the rotation. Release-build timing made those commits
+  // collide inside react-native-screens: on device the pushed screen never
+  // presented at all (the viewfinder stayed visible while the ceremony and
+  // even startStream ran invisibly); on the simulator it presented with the
+  // control panel laid out portrait inside a landscape frame. The Stream Setup
+  // path never broke — it has no auto-start, so its first heavy render always
+  // came after the rotation. Gating auto-start on the lock's settle promise
+  // (which includes the rotation animation tail) restores that ordering for
+  // every entry path.
+  const orientationLockedRef = useRef(false);
+  const [orientationSettled, setOrientationSettled] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const lockNow = async () => {
+      if (orientationLockedRef.current) return;
+      orientationLockedRef.current = true;
+      await StreamingBridge.lockOrientation(screenOrientation(streamOrientation));
+      if (alive) setOrientationSettled(true);
+    };
+    const unsub = navigation.addListener('transitionEnd', e => {
+      if (!e?.data?.closing) lockNow();
+    });
+    const fallback = setTimeout(lockNow, 800);
+    return () => {
+      alive = false;
+      unsub();
+      clearTimeout(fallback);
+    };
+    // streamOrientation derives from route params — fixed for this screen's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigation]);
 
   // Push the chosen anchor down to native compositing. Re-emitted if the
   // user ever changes it mid-screen (not exposed today, but the call is
@@ -463,33 +660,30 @@ export default function StreamScreen({ route, navigation }) {
   }, [overlayPosition, hasStack]);
 
   // ── Camera controls: switch, tap-to-focus, pinch-to-zoom ──
-  const [previewLayout, setPreviewLayout] = useState({ width: 0, height: 0 });
-  const [focusReticle, setFocusReticle] = useState(null);
-  const focusReticleOpacity = useRef(new Animated.Value(0)).current;
-  const [zoomFactor, setZoomFactor] = useState(1.0);
-  const zoomFactorRef = useRef(1.0);
-  const pinchStartDistRef = useRef(null);
-  const pinchStartZoomRef = useRef(1.0);
-  const MIN_ZOOM = 1.0;
-  const MAX_ZOOM = 5.0;
+  //
+  // Now shared with the Go Live viewfinder via useCameraGestures. The version
+  // that lived here built its PanResponder inside `useRef(PanResponder.create(
+  // ...))`, which keeps the value from the FIRST render — so the handlers
+  // closed over previewLayout = {0, 0} forever and the tap-to-focus branch,
+  // guarded by `previewLayout.width > 0`, could never run. The hook reads
+  // layout from a ref at gesture time instead, so there is nothing to go stale.
+  const gestures = useCameraGestures({ minZoom: 1, maxZoom: 5 });
+  const zoomFactor = gestures.zoom;
 
   const handleZoomPreset = useCallback((factor) => {
-    zoomFactorRef.current = factor;
-    setZoomFactor(factor);
-    StreamingBridge.setZoom(factor);
-  }, []);
+    gestures.applyZoom(factor);
+  }, [gestures]);
 
   const handleSwitchCamera = useCallback(async () => {
     try {
-      zoomFactorRef.current = 1.0;
-      setZoomFactor(1.0);
+      gestures.resetZoom();
       // Flipping to the front camera kills the torch — reflect that in the UI.
       setTorchOn(false);
       await StreamingBridge.switchCamera();
     } catch (e) {
       dialog.alert('Switch failed', e?.message || 'Could not switch camera');
     }
-  }, []);
+  }, [gestures]);
 
   // Live quick toggles — mic mute + torch ("flash").
   const [muted, setMuted] = useState(false);
@@ -522,64 +716,6 @@ export default function StreamScreen({ route, navigation }) {
   // breath, not the 2.6x burst the old 10px dot needed to be visible.
   const goHaloScale = livePulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.45] });
   const goHaloOpacity = livePulse.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.45, 0, 0] });
-
-  const cameraGestureResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gesture) => {
-        // Claim the gesture once it's clearly a pinch (two fingers) or a tap.
-        return gesture.numberActiveTouches >= 2;
-      },
-      onPanResponderGrant: () => {
-        pinchStartDistRef.current = null;
-      },
-      onPanResponderMove: (evt) => {
-        const touches = evt.nativeEvent.touches;
-        if (touches.length === 2) {
-          const dx = touches[0].pageX - touches[1].pageX;
-          const dy = touches[0].pageY - touches[1].pageY;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (pinchStartDistRef.current == null) {
-            pinchStartDistRef.current = dist;
-            pinchStartZoomRef.current = zoomFactorRef.current;
-            return;
-          }
-          const ratio = dist / pinchStartDistRef.current;
-          const next = Math.max(
-            MIN_ZOOM,
-            Math.min(MAX_ZOOM, pinchStartZoomRef.current * ratio),
-          );
-          zoomFactorRef.current = next;
-          StreamingBridge.setZoom(next);
-        }
-      },
-      onPanResponderRelease: (evt) => {
-        // Single-finger tap → tap-to-focus.
-        const t = evt.nativeEvent;
-        if (
-          pinchStartDistRef.current == null &&
-          previewLayout.width > 0 &&
-          previewLayout.height > 0
-        ) {
-          const nx = Math.max(0, Math.min(1, t.locationX / previewLayout.width));
-          const ny = Math.max(0, Math.min(1, t.locationY / previewLayout.height));
-          StreamingBridge.focusAt(nx, ny);
-          // Show the focus reticle at the touch point briefly.
-          setFocusReticle({ x: t.locationX, y: t.locationY });
-          focusReticleOpacity.setValue(1);
-          Animated.timing(focusReticleOpacity, {
-            toValue: 0,
-            duration: 700,
-            delay: 300,
-            useNativeDriver: true,
-          }).start(() => setFocusReticle(null));
-        } else {
-          setZoomFactor(zoomFactorRef.current);
-        }
-        pinchStartDistRef.current = null;
-      },
-    }),
-  ).current;
 
   // Build a tiny hash of the values the scoreboard component actually renders.
   // If the hash didn't change, the captured PNG would be byte-identical, so we
@@ -627,6 +763,24 @@ export default function StreamScreen({ route, navigation }) {
 
   // Shared render context for the overlay-stack compositor: live score data for
   // scoreboard layers + tick/triggers for timed/triggered graphics.
+  // Control-panel padding. In landscape the panel spans the full height and
+  // owns the status-bar inset; in portrait it sits UNDER the stage, which has
+  // already cleared that, so its top padding is plain interior spacing and the
+  // side insets become its own.
+  const panelPad =
+    streamOrientation === ORIENTATION.PORTRAIT
+      ? {
+          paddingTop: 10,
+          paddingLeft: insets.left + 14,
+          paddingRight: insets.right + 14,
+          paddingBottom: Math.max(insets.bottom, 10),
+        }
+      : {
+          paddingTop: insets.top + 10,
+          paddingRight: insets.right + 10,
+          paddingBottom: Math.max(insets.bottom, 10),
+        };
+
   const stackContext = useMemo(
     () => ({
       board,
@@ -724,6 +878,29 @@ export default function StreamScreen({ route, navigation }) {
       showStreamPermissionAlert(neverAskAgain);
       return;
     }
+    setStreamEnded(false);
+    setFinalDuration(0);
+    // Optimistically flag the stream LIVE the moment the user commits to going
+    // live, so the Home Live tab + badge update instantly. Best-effort — a
+    // failed status write must never block the broadcast.
+    if (sourceTemplateId) {
+      wasLiveRef.current = true;
+      setTemplateStatus(sourceTemplateId, 'live').catch(() => {});
+    }
+    // START CONNECTING NOW, behind the ceremony — not after it. RTMP connect
+    // plus encoder prep costs one to two seconds, and running it under the
+    // notice + 3-2-1 (which the user is watching anyway) is what makes "1"
+    // mean live instead of "now we start connecting". startStream never
+    // rejects (useStreaming converts failures into ERROR status), so the
+    // ceremony can't blow up mid-countdown — a connect error simply surfaces
+    // through the usual error UI when the overlay clears.
+    const connecting = startStream(rtmpUrl, streamConfig);
+    // State the orientation lock, then count down. Order matters: the notice is
+    // information you might act on (back out and re-pick), the countdown is the
+    // beat in which you lift the phone and frame the court.
+    setPreflight(orientationNotice(streamOrientation));
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    setPreflight(null);
     // 3-2-1 countdown before publishing (PRISM 3305/3321), then go live.
     await new Promise(resolve => {
       let n = 3;
@@ -740,23 +917,37 @@ export default function StreamScreen({ route, navigation }) {
       };
       setTimeout(tick, 1000);
     });
-    setStreamEnded(false);
-    setFinalDuration(0);
-    // Optimistically flag the stream LIVE the moment the user commits to going
-    // live (after the 3-2-1), so the Home Live tab + badge update instantly.
-    // Best-effort — a failed status write must never block the broadcast.
-    if (sourceTemplateId) {
-      wasLiveRef.current = true;
-      setTemplateStatus(sourceTemplateId, 'live').catch(() => {});
-    }
-    await startStream(rtmpUrl, streamConfig);
+    await connecting;
     // Push initial overlay
     if (hasStack) {
       captureStackNow();
     } else {
       captureAndPushOverlay();
     }
-  }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay, hasStack, captureStackNow, sourceTemplateId]);
+  }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay, hasStack, captureStackNow, sourceTemplateId, streamOrientation]);
+
+  // Auto-start for streams launched straight from the Go Live viewfinder.
+  //
+  // Waits for the camera, because handleStart's first visible beat is the
+  // orientation notice and it would be absurd to narrate the framing over a
+  // black rectangle. Fires exactly once: the ref guard means a re-render, a
+  // reconnect, or coming back from the background never re-triggers a
+  // broadcast the user did not ask for.
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return;
+    if (cameraStarting || !rtmpUrl) return;
+    // Wait for the screen to be pushed, rotated and SETTLED before starting
+    // the ceremony. The camera is warm on this path, so without this gate the
+    // notice/countdown rendered inside the push+rotation window — see the
+    // orientation-lock effect above for the release-only breakage that caused.
+    if (!orientationSettled) return;
+    // Never auto-start onto a camera that failed to come up: the operator
+    // would get a countdown followed by a broadcast of nothing.
+    if (cameraFailed) return;
+    autoStartedRef.current = true;
+    handleStart();
+  }, [autoStart, cameraStarting, cameraFailed, rtmpUrl, orientationSettled, handleStart]);
 
   const handleStop = useCallback(async () => {
     dialog.alert('End Stream', 'Stop the live stream?', [
@@ -850,7 +1041,11 @@ export default function StreamScreen({ route, navigation }) {
   const rightTeam = isCourtSwapped ? 'A' : 'B';
 
   return (
-    <View style={styles.root}>
+    // Row in landscape (stage | control panel), column in portrait (stage on
+    // top, controls beneath). Side-by-side in portrait would give the 9:16
+    // preview roughly a third of a phone's width — the operator would be
+    // scoring against a thumbnail of their own broadcast.
+    <View style={[styles.root, streamOrientation === ORIENTATION.PORTRAIT && styles.rootPortrait]}>
       {/* ── LEFT: camera stage ──
            The feed and the burned-in overlay live here and nothing covers
            them; every control sits in the right panel. */}
@@ -869,23 +1064,18 @@ export default function StreamScreen({ route, navigation }) {
           touches into normalized device coordinates. */}
       <View
         style={StyleSheet.absoluteFill}
-        onLayout={e =>
-          setPreviewLayout({
-            width: e.nativeEvent.layout.width,
-            height: e.nativeEvent.layout.height,
-          })
-        }
-        {...cameraGestureResponder.panHandlers}>
+        onLayout={gestures.onLayout}
+        {...gestures.panHandlers}>
         <CameraPreviewView style={StyleSheet.absoluteFill} />
-        {focusReticle && (
+        {gestures.reticle && (
           <Animated.View
             pointerEvents="none"
             style={[
               styles.focusReticle,
               {
-                left: focusReticle.x - 30,
-                top: focusReticle.y - 30,
-                opacity: focusReticleOpacity,
+                left: gestures.reticle.x - 30,
+                top: gestures.reticle.y - 30,
+                opacity: gestures.reticleOpacity,
               },
             ]}
           />
@@ -901,6 +1091,7 @@ export default function StreamScreen({ route, navigation }) {
             stack={overlayStore.program}
             context={stackContext}
             width={frameW}
+            orientation={streamOrientation}
             fillParent
             animated
           />
@@ -967,11 +1158,8 @@ export default function StreamScreen({ route, navigation }) {
       <View
         style={[
           styles.panel,
-          {
-            paddingTop: insets.top + 10,
-            paddingRight: insets.right + 10,
-            paddingBottom: Math.max(insets.bottom, 10),
-          },
+          streamOrientation === ORIENTATION.PORTRAIT && styles.panelPortrait,
+          panelPad,
         ]}>
         {/* Header: back + live status */}
         <View style={styles.panelHeader}>
@@ -1161,7 +1349,8 @@ export default function StreamScreen({ route, navigation }) {
             <OverlayStackCanvas
               stack={overlayStore.program}
               context={stackContext}
-              width={960}
+              width={captureW}
+              orientation={streamOrientation}
               animated={false}
             />
           ) : isCommon ? (
@@ -1269,14 +1458,29 @@ export default function StreamScreen({ route, navigation }) {
           transparent
           animationType="slide"
           onRequestClose={closeOverlayPanel}
-          supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}>
-          <View style={overlayPanelStyles.root}>
+          supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+          <View
+            style={[
+              overlayPanelStyles.root,
+              streamOrientation === ORIENTATION.PORTRAIT && overlayPanelStyles.rootPortrait,
+            ]}>
             <TouchableOpacity
               activeOpacity={1}
               style={overlayPanelStyles.backdrop}
               onPress={closeOverlayPanel}
             />
-            <View style={[overlayPanelStyles.panel, { paddingRight: insets.right + 12 }]}>
+            <View
+              style={[
+                overlayPanelStyles.panel,
+                streamOrientation === ORIENTATION.PORTRAIT
+                  ? {
+                      paddingLeft: insets.left + 16,
+                      paddingRight: insets.right + 16,
+                      paddingBottom: Math.max(insets.bottom, 12),
+                    }
+                  : { paddingRight: insets.right + 12 },
+                streamOrientation === ORIENTATION.PORTRAIT && overlayPanelStyles.panelPortrait,
+              ]}>
               <View style={overlayPanelStyles.header}>
                 <Text style={overlayPanelStyles.title}>OVERLAYS</Text>
                 <TouchableOpacity onPress={closeOverlayPanel}>
@@ -1291,7 +1495,10 @@ export default function StreamScreen({ route, navigation }) {
                   sport={sport}
                   onAddPress={() => setOverlayLibraryOpen(true)}
                   previewContext={stackContext}
-                  previewWidth={300}
+                  // Narrower in portrait so the 9:16 preview doesn't grow taller
+                  // than the sheet that holds it.
+                  previewWidth={streamOrientation === ORIENTATION.PORTRAIT ? 150 : 300}
+                  previewOrientation={streamOrientation}
                   onDragActiveChange={setOverlayPanelDragging}
                 />
               </ScrollView>
@@ -1320,11 +1527,23 @@ export default function StreamScreen({ route, navigation }) {
         <View
           style={[
             styles.errorBanner,
-            {
-              left: insets.left + 12,
-              right: insets.right + 96,
-              bottom: HUD_H + insets.bottom + 14,
-            },
+            // Landscape: above the score HUD, clear of the right cluster.
+            // Portrait: over the camera stage instead. Those bottom/right
+            // offsets exist to dodge landscape furniture that isn't there in
+            // portrait, where they instead drop the banner straight onto the
+            // CAMERA row. Pinning it to the stage also puts a camera error
+            // where the camera is.
+            streamOrientation === ORIENTATION.PORTRAIT
+              ? {
+                  left: insets.left + 12,
+                  right: insets.right + 12,
+                  top: insets.top + 12,
+                }
+              : {
+                  left: insets.left + 12,
+                  right: insets.right + 96,
+                  bottom: HUD_H + insets.bottom + 14,
+                },
           ]}>
           <Text style={styles.errorText}>{error}</Text>
         </View>
@@ -1337,6 +1556,46 @@ export default function StreamScreen({ route, navigation }) {
         <View style={styles.cameraLoading} pointerEvents="none">
           <ActivityIndicator size="large" color="#fff" />
           <Text style={styles.cameraLoadingText}>Starting camera…</Text>
+          <Text style={styles.cameraPhaseText}>
+            {cameraPhase === 'mounting'
+              ? 'Preparing screen'
+              : cameraPhase === 'permissions'
+              ? 'Checking camera access'
+              : cameraPhase === 'preview'
+              ? 'Opening the capture session'
+              : 'Almost there'}
+          </Text>
+        </View>
+      )}
+
+      {/* Camera never came up. An error with two exits beats a spinner with
+          none — retry re-runs the whole preview path, back returns to the
+          viewfinder with the session released. */}
+      {cameraFailed && !cameraStarting && !streamEnded && (
+        <View style={styles.cameraLoading}>
+          <Text style={styles.cameraLoadingText}>Camera didn't start</Text>
+          <Text style={styles.cameraFailedBody}>
+            The camera did not come up in time (stalled at: {cameraPhase}). This
+            usually clears on a retry.
+          </Text>
+          <View style={styles.cameraFailedRow}>
+            <TouchableOpacity
+              style={styles.cameraFailedBtn}
+              accessibilityRole="button"
+              onPress={() => {
+                setCameraFailed(false);
+                setCameraStarting(true);
+                startCamera('retry');
+              }}>
+              <Text style={styles.cameraFailedBtnText}>Retry</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.cameraFailedBtn, styles.cameraFailedBtnGhost]}
+              accessibilityRole="button"
+              onPress={() => navigation.goBack()}>
+              <Text style={styles.cameraFailedBtnText}>Back</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
@@ -1391,6 +1650,23 @@ export default function StreamScreen({ route, navigation }) {
               </TouchableOpacity>
             </View>
           ) : null}
+        </View>
+      )}
+
+      {/* Orientation lock notice — shares the countdown's scrim so the two read
+          as one pre-flight moment rather than two stacked dialogs. */}
+      {preflight != null && (
+        <View style={styles.countdownOverlay}>
+          <View
+            style={[
+              styles.preflightGlyph,
+              streamOrientation === ORIENTATION.PORTRAIT
+                ? styles.preflightGlyphTall
+                : styles.preflightGlyphWide,
+            ]}
+          />
+          <Text style={styles.preflightTitle}>{preflight.title}</Text>
+          <Text style={styles.preflightDetail}>{preflight.detail}</Text>
         </View>
       )}
 
@@ -1504,9 +1780,10 @@ function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, on
 }
 
 // Slide-up modal sheet for less-frequent actions (overlay toggle, reset,
-// share). Backdrop dismisses. `supportedOrientations` lists every
-// orientation the host screen allows — StreamScreen is landscape-locked,
-// so only landscape values are needed.
+// share). Backdrop dismisses. `supportedOrientations` lists every orientation
+// the host screen allows — and StreamScreen is NO LONGER landscape-only: it
+// locks to the stream's own orientation, so portrait must be listed too or the
+// sheet silently fails to present in a portrait broadcast.
 function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore }) {
   const insets = useSafeAreaInsets();
   return (
@@ -1515,7 +1792,7 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
       transparent
       animationType="slide"
       onRequestClose={onClose}
-      supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}>
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <TouchableOpacity activeOpacity={1} style={sheetStyles.backdrop} onPress={onClose}>
         <TouchableOpacity
           activeOpacity={1}
@@ -1762,6 +2039,11 @@ const sheetStyles = StyleSheet.create({
 // uses fixed dark chrome (the OverlayManager content inside is theme-aware).
 const overlayPanelStyles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
+  // Portrait: stack so the panel lands at the BOTTOM instead of the right edge.
+  // A 360pt side drawer on a ~390pt-wide phone covers almost the whole screen
+  // and hides the feed it is editing; a bottom sheet is also where the thumb
+  // already is. Column + the backdrop's flex:1 pushes the panel down.
+  rootPortrait: { flexDirection: 'column' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   panel: {
     width: 360,
@@ -1771,6 +2053,19 @@ const overlayPanelStyles = StyleSheet.create({
     borderLeftColor: 'rgba(255,255,255,0.08)',
     paddingHorizontal: 16,
     paddingTop: 16,
+  },
+  // Bottom sheet: full width, capped so the operator keeps sight of the feed,
+  // with the divider and the rounded corners moved to the top edge to match the
+  // direction it now slides in from.
+  panelPortrait: {
+    width: '100%',
+    maxWidth: '100%',
+    maxHeight: '78%',
+    borderLeftWidth: 0,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
   },
   header: {
     flexDirection: 'row',
@@ -1808,6 +2103,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: '#0B0E13',
   },
+  // Portrait: stack instead of split. The stage keeps flex:1 so the 9:16
+  // preview takes the full width and all the height the controls don't claim.
+  //
+  // NOTE this file has FOUR StyleSheet.create blocks (hudStyles, sheetStyles,
+  // overlayPanelStyles, styles). A portrait override must live in the same one
+  // as the style it overrides, or it resolves to undefined and silently does
+  // nothing — which is exactly what happened when this sat beside the unrelated
+  // `root` in overlayPanelStyles: the panel went full-width, the layout stayed
+  // a row, and the camera stage was squeezed off-screen.
+  rootPortrait: {flexDirection: 'column'},
   stage: {flex: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
   // Letterboxed 16:9 broadcast frame inside the stage.
   frame: {overflow: 'hidden', backgroundColor: '#000'},
@@ -1819,6 +2124,32 @@ const styles = StyleSheet.create({
     borderLeftColor: 'rgba(255,255,255,0.10)',
     paddingLeft: 12,
     gap: 10,
+  },
+  // Portrait: full width beneath the stage. The divider moves to the top edge
+  // to match, and the fixed 300pt width is dropped — on a phone that would
+  // leave the controls in a column narrower than the preview above them.
+  panelPortrait: {
+    width: '100%',
+    borderLeftWidth: 0,
+    paddingLeft: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.10)',
+    // A DEFINITE height, not maxHeight. The panel wraps a ScrollView styled
+    // `flex: 1`, and a flex child inside an auto-height parent resolves to zero
+    // — which silently dropped the whole SCORE and CAMERA block in portrait,
+    // leaving just the header and GO LIVE. Fixing the height gives the
+    // ScrollView something to fill, and hands the rest back to the camera.
+    //
+    // 53% is set by the CONTENT, not by taste: score rows + undo/redo + the
+    // camera controls come to roughly that once the footer is allowed for, and
+    // anything less pushes SCORE — the control the operator actually uses
+    // during a match — up into the scroll area where it can sit off-screen.
+    // The stage takes the rest and letterboxes the 9:16 frame to fit (see
+    // frameW); a full-width portrait preview would need ~82% of the height and
+    // leave nowhere to score from at all.
+    flexGrow: 0,
+    flexShrink: 0,
+    height: '53%',
   },
   panelHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
   panelSport: {
@@ -2020,6 +2351,31 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.5,
   },
+  cameraPhaseText: {
+    color: 'rgba(255,255,255,0.4)',
+    fontSize: 12,
+    marginTop: -6,
+  },
+  cameraFailedBody: {
+    color: 'rgba(255,255,255,0.55)',
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    paddingHorizontal: 48,
+  },
+  cameraFailedRow: {flexDirection: 'row', gap: 10, marginTop: 4},
+  cameraFailedBtn: {
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: '#1C7ED6',
+  },
+  cameraFailedBtnGhost: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  cameraFailedBtnText: {color: '#FFFFFF', fontSize: 14, fontWeight: '600'},
   hiddenCapture: {
     position: 'absolute',
     top: -2000,
@@ -2276,6 +2632,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 18,
     zIndex: 110,
+  },
+  // A phone outline in the orientation about to be locked — recognised faster
+  // than the sentence under it is read.
+  preflightGlyph: {
+    borderWidth: 2.5,
+    borderColor: 'rgba(255,255,255,0.9)',
+    borderRadius: 9,
+  },
+  preflightGlyphWide: {width: 64, height: 38},
+  preflightGlyphTall: {width: 38, height: 64},
+  preflightTitle: {color: '#F5F8FB', fontSize: 21, fontWeight: '700', textAlign: 'center'},
+  preflightDetail: {
+    color: '#C5CFD9',
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: -6,
+    paddingHorizontal: 44,
+    maxWidth: 460,
   },
   countdownRing: {
     width: 116,

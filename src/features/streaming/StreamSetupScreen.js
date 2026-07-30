@@ -27,6 +27,12 @@ import {
 } from './twitchLive';
 import {getConnection} from './connections';
 import {DEFAULT_OVERLAY_POSITION} from './overlayPosition';
+import {
+  ORIENTATION,
+  ORIENTATION_META,
+  orientationOf,
+  videoDimensions,
+} from './orientation';
 import {getPreferences} from '../../utils/preferences';
 import {useTheme} from '../../theme/ThemeContext';
 import {
@@ -119,15 +125,22 @@ export default function StreamSetupScreen({route, navigation}) {
   const [adaptive, setAdaptive] = useState(prefill?.adaptive ?? true);
   // Which Stream Quality picker sheet is open: 'resolution'|'quality'|'bitrate'|'fps'|null
   const [qualityPicker, setQualityPicker] = useState(null);
+  // Resolution is matched on the LONG edge, not on (width, height): a saved
+  // portrait stream is 720x1280, which would match no option and silently
+  // reset a 1080p stream to 720p every time setup reopened.
   const [resolution, setResolution] = useState(() => {
     if (prefill?.videoWidth && prefill?.videoHeight) {
-      const match = RESOLUTION_OPTIONS.find(
-        r => r.width === prefill.videoWidth && r.height === prefill.videoHeight,
-      );
+      const long = Math.max(prefill.videoWidth, prefill.videoHeight);
+      const match = RESOLUTION_OPTIONS.find(r => Math.max(r.width, r.height) === long);
       if (match) return match;
     }
     return RESOLUTION_OPTIONS[0];
   });
+  const [orientation, setOrientation] = useState(() =>
+    prefill?.videoWidth && prefill?.videoHeight
+      ? orientationOf(prefill.videoWidth, prefill.videoHeight)
+      : ORIENTATION.LANDSCAPE,
+  );
   const [teamA, setTeamA] = useState(prefill?.teamA ?? '');
   const [teamB, setTeamB] = useState(prefill?.teamB ?? '');
   const [teamALogoUrl, setTeamALogoUrl] = useState(prefill?.teamALogoUrl ?? null);
@@ -312,8 +325,10 @@ export default function StreamSetupScreen({route, navigation}) {
       rtmpUrl,
       watchUrl,
       streamConfig: {
-        width: resolution.width,
-        height: resolution.height,
+        // Transposed for portrait. These dimensions ARE the orientation — every
+        // downstream consumer (nav lock, overlay canvas, both encoders) derives
+        // it from them rather than reading a second, desynchronisable flag.
+        ...videoDimensions(resolution, orientation),
         fps,
         bitrate,
         adaptive,
@@ -370,7 +385,7 @@ export default function StreamSetupScreen({route, navigation}) {
   }, [
     platform, platformId, inputValue, channelHandle, supportsWatchUrl,
     customUrl, customKey, customUser, customPass, connections,
-    bitrate, resolution, fps, adaptive, teamA, teamB, teamALogoUrl, teamBLogoUrl,
+    bitrate, resolution, orientation, fps, adaptive, teamA, teamB, teamALogoUrl, teamBLogoUrl,
     sport, goldenPoint, setsToWin, isCommon, streamType, commonConfig,
     prefill, navigation, simulcastUrl1, simulcastUrl2,
   ]);
@@ -613,10 +628,55 @@ export default function StreamSetupScreen({route, navigation}) {
         <Card style={styles.cardGroup}>
           <View>
             <SectionLabel>STREAM QUALITY</SectionLabel>
+
+            {/* Orientation leads the section: it decides the shape of every
+                frame, so choosing it after resolution/bitrate would be reading
+                the settings in the wrong order. Shown as two tappable frames
+                rather than a picker sheet — the choice IS a shape, and a shape
+                is quicker to recognise than the words "16:9" and "9:16". */}
+            <SectionLabel tone="sub">ORIENTATION</SectionLabel>
+            <View style={styles.orientRow}>
+              {[ORIENTATION.LANDSCAPE, ORIENTATION.PORTRAIT].map(o => {
+                const meta = ORIENTATION_META[o];
+                const on = orientation === o;
+                return (
+                  <TouchableOpacity
+                    key={o}
+                    activeOpacity={0.85}
+                    onPress={() => setOrientation(o)}
+                    accessibilityRole="radio"
+                    accessibilityState={{selected: on}}
+                    accessibilityLabel={`${meta.label} — ${meta.ratio}`}
+                    style={[
+                      styles.orientCard,
+                      {
+                        backgroundColor: on ? t.glowSoft : t.surfaceMuted,
+                        borderColor: on ? t.accent : t.border,
+                      },
+                    ]}>
+                    <View
+                      style={[
+                        styles.orientGlyph,
+                        o === ORIENTATION.PORTRAIT ? styles.orientGlyphTall : styles.orientGlyphWide,
+                        {borderColor: on ? t.accent : t.textSubtle},
+                      ]}
+                    />
+                    <Text style={[styles.orientLabel, {color: on ? t.accent : t.text}]}>
+                      {meta.label}
+                    </Text>
+                    <Text style={[styles.orientRatio, {color: t.textSubtle}]}>{meta.ratio}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <HelperText>{ORIENTATION_META[orientation].blurb}</HelperText>
+
             <ListRow
               icon={<ResolutionIcon size={19} color={t.accent} />}
               label="Resolution"
-              value={resolution.label}
+              value={`${resolution.label} · ${
+                videoDimensions(resolution, orientation).width
+              }×${videoDimensions(resolution, orientation).height}`}
               onPress={() => setQualityPicker('resolution')}
             />
             <ListRow

@@ -164,7 +164,7 @@ export default function ManualScoreSheet({
       transparent
       animationType="slide"
       onRequestClose={onClose}
-      supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}>
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <TouchableOpacity activeOpacity={1} style={styles.backdrop} onPress={onClose}>
         <TouchableOpacity
           activeOpacity={1}

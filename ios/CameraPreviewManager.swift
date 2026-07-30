@@ -80,6 +80,18 @@ class CameraPreviewView: UIView {
   }
 
   func attachSession(_ session: AVCaptureSession) {
+    // Same session, layer already up — nothing to rebuild. This matters more
+    // than it looks: the session is SHARED across screens (the Go Live tab
+    // hands its running session to the live screen), and both views hear every
+    // "StreamingSessionReady" re-post. Tearing down and recreating a preview
+    // layer against a RUNNING session blocks the main thread on the capture
+    // pipeline, and two views doing it during a screen transition was part of
+    // a measured multi-second main-thread stall on the way into the live
+    // screen. Re-syncing orientation is the only thing a re-post can require.
+    if previewLayer?.session === session {
+      syncOrientation()
+      return
+    }
     previewLayer?.removeFromSuperlayer()
     let layer = AVCaptureVideoPreviewLayer(session: session)
     layer.videoGravity = .resizeAspectFill

@@ -7,6 +7,15 @@ import GoogleSignIn
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate, RNAppAuthAuthorizationFlowManager {
   var window: UIWindow?
+
+  // THE app's orientation mask, driven from JS by StreamingModule.lockOrientation
+  // (App.js sets it from the route). Do not be tempted to delete this in favour
+  // of the navigator's per-screen `orientation` option: that option alone does
+  // NOT rotate this app. Measured on device — with this override removed, the
+  // live screen stayed at interfaceOrientation .portrait with a 390x219 preview
+  // while the navigator asked for landscape. UIKit intersects this mask with the
+  // top view controller's, and React Native's root view controller does not
+  // forward to the screen underneath it, so this is the mask that decides.
   static var orientationLock = UIInterfaceOrientationMask.portrait
 
   func application(

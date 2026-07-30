@@ -2,6 +2,7 @@ import React, {useState, useMemo, useCallback, useEffect, useRef} from 'react';
 import {View, Text, Image, TouchableOpacity, Animated, PanResponder} from 'react-native';
 import {getCatalogItem} from '../../../components/overlays/catalog';
 import OverlayStackCanvas from './OverlayStackCanvas';
+import {ORIENTATION} from '../orientation';
 import {OVERLAY_POSITIONS} from '../overlayPosition';
 import MediaPickerSheet from '../../media/MediaPickerSheet';
 import {useTheme} from '../../../theme/ThemeContext';
@@ -81,6 +82,9 @@ export default function OverlayManager({
   onAddPress,
   previewContext = null,
   previewWidth = 260,
+  // The preview must show the aspect the broadcast will actually go out at —
+  // a 16:9 box while streaming 9:16 misrepresents where every layer sits.
+  previewOrientation = ORIENTATION.LANDSCAPE,
   onDragActiveChange,
 }) {
   const {palette: t} = useTheme();
@@ -234,6 +238,7 @@ export default function OverlayManager({
               stack={stack}
               context={previewContext}
               width={previewWidth}
+              orientation={previewOrientation}
               animated={false}
             />
           </View>

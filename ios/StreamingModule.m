@@ -37,6 +37,12 @@ RCT_EXTERN_METHOD(setTorch:(BOOL)on)
 RCT_EXTERN_METHOD(switchCamera:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(focusAt:(nonnull NSNumber *)x y:(nonnull NSNumber *)y)
 RCT_EXTERN_METHOD(setZoom:(nonnull NSNumber *)factor)
-RCT_EXTERN_METHOD(lockOrientation:(NSString *)orientation)
+// Resolves when the rotation has settled — awaitable, so callers can sequence
+// "rotate first, navigate after" instead of racing the two.
+RCT_EXTERN_METHOD(lockOrientation:(NSString *)orientation resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
+
+// Viewfinder pre-flight: what the camera can do, and how the device is holding up.
+RCT_EXTERN_METHOD(getCameraCapabilities:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(getDeviceStatus:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 
 @end

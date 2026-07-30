@@ -264,9 +264,16 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                 )
                 // Low-latency: 1-second keyframe interval lets the platform
                 // start serving sooner (default is 2s). Costs ~5–10% extra
-                // bitrate. Rotation 0 — the OpenGlView is already in the
-                // landscape orientation we capture in.
-                val videoOk = cam.prepareVideo(width, height, fps, bitrate, 1, 0)
+                // bitrate.
+                //
+                // Rotation follows the requested frame shape. The sensor
+                // delivers landscape, so a portrait broadcast (height > width,
+                // e.g. 720x1280) needs the encoder rotated 90° — without it
+                // RootEncoder would letterbox a landscape image into a portrait
+                // frame instead of filling it, and the burned-in overlay would
+                // sit at the wrong aspect on top of that.
+                val rotation = if (height > width) 90 else 0
+                val videoOk = cam.prepareVideo(width, height, fps, bitrate, 1, rotation)
 
                 if (!audioOk || !videoOk) {
                     promise.reject("PREPARE_FAIL", "Failed to prepare encoder")
@@ -442,6 +449,137 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     fun focusAt(x: Double, y: Double) {
         // TODO: bridge a synthetic MotionEvent from the touch-handler in
         // CameraPreviewManager into camera?.tapToFocus(event).
+    }
+
+    // ── Torch + capabilities ─────────────────────────────────────────────
+    //
+    // These go through reflection rather than direct calls, and that is a
+    // deliberate trade rather than uncertainty about the API.
+    //
+    // RootEncoder moved its camera controls between 2.x minors (Camera2Base ->
+    // StreamBase), so `enableLantern`/`getZoomRange` are present under slightly
+    // different owners depending on the exact build resolved by Gradle. A direct
+    // call that guesses wrong is a COMPILE error that breaks the whole Android
+    // build; a reflective one that guesses wrong is a no-op torch button. Given
+    // this file already treats every camera control as best-effort (see setZoom
+    // above), failing soft is the consistent choice.
+    //
+    // Once an Android build confirms the signatures on 2.4.7, these can become
+    // ordinary calls — the JS contract does not change either way.
+    private fun callCamera(name: String): Any? {
+        val target = camera ?: return null
+        return try {
+            val method = target.javaClass.methods.firstOrNull {
+                it.name == name && it.parameterTypes.isEmpty()
+            } ?: return null
+            method.invoke(target)
+        } catch (_: Exception) {
+            // Not present on this build, or unsupported on this device.
+            null
+        }
+    }
+
+    @ReactMethod
+    fun setTorch(on: Boolean) {
+        UiThreadUtil.runOnUiThread {
+            if (on) callCamera("enableLantern") else callCamera("disableLantern")
+        }
+    }
+
+    // Android exposes a continuous zoom range rather than discrete lens stops.
+    // We report the range and let JS synthesise sensible buttons from it — the
+    // ultra-wide shows up as a min below 1.0 on phones that have one.
+    @ReactMethod
+    fun getCameraCapabilities(promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            try {
+                val range = callCamera("getZoomRange")
+                var minZoom = 1.0
+                var maxZoom = 1.0
+                if (range != null) {
+                    val lower = range.javaClass.getMethod("getLower").invoke(range)
+                    val upper = range.javaClass.getMethod("getUpper").invoke(range)
+                    minZoom = (lower as? Number)?.toDouble() ?: 1.0
+                    maxZoom = (upper as? Number)?.toDouble() ?: 1.0
+                }
+                val hasTorch = reactContext.packageManager
+                    .hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FLASH)
+
+                val map = Arguments.createMap().apply {
+                    putDouble("minZoom", minZoom)
+                    putDouble("maxZoom", maxZoom)
+                    // No discrete lens list on this platform — JS derives stops
+                    // from the range instead.
+                    putArray("lenses", Arguments.createArray())
+                    putBoolean("hasTorch", hasTorch)
+                    putBoolean("hasFrontCamera", true)
+                }
+                promise.resolve(map)
+            } catch (e: Exception) {
+                promise.resolve(null)
+            }
+        }
+    }
+
+    // Battery, thermal and free disk for the pre-flight strip. Every value is
+    // optional — an unsupported reading resolves as null rather than failing
+    // the whole call, because a missing battery percentage should not cost the
+    // user their thermal warning.
+    @ReactMethod
+    fun getDeviceStatus(promise: Promise) {
+        try {
+            val map = Arguments.createMap()
+
+            val batteryIntent = reactContext.registerReceiver(
+                null,
+                android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED),
+            )
+            if (batteryIntent != null) {
+                val level = batteryIntent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+                val scale = batteryIntent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
+                if (level >= 0 && scale > 0) {
+                    map.putDouble("batteryLevel", level.toDouble() / scale.toDouble())
+                } else {
+                    map.putNull("batteryLevel")
+                }
+                val status = batteryIntent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+                map.putBoolean(
+                    "batteryCharging",
+                    status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                        status == android.os.BatteryManager.BATTERY_STATUS_FULL,
+                )
+            } else {
+                map.putNull("batteryLevel")
+                map.putBoolean("batteryCharging", false)
+            }
+
+            // Thermal status is API 29+. Below that we report nominal rather
+            // than "unknown" — an old device with no thermal API is not a
+            // warning the operator can act on.
+            var thermal = "nominal"
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val pm = reactContext.getSystemService(android.content.Context.POWER_SERVICE)
+                    as? android.os.PowerManager
+                thermal = when (pm?.currentThermalStatus) {
+                    android.os.PowerManager.THERMAL_STATUS_NONE,
+                    android.os.PowerManager.THERMAL_STATUS_LIGHT -> "nominal"
+                    android.os.PowerManager.THERMAL_STATUS_MODERATE -> "fair"
+                    android.os.PowerManager.THERMAL_STATUS_SEVERE -> "serious"
+                    android.os.PowerManager.THERMAL_STATUS_CRITICAL,
+                    android.os.PowerManager.THERMAL_STATUS_EMERGENCY,
+                    android.os.PowerManager.THERMAL_STATUS_SHUTDOWN -> "critical"
+                    else -> "nominal"
+                }
+            }
+            map.putString("thermalState", thermal)
+
+            val stat = android.os.StatFs(reactContext.filesDir.absolutePath)
+            map.putDouble("freeDiskBytes", stat.availableBytes.toDouble())
+
+            promise.resolve(map)
+        } catch (e: Exception) {
+            promise.resolve(null)
+        }
     }
 
     private fun scheduleReconnect() {

@@ -1,4 +1,4 @@
-import {authorize, refresh} from 'react-native-app-auth';
+import {authorize} from 'react-native-app-auth';
 import {
   YOUTUBE_CLIENT_ID,
   YOUTUBE_REDIRECT,
@@ -7,6 +7,21 @@ import {
   isYouTubeConfigured,
 } from './youtubeConfig';
 import {saveConnection, getConnection, clearConnection} from './connections';
+
+// Every network step gets a hard bound. A hung request must become a precise,
+// user-facing error naming the step — an unbounded await here is exactly how
+// GO LIVE sat on "PREPARING…" forever on device.
+const STEP_TIMEOUT_MS = 10_000;
+
+function timed(promise, label, ms = STEP_TIMEOUT_MS) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out.`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 // YouTube "Connect" integration. Authorises a Google account for the YouTube
 // scope through its OWN OAuth client (react-native-app-auth + PKCE against a
@@ -41,14 +56,18 @@ function friendlyError(reason, fallback) {
 }
 
 async function api(token, method, path, body) {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const step = `${method} ${path.split('?')[0]}`;
+  const res = await timed(
+    fetch(`${API}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    }),
+    `YouTube request (${step})`,
+  );
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     const reason = json?.error?.errors?.[0]?.reason;
@@ -120,18 +139,38 @@ export async function disconnectYouTube() {
 async function ensureToken() {
   const conn = await getConnection(PLATFORM);
   if (!conn?.accessToken) throw new Error('YouTube is not connected.');
-  if (conn.expiresAt && conn.expiresAt - Date.now() > REFRESH_SKEW_MS) {
+  const remainingMs = (conn.expiresAt || 0) - Date.now();
+  if (conn.expiresAt && remainingMs > REFRESH_SKEW_MS) {
     return conn.accessToken;
   }
   if (!conn.refreshToken) return conn.accessToken; // best effort
-  const t = await refresh(authConfig(), {refreshToken: conn.refreshToken});
+  // Refresh via a plain token-endpoint POST, not react-native-app-auth's
+  // refresh(): the library round-trips through OIDC discovery and a native
+  // session, and a stale one can park the promise without resolving. A Google
+  // installed-app client needs no secret for this call, so a bounded fetch is
+  // both simpler and impossible to hang.
+  const res = await timed(
+    fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body:
+        `client_id=${encodeURIComponent(YOUTUBE_CLIENT_ID)}` +
+        '&grant_type=refresh_token' +
+        `&refresh_token=${encodeURIComponent(conn.refreshToken)}`,
+    }),
+    'YouTube sign-in refresh',
+  );
+  const t = await res.json().catch(() => ({}));
+  if (!res.ok || !t.access_token) {
+    throw new Error('Your YouTube sign-in expired. Reconnect YouTube in Destinations and try again.');
+  }
   await saveConnection(PLATFORM, {
     ...conn,
-    accessToken: t.accessToken,
-    refreshToken: t.refreshToken || conn.refreshToken,
-    expiresAt: expiryMs(t),
+    accessToken: t.access_token,
+    refreshToken: conn.refreshToken,
+    expiresAt: Date.now() + (Number(t.expires_in) || 3600) * 1000,
   });
-  return t.accessToken;
+  return t.access_token;
 }
 
 function pickResolution(height) {
@@ -143,12 +182,16 @@ function pickResolution(height) {
   return 'variable';
 }
 
-// Create a fresh broadcast + stream, bind them, and return the ingest details.
-// `enableAutoStart` makes YouTube flip the broadcast to "live" as soon as it
-// receives the encoder feed, so the user doesn't need a manual "start" step.
-export async function createYouTubeBroadcast({title, privacy = 'public', height = 720, fps = 30, startInSeconds = 60}) {
-  const token = await ensureToken();
+// Warm the YouTube session before it is needed. Fire-and-forget: the Go Live
+// viewfinder calls this on focus so an expiring token is refreshed while the
+// operator is still framing the shot, keeping the refresh round-trip out of
+// the GO LIVE press. Failures are irrelevant here — the real call surfaces
+// them properly at go-live.
+export function prewarmYouTube() {
+  ensureToken().catch(() => {});
+}
 
+async function insertStream(token, title, height, fps) {
   const stream = await api(token, 'POST', '/liveStreams?part=snippet,cdn,contentDetails', {
     snippet: {title: title || 'Live stream'},
     cdn: {
@@ -156,30 +199,91 @@ export async function createYouTubeBroadcast({title, privacy = 'public', height 
       resolution: pickResolution(height),
       frameRate: fps >= 60 ? '60fps' : '30fps',
     },
-    contentDetails: {isReusable: false},
+    // Reusable: this stream (and its ingest URL) is cached on the connection
+    // and BOUND TO EVERY FUTURE BROADCAST instead of being recreated per
+    // go-live. One less network round trip on the GO LIVE press, and no more
+    // piling up single-use streams on the channel.
+    contentDetails: {isReusable: true},
   });
-
   const ingestion = stream.cdn?.ingestionInfo || {};
   if (!ingestion.ingestionAddress || !ingestion.streamName) {
     throw new Error('YouTube did not return an ingest address.');
   }
-  const rtmpUrl = `${ingestion.ingestionAddress.replace(/\/$/, '')}/${ingestion.streamName}`;
+  return {
+    id: stream.id,
+    rtmpUrl: `${ingestion.ingestionAddress.replace(/\/$/, '')}/${ingestion.streamName}`,
+  };
+}
 
+function insertBroadcast(token, title, privacy, startInSeconds) {
   const startTime = new Date(Date.now() + startInSeconds * 1000).toISOString();
-  const broadcast = await api(token, 'POST', '/liveBroadcasts?part=snippet,status,contentDetails', {
+  return api(token, 'POST', '/liveBroadcasts?part=snippet,status,contentDetails', {
     snippet: {title: title || 'Live stream', scheduledStartTime: startTime},
     status: {privacyStatus: privacy, selfDeclaredMadeForKids: false},
     contentDetails: {enableAutoStart: true, enableAutoStop: true},
   });
+}
 
-  await api(
+function bind(token, broadcastId, streamId) {
+  return api(
     token,
     'POST',
-    `/liveBroadcasts/bind?id=${broadcast.id}&streamId=${stream.id}&part=id,contentDetails`,
+    `/liveBroadcasts/bind?id=${broadcastId}&streamId=${streamId}&part=id,contentDetails`,
   );
+}
+
+// Create a broadcast bound to an ingest stream and return the ingest details.
+// `enableAutoStart` makes YouTube flip the broadcast to "live" as soon as it
+// receives the encoder feed, so the user doesn't need a manual "start" step.
+//
+// LATENCY IS THE DESIGN CONSTRAINT here — this runs under the GO LIVE press
+// ("PREPARING…"), so every round trip is felt:
+//   - The ingest stream is created ONCE (reusable), cached on the connection,
+//     and only re-created if binding to it fails (deleted in Studio, etc.).
+//   - The broadcast insert runs IN PARALLEL with the stream insert when a
+//     fresh stream is needed.
+// Steady state is therefore two sequential calls (insert broadcast → bind);
+// first-ever go-live is two round-trip *times* (parallel inserts → bind).
+export async function createYouTubeBroadcast({title, privacy = 'public', height = 720, fps = 30, startInSeconds = 60}) {
+  const token = await ensureToken();
+  const conn = await getConnection(PLATFORM);
+  const cached = conn?.ytStream?.id && conn?.ytStream?.rtmpUrl ? conn.ytStream : null;
+
+  if (cached) {
+    const broadcast = await insertBroadcast(token, title, privacy, startInSeconds);
+    try {
+      await bind(token, broadcast.id, cached.id);
+      return {
+        rtmpUrl: cached.rtmpUrl,
+        watchUrl: `https://www.youtube.com/watch?v=${broadcast.id}`,
+        broadcastId: broadcast.id,
+        streamId: cached.id,
+      };
+    } catch (e) {
+      // The cached stream is gone (deleted in YouTube Studio, account change).
+      // Fall through to a fresh stream and rebind the SAME broadcast — no
+      // wasted broadcast, one extra round trip only on this unhappy path.
+      const stream = await insertStream(token, title, height, fps);
+      await bind(token, broadcast.id, stream.id);
+      await saveConnection(PLATFORM, {...conn, ytStream: stream});
+      return {
+        rtmpUrl: stream.rtmpUrl,
+        watchUrl: `https://www.youtube.com/watch?v=${broadcast.id}`,
+        broadcastId: broadcast.id,
+        streamId: stream.id,
+      };
+    }
+  }
+
+  const [stream, broadcast] = await Promise.all([
+    insertStream(token, title, height, fps),
+    insertBroadcast(token, title, privacy, startInSeconds),
+  ]);
+  await bind(token, broadcast.id, stream.id);
+  await saveConnection(PLATFORM, {...(conn || {}), ytStream: stream});
 
   return {
-    rtmpUrl,
+    rtmpUrl: stream.rtmpUrl,
     watchUrl: `https://www.youtube.com/watch?v=${broadcast.id}`,
     broadcastId: broadcast.id,
     streamId: stream.id,

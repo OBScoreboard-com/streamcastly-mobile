@@ -73,4 +73,22 @@ export default StyleSheet.create({
     borderTopWidth: 1,
   },
   goLiveBtn: {alignSelf: 'stretch'},
+
+  // Orientation picker — two frames side by side. Soft rectangles, not pills:
+  // per CLAUDE.md, 999 radius is reserved for badges/avatars/dots.
+  orientRow: {flexDirection: 'row', gap: 10, marginTop: 8, marginBottom: 2},
+  orientCard: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  // The glyph carries the meaning, so it is drawn at the real aspect of the
+  // thing being chosen rather than a generic icon.
+  orientGlyph: {borderWidth: 2, borderRadius: 4, marginBottom: 9},
+  orientGlyphWide: {width: 40, height: 23},
+  orientGlyphTall: {width: 23, height: 40},
+  orientLabel: {fontSize: 14, fontWeight: '600'},
+  orientRatio: {fontSize: 12, marginTop: 2},
 });
