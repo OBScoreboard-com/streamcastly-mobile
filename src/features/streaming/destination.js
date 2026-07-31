@@ -22,6 +22,7 @@ import {getConnection} from './connections';
 import {loadStreamKey} from '../../utils/secureStorage';
 import {
   createYouTubeBroadcast,
+  setYouTubeThumbnail,
 } from './youtubeLive';
 import {
   getTwitchStreamKey,
@@ -139,13 +140,67 @@ export async function resolveIngest(opts) {
   }
 }
 
-async function resolveIngestInner({platformId, auth, title, height = 720, fps = 30}) {
+// ── Pipelined go-live ────────────────────────────────────────────────────
+//
+// The GO LIVE press used to sit on "PREPARING…" for the full ingest
+// resolution (YouTube broadcast create ≈ several network round trips) before
+// navigating. Instead, beginIngest() kicks the resolution off and the app
+// navigates IMMEDIATELY; the live screen runs its orientation notice + 3-2-1
+// ceremony while the network work completes underneath, then collects the
+// result with takePendingIngest(). Perceived latency collapses to the
+// ceremony the operator was going to watch anyway.
+//
+// The promise is stored module-side (not in route params) because navigation
+// state must stay serializable.
+let pendingIngestPromise = null;
+
+export function beginIngest(opts) {
+  const promise = resolveIngest(opts);
+  // Consumers re-await; this guard just silences the unhandled-rejection
+  // warning if the live screen unmounts before collecting.
+  promise.catch(() => {});
+  pendingIngestPromise = promise;
+  return promise;
+}
+
+export function takePendingIngest() {
+  const p = pendingIngestPromise;
+  pendingIngestPromise = null;
+  return p;
+}
+
+async function resolveIngestInner({
+  platformId,
+  auth,
+  title,
+  description = '',
+  privacy = 'public',
+  existingBroadcastId = null,
+  thumbnailUri = null,
+  height = 720,
+  fps = 30,
+}) {
   const platform = getPlatform(platformId);
   if (!platform) throw new Error(`Unknown destination: ${platformId}`);
 
   if (auth === AUTH.OAUTH) {
     if (platform.oauth === 'youtube') {
-      const res = await createYouTubeBroadcast({title, privacy: 'public', height, fps});
+      const res = await createYouTubeBroadcast({
+        title,
+        description,
+        privacy,
+        height,
+        fps,
+        existingBroadcastId,
+      });
+      // Thumbnail is decorative and SLOW (an image upload on a phone uplink) —
+      // fire-and-forget so it never delays going live, and a failed upload
+      // (unverified channel, bad image) never costs the broadcast.
+      if (thumbnailUri) {
+        setYouTubeThumbnail(res.broadcastId, thumbnailUri).catch(e => {
+          console.warn('YouTube thumbnail not applied:', e?.message);
+        });
+      }
       return {rtmpUrl: res.rtmpUrl, watchUrl: res.watchUrl};
     }
     if (platform.oauth === 'twitch') {

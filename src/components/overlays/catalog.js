@@ -97,6 +97,9 @@ const COMMON_CATEGORY = {
   'counter-starting': 'counter',
   'counter-livein': 'counter',
   'stream-starting-minimal': 'counter',
+  // Clock / timer badges
+  'clock-wall': 'counter',
+  'clock-match': 'counter',
 };
 
 // Per-overlay width as a fraction of the 16:9 frame, used by the compositor
@@ -119,6 +122,9 @@ const COMMON_WIDTH_FRAC = {
   'counter-starting': 1.0,
   'counter-livein': 0.2,
   'stream-starting-minimal': 1.0,
+  // Clock / timer badges — compact corner chips.
+  'clock-wall': 0.17,
+  'clock-match': 0.17,
 };
 // Tuned to match the legacy single-scoreboard sizing (StreamPreviewScreen's
 // drag preview and the ~400px/35%-burn live board) so a scoreboard is the same
@@ -166,6 +172,8 @@ function fromCommon(o) {
     full: !!o.full,
     // Marquee overlays re-capture each tick so the burned stream scrolls.
     marquee: !!o.marquee,
+    // Live-clock overlays re-capture each tick so the burned time stays true.
+    liveClock: !!o.liveClock,
     description: '',
   };
 }

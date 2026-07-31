@@ -9,7 +9,7 @@ const SEGMENTS = 4;
 const THRESHOLDS = [0.04, 0.18, 0.5, 0.8];
 const COLORS = ['#2E7D32', '#7CB342', '#FFA000', '#D32F2F'];
 
-export default function AudioLevelMeter({level = 0}) {
+export default function AudioLevelMeter({level = 0, horizontal = false}) {
   // Smoothed level via Animated for less jitter than driving setState.
   const smoothed = useRef(new Animated.Value(0)).current;
   const peakHoldRef = useRef({value: 0, until: 0});
@@ -28,7 +28,9 @@ export default function AudioLevelMeter({level = 0}) {
   }, [level, smoothed]);
 
   return (
-    <View style={styles.container} pointerEvents="none">
+    <View
+      style={horizontal ? styles.containerH : styles.container}
+      pointerEvents="none">
       {Array.from({length: SEGMENTS}).map((_, i) => {
         const threshold = THRESHOLDS[i];
         const color = COLORS[i];
@@ -58,6 +60,17 @@ const styles = StyleSheet.create({
     flexDirection: 'column-reverse',
     height: 60,
     width: 10,
+    gap: 2,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    padding: 2,
+    borderRadius: 3,
+  },
+  // Horizontal variant for row layouts (live console status row): same four
+  // segments, left → right instead of bottom → top.
+  containerH: {
+    flexDirection: 'row',
+    height: 10,
+    width: 60,
     gap: 2,
     backgroundColor: 'rgba(0,0,0,0.5)',
     padding: 2,

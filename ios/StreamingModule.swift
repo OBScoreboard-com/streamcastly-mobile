@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreImage
+import Photos
 import React
 import HaishinKit
 import VideoToolbox
@@ -86,11 +87,13 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   // Set from JS via lockOrientation, which App.js already calls with the
   // stream's own orientation on the way into the live screen. That happens
   // BEFORE startPreview, so the preview is upright from the first frame rather
-  // than snapping round when the encoder starts.
-  private var portraitCapture = false
+  // than snapping round when the encoder starts. Side-aware: a broadcast
+  // started while holding the phone with the notch on either side captures
+  // right-side-up (PRISM-style "match how you hold it").
+  private var captureOrientationValue: AVCaptureVideoOrientation = .landscapeRight
 
   private var captureVideoOrientation: AVCaptureVideoOrientation {
-    portraitCapture ? .portrait : .landscapeRight
+    captureOrientationValue
   }
 
   /// Applies the current orientation to the live capture connection. Safe to
@@ -128,6 +131,22 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
   private var lastAudioLevelEmit: TimeInterval = 0
   private static let audioLevelEmitInterval: TimeInterval = 0.1
 
+  // MARK: - Local recording ("Save video after streaming")
+  //
+  // Armed by setLocalRecording BEFORE startStream; the AVAssetWriter starts
+  // lazily on the first composited video frame after publish succeeds, so the
+  // file contains exactly what the broadcast contains (overlay burned in, mute
+  // respected). Finalised in teardown and saved to the photo library.
+  // Recording failures never fail the stream — they log and emit
+  // onRecordingSaved {success:false} at worst.
+  private var recordingEnabled = false
+  private var assetWriter: AVAssetWriter?
+  private var writerVideoInput: AVAssetWriterInput?
+  private var writerAudioInput: AVAssetWriterInput?
+  private var writerSessionStarted = false
+  private var recordingURL: URL?
+  private var recordingFailed = false
+
   // MARK: - RCTEventEmitter
 
   override func supportedEvents() -> [String]! {
@@ -139,6 +158,8 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
       "onBitrateUpdate",
       "onThermalThrottle",
       "onAudioLevel",
+      "onRecordingSaved",
+      "onDeviceOrientation",
     ]
   }
 
@@ -304,6 +325,15 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     sessionQueue.async { [weak self] in
       self?.adaptiveEnabled = enabled
       Self.log("adaptiveEnabled = \(enabled)")
+    }
+  }
+
+  // Arm/disarm local recording. Call before startStream; the writer itself
+  // starts with the first live frame and stops with the stream.
+  @objc func setLocalRecording(_ enabled: Bool) {
+    sessionQueue.async { [weak self] in
+      self?.recordingEnabled = enabled
+      Self.log("localRecording = \(enabled)")
     }
   }
 
@@ -544,6 +574,90 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     }
   }
 
+  // MARK: - Camera Pro (manual controls)
+
+  // Exposure compensation. JS sends a normalised -1..1 value which is mapped
+  // onto the device's own EV-bias range, so the slider means the same thing on
+  // every phone (and on Android, which does the same mapping).
+  @objc func setExposureCompensation(_ value: NSNumber) {
+    sessionQueue.async { [weak self] in
+      guard let self, let device = self.videoDeviceInput?.device else { return }
+      let clamped = Float(max(-1.0, min(1.0, value.doubleValue)))
+      let bias = clamped >= 0
+        ? clamped * device.maxExposureTargetBias
+        : -clamped * device.minExposureTargetBias
+      do {
+        try device.lockForConfiguration()
+        device.setExposureTargetBias(bias, completionHandler: nil)
+        device.unlockForConfiguration()
+      } catch {
+        Self.log("setExposureCompensation failed: \(error)")
+      }
+    }
+  }
+
+  // "auto" = continuous autofocus; anything else locks focus where it is —
+  // the classic court-side move once the shot is framed, so a player walking
+  // through the foreground can't yank focus off the court.
+  @objc func setFocusMode(_ mode: NSString) {
+    sessionQueue.async { [weak self] in
+      guard let device = self?.videoDeviceInput?.device else { return }
+      do {
+        try device.lockForConfiguration()
+        if mode == "auto" {
+          if device.isFocusModeSupported(.continuousAutoFocus) {
+            device.focusMode = .continuousAutoFocus
+          }
+          if device.isExposureModeSupported(.continuousAutoExposure) {
+            device.exposureMode = .continuousAutoExposure
+          }
+        } else if device.isFocusModeSupported(.locked) {
+          device.focusMode = .locked
+        }
+        device.unlockForConfiguration()
+        Self.log("focusMode = \(mode)")
+      } catch {
+        Self.log("setFocusMode failed: \(error)")
+      }
+    }
+  }
+
+  // White-balance presets. "auto" restores continuous AWB; the named presets
+  // lock device gains derived from a colour temperature, which is what keeps
+  // an indoor court from pumping between orange and blue as play crosses the
+  // frame.
+  @objc func setWhiteBalance(_ mode: NSString) {
+    sessionQueue.async { [weak self] in
+      guard let device = self?.videoDeviceInput?.device else { return }
+      do {
+        try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
+        if mode == "auto" {
+          if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+            device.whiteBalanceMode = .continuousAutoWhiteBalance
+          }
+          return
+        }
+        guard device.isWhiteBalanceModeSupported(.locked),
+              device.isLockingWhiteBalanceWithCustomDeviceGainsSupported else { return }
+        let temps: [String: Float] = [
+          "tungsten": 3200, "fluorescent": 4200, "daylight": 5500, "cloudy": 6500,
+        ]
+        guard let kelvin = temps[mode as String] else { return }
+        let tt = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: kelvin, tint: 0)
+        var gains = device.deviceWhiteBalanceGains(for: tt)
+        let maxGain = device.maxWhiteBalanceGain
+        gains.redGain = max(1.0, min(maxGain, gains.redGain))
+        gains.greenGain = max(1.0, min(maxGain, gains.greenGain))
+        gains.blueGain = max(1.0, min(maxGain, gains.blueGain))
+        device.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+        Self.log("whiteBalance = \(mode) (\(kelvin)K)")
+      } catch {
+        Self.log("setWhiteBalance failed: \(error)")
+      }
+    }
+  }
+
   // MARK: - Camera selection & capabilities
 
   /// The best capture device for a position: a virtual multi-lens device when
@@ -626,6 +740,10 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
         "hasTorch": device.hasTorch,
         "hasFrontCamera": hasFront,
         "position": self.currentCameraPosition == .front ? "front" : "back",
+        // Camera Pro surface: what the pro strip may render.
+        "supportsExposure": true,
+        "supportsFocusLock": device.isFocusModeSupported(.locked),
+        "supportsWhiteBalance": device.isLockingWhiteBalanceWithCustomDeviceGainsSupported,
       ])
     }
   }
@@ -686,8 +804,10 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     guard let stream = rtmpStream else { return }
 
     if output is AVCaptureAudioDataOutput {
-      // Live mute — drop mic frames before they reach the encoder.
+      // Live mute — drop mic frames before they reach the encoder (and the
+      // local recording, which mirrors the broadcast exactly).
       if self.muted { return }
+      appendRecordingAudio(sampleBuffer)
       // HaishinKit 2.x's RTMPStream.append(CMSampleBuffer) only routes media
       // type `.video` — audio sample buffers hit `default: break` and are
       // silently dropped. YouTube ingest won't go "live" until it sees audio,
@@ -708,12 +828,178 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
 
     guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
     let composited = compositeOverlay(onto: pixelBuffer, from: sampleBuffer)
+    // Record AFTER compositing: compositeOverlay renders into the same pixel
+    // buffer, so this sample already carries the burned-in overlay.
+    appendRecordingVideo(composited)
     videoFramesAppended += 1
     let secondaries = self.secondaryStreams.map { $0.stream }
     Task {
       await stream.append(composited)
       for sec in secondaries {
         await sec.append(composited)
+      }
+    }
+  }
+
+  // MARK: - Local recording pipeline
+
+  // Lazily creates the writer on the first live video frame. Runs on
+  // sessionQueue (the capture delegate queue), like everything below.
+  private func appendRecordingVideo(_ sampleBuffer: CMSampleBuffer) {
+    guard recordingEnabled, !recordingFailed else { return }
+    if assetWriter == nil { startRecordingWriter(firstVideoSample: sampleBuffer) }
+    guard let writer = assetWriter, let vInput = writerVideoInput else { return }
+    if !writerSessionStarted {
+      let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+      writer.startSession(atSourceTime: pts)
+      writerSessionStarted = true
+    }
+    if vInput.isReadyForMoreMediaData {
+      vInput.append(sampleBuffer)
+    }
+    if writer.status == .failed {
+      Self.log("recording writer failed: \(String(describing: writer.error)) — recording abandoned")
+      recordingFailed = true
+      abandonRecording()
+    }
+  }
+
+  private func appendRecordingAudio(_ sampleBuffer: CMSampleBuffer) {
+    // Audio before the writer session started is dropped — the session clock
+    // starts on the first video frame so the file never opens on black.
+    guard recordingEnabled, !recordingFailed, writerSessionStarted,
+          let aInput = writerAudioInput, aInput.isReadyForMoreMediaData else { return }
+    aInput.append(sampleBuffer)
+  }
+
+  private func startRecordingWriter(firstVideoSample: CMSampleBuffer) {
+    guard let pixelBuffer = CMSampleBufferGetImageBuffer(firstVideoSample) else { return }
+    // Dimensions come from the actual capture buffer, not the encode target:
+    // the capture session runs at its native resolution and AVAssetWriter
+    // compresses what it is given. Asking the writer to resize instead would
+    // silently stretch if the aspect ever disagreed.
+    let w = CVPixelBufferGetWidth(pixelBuffer)
+    let h = CVPixelBufferGetHeight(pixelBuffer)
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent("StreamCastly-\(Int(Date().timeIntervalSince1970)).mp4")
+    try? FileManager.default.removeItem(at: url)
+    do {
+      let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+      let videoSettings: [String: Any] = [
+        AVVideoCodecKey: AVVideoCodecType.h264,
+        AVVideoWidthKey: w,
+        AVVideoHeightKey: h,
+        AVVideoCompressionPropertiesKey: [
+          // The local file can afford a healthier bitrate than the wire; cap
+          // at 2x the stream target so files stay shareable.
+          AVVideoAverageBitRateKey: min(currentBitrate * 2, 12_000_000),
+          AVVideoExpectedSourceFrameRateKey: currentFps,
+        ],
+      ]
+      let vInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+      vInput.expectsMediaDataInRealTime = true
+      let audioSettings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVSampleRateKey: 44_100,
+        AVNumberOfChannelsKey: 1,
+        AVEncoderBitRateKey: 128_000,
+      ]
+      let aInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
+      aInput.expectsMediaDataInRealTime = true
+      if writer.canAdd(vInput) { writer.add(vInput) }
+      if writer.canAdd(aInput) { writer.add(aInput) }
+      guard writer.startWriting() else {
+        Self.log("recording writer refused to start: \(String(describing: writer.error))")
+        recordingFailed = true
+        return
+      }
+      assetWriter = writer
+      writerVideoInput = vInput
+      writerAudioInput = aInput
+      writerSessionStarted = false
+      recordingURL = url
+      Self.log("recording started → \(url.lastPathComponent) (\(w)x\(h))")
+    } catch {
+      Self.log("recording writer init failed: \(error)")
+      recordingFailed = true
+    }
+  }
+
+  // Drop the writer without saving (writer error mid-stream).
+  private func abandonRecording() {
+    let writer = assetWriter
+    let url = recordingURL
+    assetWriter = nil
+    writerVideoInput = nil
+    writerAudioInput = nil
+    writerSessionStarted = false
+    recordingURL = nil
+    writer?.cancelWriting()
+    if let url { try? FileManager.default.removeItem(at: url) }
+    DispatchQueue.main.async { [weak self] in
+      self?.sendEvent(withName: "onRecordingSaved",
+                      body: ["success": false, "message": "Recording failed and was discarded."])
+    }
+  }
+
+  // Finalise the file and hand it to the photo library. Called from teardown;
+  // safe no-op when nothing was recorded.
+  private func finishRecordingIfNeeded() {
+    guard let writer = assetWriter, let url = recordingURL else { return }
+    let vInput = writerVideoInput
+    let aInput = writerAudioInput
+    let started = writerSessionStarted
+    assetWriter = nil
+    writerVideoInput = nil
+    writerAudioInput = nil
+    writerSessionStarted = false
+    recordingURL = nil
+    guard started, writer.status == .writing else {
+      writer.cancelWriting()
+      try? FileManager.default.removeItem(at: url)
+      return
+    }
+    vInput?.markAsFinished()
+    aInput?.markAsFinished()
+    writer.finishWriting { [weak self] in
+      guard writer.status == .completed else {
+        Self.log("recording finish failed: \(String(describing: writer.error))")
+        try? FileManager.default.removeItem(at: url)
+        DispatchQueue.main.async {
+          self?.sendEvent(withName: "onRecordingSaved",
+                          body: ["success": false, "message": "Recording could not be finalised."])
+        }
+        return
+      }
+      Self.log("recording finished, saving to photo library")
+      self?.saveRecordingToPhotos(url)
+    }
+  }
+
+  private func saveRecordingToPhotos(_ url: URL) {
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+      guard status == .authorized || status == .limited else {
+        Self.log("photo library add permission denied — keeping nothing")
+        try? FileManager.default.removeItem(at: url)
+        DispatchQueue.main.async {
+          self?.sendEvent(withName: "onRecordingSaved",
+                          body: ["success": false,
+                                 "message": "Allow photo library access to save broadcast recordings."])
+        }
+        return
+      }
+      PHPhotoLibrary.shared().performChanges({
+        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+      }) { success, error in
+        try? FileManager.default.removeItem(at: url)
+        Self.log("recording save → success=\(success) error=\(String(describing: error))")
+        DispatchQueue.main.async {
+          self?.sendEvent(withName: "onRecordingSaved",
+                          body: success
+                            ? ["success": true]
+                            : ["success": false,
+                               "message": "Could not save the recording to your photo library."])
+        }
       }
     }
   }
@@ -1070,6 +1356,10 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
 
   private func teardown() {
     isStreaming = false
+    // Finalise the local recording FIRST, while the writer inputs are still
+    // valid — after this the capture outputs are torn away underneath them.
+    finishRecordingIfNeeded()
+    recordingFailed = false
     cancelReconnect()
     stopBitrateMonitor()
     statusTask?.cancel()
@@ -1260,19 +1550,83 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    portraitCapture = (orientation != "landscape")
+    // Side-aware: "landscape-left"/"landscape-right" name the INTERFACE
+    // orientation (landscape-right = home indicator on the right). Plain
+    // "landscape" keeps its historical meaning (right). The capture
+    // connection must agree with the interface side or the encoded video is
+    // upside down for the half of users who hold the phone the other way.
+    let o = orientation as String
+    let mask: UIInterfaceOrientationMask
+    switch o {
+    case "landscape", "landscape-right":
+      mask = .landscapeRight
+      captureOrientationValue = .landscapeRight
+    case "landscape-left":
+      mask = .landscapeLeft
+      captureOrientationValue = .landscapeLeft
+    default:
+      mask = .portrait
+      captureOrientationValue = .portrait
+    }
     sessionQueue.async { [weak self] in
       self?.applyCaptureOrientation()
     }
 
     DispatchQueue.main.async {
-      let mask: UIInterfaceOrientationMask = orientation == "landscape" ? .landscapeRight : .portrait
       AppDelegate.orientationLock = mask
 
       Self.rotate(to: mask, attemptsLeft: Self.rotationAttempts) {
         resolve(nil)
       }
     }
+  }
+
+  // MARK: - Device orientation sensing (PRISM-style "match how you hold it")
+  //
+  // Raw UIDevice orientation notifications — these report the PHYSICAL hold
+  // even while the interface is locked portrait AND even when the user's
+  // Control-Centre rotation lock is on (it gates interface rotation, not the
+  // sensor). That is why this app never needs PRISM's "check your Auto-rotate
+  // settings" toast. Emitted in INTERFACE naming: landscape-right = home
+  // indicator right (UIDeviceOrientation is mirrored — see the mapping).
+  private var orientationObserver: NSObjectProtocol?
+
+  @objc func startDeviceOrientationUpdates() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.orientationObserver == nil else { return }
+      UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+      self.orientationObserver = NotificationCenter.default.addObserver(
+        forName: UIDevice.orientationDidChangeNotification,
+        object: nil,
+        queue: .main
+      ) { [weak self] _ in
+        self?.emitDeviceOrientation()
+      }
+      self.emitDeviceOrientation()
+    }
+  }
+
+  @objc func stopDeviceOrientationUpdates() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, let observer = self.orientationObserver else { return }
+      NotificationCenter.default.removeObserver(observer)
+      self.orientationObserver = nil
+      UIDevice.current.endGeneratingDeviceOrientationNotifications()
+    }
+  }
+
+  private func emitDeviceOrientation() {
+    let name: String
+    switch UIDevice.current.orientation {
+    case .portrait: name = "portrait"
+    case .portraitUpsideDown: name = "portraitUpsideDown"
+    // UIDeviceOrientation.landscapeLeft = device top rotated LEFT = home
+    // indicator on the RIGHT = interface landscape-RIGHT (and vice versa).
+    case .landscapeLeft: name = "landscape-right"
+    case .landscapeRight: name = "landscape-left"
+    default: name = "unknown" // faceUp / faceDown — consumers keep last stable
+    }
+    sendEvent(withName: "onDeviceOrientation", body: ["orientation": name])
   }
 
   // How many times the rotation nudge is re-attempted, and how long between.

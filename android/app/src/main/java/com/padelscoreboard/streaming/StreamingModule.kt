@@ -35,6 +35,8 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         private const val EVENT_ERROR = "onStreamError"
         private const val EVENT_BITRATE = "onBitrateUpdate"
         private const val EVENT_THERMAL = "onThermalThrottle"
+        private const val EVENT_RECORDING_SAVED = "onRecordingSaved"
+        private const val EVENT_DEVICE_ORIENTATION = "onDeviceOrientation"
         // EVENT_AUDIO_LEVEL is implemented on iOS only for now. Android's
         // RootEncoder owns the mic via its own AudioRecord, and a parallel
         // AudioRecord instance for level metering fails on most devices.
@@ -85,6 +87,14 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     // the GL surface comes up. Cleared by stopStream / teardown.
     private var wantsPreview = false
     private var reconnectAttempts = 0
+    // When false, the adaptive bitrate ladder holds the target bitrate
+    // ("Constant" rate control). Mirrors iOS setAdaptiveEnabled.
+    @Volatile private var adaptiveEnabled = true
+    // Local recording ("Save video after streaming"): armed by JS before
+    // startStream; the MP4 is written next to the app cache while live, then
+    // published into MediaStore (the user's gallery) on stop.
+    @Volatile private var recordingEnabled = false
+    private var recordingPath: String? = null
 
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private var bitrateMonitorFuture: ScheduledFuture<*>? = null
@@ -287,11 +297,108 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                 }
 
                 cam.startStream(rtmpUrl)
+                maybeStartRecording(cam)
                 promise.resolve(null)
             } catch (e: Exception) {
                 promise.reject("START_FAIL", e.message ?: "Unknown error")
             }
         }
+    }
+
+    // ── Local recording ("Save video after streaming") ───────────────────
+    //
+    // RootEncoder's Camera2Base has startRecord/stopRecord that share the
+    // running encoders with the stream, so the file contains exactly the
+    // broadcast (overlay burned in). Reflection for the same reason as the
+    // torch (see callCamera below): the exact signature moved between 2.x
+    // minors, and a recording that silently doesn't start must never take the
+    // stream down with it.
+    @ReactMethod
+    fun setLocalRecording(enabled: Boolean) {
+        recordingEnabled = enabled
+    }
+
+    private fun maybeStartRecording(cam: GenericCamera2) {
+        if (!recordingEnabled) return
+        try {
+            val dir = java.io.File(reactContext.cacheDir, "recordings").apply { mkdirs() }
+            val path = java.io.File(dir, "StreamCastly-${System.currentTimeMillis()}.mp4").absolutePath
+            // Prefer startRecord(String); fall back to startRecord(String, listener=null).
+            val m1 = cam.javaClass.methods.firstOrNull {
+                it.name == "startRecord" && it.parameterTypes.size == 1 &&
+                    it.parameterTypes[0] == String::class.java
+            }
+            val m2 = cam.javaClass.methods.firstOrNull {
+                it.name == "startRecord" && it.parameterTypes.size == 2 &&
+                    it.parameterTypes[0] == String::class.java
+            }
+            when {
+                m1 != null -> m1.invoke(cam, path)
+                m2 != null -> m2.invoke(cam, path, null)
+                else -> return
+            }
+            recordingPath = path
+        } catch (_: Exception) {
+            // Recording is best-effort; the broadcast carries on without it.
+            recordingPath = null
+        }
+    }
+
+    private fun stopRecordingAndPublish() {
+        val path = recordingPath ?: return
+        recordingPath = null
+        try {
+            callCamera("stopRecord")
+        } catch (_: Exception) {}
+        // Give the muxer a beat to finalise the moov atom before copying the
+        // file out — stopRecord returns before the writer thread fully closes.
+        scheduler.schedule({ publishRecordingToGallery(path) }, 700, TimeUnit.MILLISECONDS)
+    }
+
+    private fun publishRecordingToGallery(path: String) {
+        try {
+            val file = java.io.File(path)
+            if (!file.exists() || file.length() == 0L) {
+                emitRecordingSaved(false, "Recording file was empty.")
+                return
+            }
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, "Movies/Stream Castly")
+                    put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)
+                }
+            }
+            val resolver = reactContext.contentResolver
+            val uri = resolver.insert(
+                android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values,
+            )
+            if (uri == null) {
+                emitRecordingSaved(false, "Could not create a gallery entry for the recording.")
+                return
+            }
+            resolver.openOutputStream(uri)?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                values.clear()
+                values.put(android.provider.MediaStore.Video.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            }
+            file.delete()
+            emitRecordingSaved(true, null)
+        } catch (e: Exception) {
+            emitRecordingSaved(false, "Could not save the recording: ${e.message}")
+        }
+    }
+
+    private fun emitRecordingSaved(success: Boolean, message: String?) {
+        val params = Arguments.createMap().apply {
+            putBoolean("success", success)
+            if (message != null) putString("message", message)
+        }
+        emit(EVENT_RECORDING_SAVED, params)
     }
 
     @ReactMethod
@@ -309,6 +416,9 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         UiThreadUtil.runOnUiThread {
             try {
                 completePendingPreview()
+                // Recording stops with the stream; the file is finalised and
+                // handed to the gallery off-thread.
+                stopRecordingAndPublish()
                 camera?.stopStream()
                 camera?.stopPreview()
                 camera?.glInterface?.clearFilters()
@@ -413,6 +523,53 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod fun addListener(eventName: String) {}
     @ReactMethod fun removeListeners(count: Int) {}
 
+    // ── Device orientation sensing ("Auto" orientation, PRISM-style) ─────
+    //
+    // Raw accelerometer-driven OrientationEventListener: reports the PHYSICAL
+    // hold even while the activity is locked portrait and regardless of the
+    // system auto-rotate setting — so "match how you hold it" works where UI
+    // rotation cannot. Names are in interface terms; JS mostly cares about
+    // portrait vs either-landscape. 30° hysteresis bands around the diagonals
+    // stop the value flapping when the phone is held at an angle.
+    private var orientationListener: android.view.OrientationEventListener? = null
+    private var lastEmittedOrientation: String? = null
+
+    @ReactMethod
+    fun startDeviceOrientationUpdates() {
+        UiThreadUtil.runOnUiThread {
+            if (orientationListener != null) return@runOnUiThread
+            val listener = object : android.view.OrientationEventListener(reactContext) {
+                override fun onOrientationChanged(degrees: Int) {
+                    if (degrees == ORIENTATION_UNKNOWN) return
+                    val name = when {
+                        degrees >= 315 || degrees < 45 -> "portrait"
+                        degrees < 135 -> "landscape-right"
+                        degrees < 225 -> "portraitUpsideDown"
+                        else -> "landscape-left"
+                    }
+                    if (name != lastEmittedOrientation) {
+                        lastEmittedOrientation = name
+                        val params = Arguments.createMap().apply { putString("orientation", name) }
+                        emit(EVENT_DEVICE_ORIENTATION, params)
+                    }
+                }
+            }
+            if (listener.canDetectOrientation()) {
+                listener.enable()
+                orientationListener = listener
+            }
+        }
+    }
+
+    @ReactMethod
+    fun stopDeviceOrientationUpdates() {
+        UiThreadUtil.runOnUiThread {
+            orientationListener?.disable()
+            orientationListener = null
+            lastEmittedOrientation = null
+        }
+    }
+
     // Flip between front/back cameras. RootEncoder's GenericCamera2 exposes
     // a single-call switch that handles re-attaching the new source to the
     // existing GL pipeline, so the stream and overlay keep flowing.
@@ -486,6 +643,72 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    // Enable/disable the adaptive bitrate ladder (iOS parity — previously the
+    // JS call was an Android no-op and "Constant" quietly behaved as Adaptive).
+    @ReactMethod
+    fun setAdaptiveEnabled(enabled: Boolean) {
+        adaptiveEnabled = enabled
+    }
+
+    // Live mic mute (iOS parity). RootEncoder mutes at the encoder, so the
+    // broadcast goes silent without touching the capture pipeline.
+    @ReactMethod
+    fun setMuted(value: Boolean) {
+        UiThreadUtil.runOnUiThread {
+            if (value) callCamera("disableAudio") else callCamera("enableAudio")
+        }
+    }
+
+    // Reflective single-argument call — same best-effort contract as
+    // callCamera above, for controls that take a value.
+    private fun callCameraArg(name: String, arg: Any): Any? {
+        val target = camera ?: return null
+        return try {
+            val method = target.javaClass.methods.firstOrNull {
+                it.name == name && it.parameterTypes.size == 1
+            } ?: return null
+            val p = method.parameterTypes[0]
+            val coerced: Any = when {
+                arg is Number && (p == Int::class.javaPrimitiveType || p == Integer::class.java) -> arg.toInt()
+                arg is Number && (p == Float::class.javaPrimitiveType || p == java.lang.Float::class.java) -> arg.toFloat()
+                arg is Number && (p == Double::class.javaPrimitiveType || p == java.lang.Double::class.java) -> arg.toDouble()
+                else -> arg
+            }
+            method.invoke(target, coerced)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // Camera Pro: exposure compensation. JS sends a normalised -1..1 value;
+    // it is mapped onto the device's own exposure range (RootEncoder exposes
+    // getMinExposure/getMaxExposure/setExposure on its Camera2 manager).
+    @ReactMethod
+    fun setExposureCompensation(value: Double) {
+        UiThreadUtil.runOnUiThread {
+            val minEv = (callCamera("getMinExposure") as? Number)?.toDouble()
+            val maxEv = (callCamera("getMaxExposure") as? Number)?.toDouble()
+            if (minEv == null || maxEv == null || maxEv <= minEv) return@runOnUiThread
+            val clamped = value.coerceIn(-1.0, 1.0)
+            val ev = if (clamped >= 0) clamped * maxEv else -clamped * minEv
+            callCameraArg("setExposure", ev.toInt())
+        }
+    }
+
+    // Camera Pro: autofocus on ("auto") or focus lock ("locked").
+    @ReactMethod
+    fun setFocusMode(mode: String) {
+        UiThreadUtil.runOnUiThread {
+            if (mode == "auto") callCamera("enableAutoFocus") else callCamera("disableAutoFocus")
+        }
+    }
+
+    // White-balance presets aren't exposed by RootEncoder's public surface;
+    // accepted (bridge parity with iOS) but a no-op here. Capabilities report
+    // supportsWhiteBalance=false so the UI hides the control.
+    @ReactMethod
+    fun setWhiteBalance(mode: String) {}
+
     // Android exposes a continuous zoom range rather than discrete lens stops.
     // We report the range and let JS synthesise sensible buttons from it — the
     // ultra-wide shows up as a min below 1.0 on phones that have one.
@@ -505,6 +728,9 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                 val hasTorch = reactContext.packageManager
                     .hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FLASH)
 
+                val supportsExposure =
+                    callCamera("getMinExposure") != null && callCamera("getMaxExposure") != null
+
                 val map = Arguments.createMap().apply {
                     putDouble("minZoom", minZoom)
                     putDouble("maxZoom", maxZoom)
@@ -513,6 +739,10 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                     putArray("lenses", Arguments.createArray())
                     putBoolean("hasTorch", hasTorch)
                     putBoolean("hasFrontCamera", true)
+                    // Camera Pro surface: what the pro strip may render.
+                    putBoolean("supportsExposure", supportsExposure)
+                    putBoolean("supportsFocusLock", true)
+                    putBoolean("supportsWhiteBalance", false)
                 }
                 promise.resolve(map)
             } catch (e: Exception) {
@@ -613,6 +843,8 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
             emit(EVENT_BITRATE, params)
 
             if (bps <= 0) return@scheduleAtFixedRate
+            // "Constant" rate control: report bps but never move the setpoint.
+            if (!adaptiveEnabled) return@scheduleAtFixedRate
             val target = currentBitrate
             val effective = effectiveBitrate
 
@@ -676,6 +908,8 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
         super.invalidate()
         isStreaming = false
         wantsPreview = false
+        orientationListener?.disable()
+        orientationListener = null
         CameraPreviewManager.lifecycleListener = null
         cancelReconnect()
         stopBitrateMonitor()

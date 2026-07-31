@@ -2,26 +2,31 @@ import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   ActivityIndicator,
   Animated,
+  Image,
   Modal,
   ScrollView,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import CameraPreviewView from './CameraPreviewView';
 import {ensureStreamPermissions} from './permissions';
 import useStreaming from './useStreaming';
 import useCameraGestures from './useCameraGestures';
+import useDeviceOrientation from './useDeviceOrientation';
 import {PlatformGlyph} from './platformIcons';
 import {SPORTS, getSport} from './scoring';
 import {ORIENTATION, ORIENTATION_META, videoDimensions, aspectFor} from './orientation';
 import {DEFAULT_OVERLAY_POSITION} from './overlayPosition';
 import {switchCamera, setTorch, getCameraCapabilities} from './StreamingBridge';
 import {deriveLensStops, formatLens} from './cameraLenses';
-import {listReadyDestinations, resolveIngest} from './destination';
-import {prewarmYouTube} from './youtubeLive';
+import CameraProStrip from './CameraProStrip';
+import {listReadyDestinations, beginIngest} from './destination';
+import {prewarmYouTube, listUpcomingBroadcasts} from './youtubeLive';
+import {launchImageLibrary} from 'react-native-image-picker';
 import {
   SEVERITY,
   worst,
@@ -33,14 +38,19 @@ import {
   invalidateProbe,
 } from './preflight';
 import {getViewfinderPrefs, setViewfinderPref} from './viewfinderPrefs';
+import {
+  BITRATE_OPTIONS,
+  RESOLUTION_OPTIONS,
+  FPS_OPTIONS,
+  QUALITY_OPTIONS,
+  resolutionByLabel,
+} from './qualityOptions';
 import {impactMedium, notifySuccess} from './haptics';
-import {listTemplates} from '../templates/data';
 import {getPreferences} from '../../utils/preferences';
 import {
   LiveIcon,
   CheckIcon,
   SwitchCameraIcon,
-  VideoIcon,
   SlidersIcon,
   FlashlightIcon,
   SignalIcon,
@@ -48,6 +58,8 @@ import {
   BatteryIcon,
   ThermometerIcon,
   ChevronRightIcon,
+  EditIcon,
+  GlobeIcon,
   dialog,
 } from '../../components/ui';
 import styles from './GoLiveScreen.styles';
@@ -75,10 +87,11 @@ import styles from './GoLiveScreen.styles';
 // The camera is live BEFORE any of that is settled, because framing the court
 // is the thing you actually do first — and a black rectangle would make the
 // screen feel like a form.
-const RESOLUTIONS = {'720p': {width: 1280, height: 720}, '1080p': {width: 1920, height: 1080}};
 
 // Breathing room above the frame guide and between it and the control panel.
-const GUIDE_TOP_PAD = 10;
+// Top pad clears the floating Advanced button so the guide's corner ticks
+// never collide with it.
+const GUIDE_TOP_PAD = 58;
 const GUIDE_BOTTOM_GAP = 12;
 
 // How often the cheap device readings refresh while the tab is on screen.
@@ -118,7 +131,8 @@ export default function GoLiveScreen({navigation}) {
   // preview handed into a landscape broadcast still rotates correctly.
   const handingOverRef = useRef(false);
 
-  // Which control sheet is open: 'sport' | 'format' | 'destination' | null.
+  // Which control sheet is open:
+  // 'sport' | 'format' | 'destination' | 'title' | null.
   const [sheet, setSheet] = useState(null);
   const [readinessOpen, setReadinessOpen] = useState(false);
 
@@ -126,16 +140,49 @@ export default function GoLiveScreen({navigation}) {
   const [cameraDenied, setCameraDenied] = useState(false);
   const [permsGranted, setPermsGranted] = useState(true);
   const [sport, setSport] = useState('padel');
-  const [orientation, setOrientation] = useState(ORIENTATION.LANDSCAPE);
+  // Format MODE: 'auto' (PRISM-style — the broadcast matches how the phone is
+  // physically held at go-live) or an explicit orientation override.
+  const [formatMode, setFormatMode] = useState('auto');
   const [destinations, setDestinations] = useState(undefined); // undefined = still checking
   const [destination, setDestination] = useState(null);
   const [prefs, setPrefs] = useState(null);
-  const [streamCount, setStreamCount] = useState(null);
   const [preparing, setPreparing] = useState(false);
 
   // Camera hardware + toggles.
   const [caps, setCaps] = useState(null);
   const [torchOn, setTorchOn] = useState(false);
+  // Camera Pro strip (manual EV / focus / white balance). cameraGen remounts
+  // the strip after a flip, because flipping resets the device's own state.
+  const [proOpen, setProOpen] = useState(false);
+  const [cameraGen, setCameraGen] = useState(0);
+
+  // Format & Quality — per-stream encode settings, remembered silently between
+  // sessions (viewfinderPrefs) and seeded from the Settings defaults the first
+  // time. PRISM-style: the chip states the current value, the sheet changes it.
+  const [resLabel, setResLabel] = useState('720p');
+  const [fps, setFps] = useState(30);
+  const [bitrate, setBitrate] = useState(2_500_000);
+  const [adaptive, setAdaptive] = useState(true);
+  const [recordLocally, setRecordLocally] = useState(false);
+
+  // Broadcast title. Empty string = use the generated default; the operator's
+  // override lives only for this session (a stale "Semifinal!" title reused a
+  // week later would be worse than the default).
+  const [titleOverride, setTitleOverride] = useState('');
+  const [titleDraft, setTitleDraft] = useState('');
+  // YouTube broadcast metadata (PRISM's per-platform details sheet):
+  // description, privacy, optional custom thumbnail, and the option to attach
+  // to a broadcast already scheduled in YouTube Studio instead of creating one.
+  const [ytDescription, setYtDescription] = useState('');
+  const [ytPrivacy, setYtPrivacy] = useState('public');
+  const [ytThumbnailUri, setYtThumbnailUri] = useState(null);
+  const [ytSchedules, setYtSchedules] = useState(null); // null = not loaded
+  const [ytSchedulesLoading, setYtSchedulesLoading] = useState(false);
+  const [ytSelectedBroadcast, setYtSelectedBroadcast] = useState(null);
+  // Which mode the details sheet shows: create a fresh broadcast, or stream
+  // into one scheduled in YouTube Studio. An explicit switch — mixing both on
+  // one scroll was confusing operators.
+  const [detailsTab, setDetailsTab] = useState('new'); // 'new' | 'scheduled'
 
   // Pre-flight readings.
   const [network, setNetwork] = useState(null);
@@ -153,15 +200,58 @@ export default function GoLiveScreen({navigation}) {
     [],
   );
 
-  const resolution = RESOLUTIONS[prefs?.defaultResolution] || RESOLUTIONS['720p'];
+  // Physical hold, from the raw sensor (works with the system rotation lock
+  // on). Only sensed while this tab is focused.
+  const isFocused = useIsFocused();
+  const device = useDeviceOrientation(isFocused);
+
+  // The EFFECTIVE broadcast orientation everything downstream renders and
+  // encodes: in Auto mode it follows the hold live (the frame guide flips as
+  // the phone turns); a manual override pins it.
+  const orientation =
+    formatMode === 'auto'
+      ? device.isLandscape
+        ? ORIENTATION.LANDSCAPE
+        : ORIENTATION.PORTRAIT
+      : formatMode;
+
+  // Which SIDE the live screen locks to (and the encoder captures in) — a
+  // landscape broadcast follows the hand that holds it, so the console comes
+  // up right-side-up whichever way round the phone is.
+  const interfaceOrientation =
+    orientation === ORIENTATION.PORTRAIT
+      ? 'portrait'
+      : device.orientation.startsWith('landscape')
+      ? device.orientation
+      : 'landscape-right';
+
+  const resolution = resolutionByLabel(resLabel);
   const dims = videoDimensions(resolution, orientation);
-  const targetBitrate = prefs?.defaultBitrate ?? 2_500_000;
+  const targetBitrate = bitrate;
+
+  const defaultTitle = `${getSport(sport).label} — Stream Castly`;
+  const streamTitle = titleOverride.trim() || defaultTitle;
+  const isYouTube = destination?.platform.id === 'youtube';
+  // Selecting a scheduled broadcast pre-fills the editable fields (see
+  // pickYtBroadcast), so the field values are always what will go out.
+  const shownTitle = streamTitle;
 
   const gestures = useCameraGestures({
     minZoom: caps?.minZoom ?? 1,
     maxZoom: Math.min(caps?.maxZoom ?? 5, 10),
   });
   const lensStops = useMemo(() => deriveLensStops(caps), [caps]);
+
+  // Counter-rotate the control glyphs so they stay upright in the operator's
+  // hands while the layout itself stays portrait — exactly what the iOS
+  // Camera app does instead of rotating its whole UI.
+  const glyphRotation =
+    device.orientation === 'landscape-right'
+      ? '90deg'
+      : device.orientation === 'landscape-left'
+      ? '-90deg'
+      : '0deg';
+  const glyphRot = {transform: [{rotate: glyphRotation}]};
 
   // ── Camera lifecycle ────────────────────────────────────────────────────
   // Live preview while this tab is focused; handed back when it isn't, so the
@@ -172,6 +262,9 @@ export default function GoLiveScreen({navigation}) {
       // Re-arm on every focus: coming back from the live screen must once
       // again release the camera when the user leaves for a normal tab.
       handingOverRef.current = false;
+      // Clear the press-acknowledgement state left on by handleGoLive (it
+      // persists through the push so the button never looks dead).
+      setPreparing(false);
       (async () => {
         const {granted} = await ensureStreamPermissions();
         if (cancelled) return;
@@ -222,9 +315,20 @@ export default function GoLiveScreen({navigation}) {
         // have to say so again this Saturday.
         const nextSport = SPORTS[vf.sport] ? vf.sport : SPORTS[p.defaultSport] ? p.defaultSport : 'padel';
         setSport(nextSport);
-        if (vf.orientation === ORIENTATION.PORTRAIT || vf.orientation === ORIENTATION.LANDSCAPE) {
-          setOrientation(vf.orientation);
+        if (
+          vf.orientation === ORIENTATION.PORTRAIT ||
+          vf.orientation === ORIENTATION.LANDSCAPE ||
+          vf.orientation === 'auto'
+        ) {
+          setFormatMode(vf.orientation);
         }
+
+        // Quality: what the viewfinder last used, else the Settings default.
+        setResLabel(vf.resolution || p.defaultResolution || '720p');
+        setFps(parseInt(vf.fps, 10) || 30);
+        setBitrate(parseInt(vf.bitrate, 10) || p.defaultBitrate || 2_500_000);
+        setAdaptive(vf.adaptive !== '0');
+        setRecordLocally(vf.recordLocally === '1');
 
         const ready = await listReadyDestinations(vf.platform || p.defaultPlatform);
         if (cancelled) return;
@@ -236,13 +340,6 @@ export default function GoLiveScreen({navigation}) {
         // round trip. Fire-and-forget: failures surface properly at go-live.
         if (ready.some(d => d.platform.id === 'youtube')) {
           prewarmYouTube();
-        }
-
-        try {
-          const rows = await listTemplates();
-          if (!cancelled) setStreamCount(rows.length);
-        } catch {
-          if (!cancelled) setStreamCount(null);
         }
       })();
       return () => {
@@ -316,6 +413,21 @@ export default function GoLiveScreen({navigation}) {
   const configured = !!destination;
   const checking = destinations === undefined;
 
+  // One caption under the broadcast title: where it goes and how it's shared.
+  const privacyLabel =
+    {public: 'Public', unlisted: 'Unlisted', private: 'Private'}[ytPrivacy] || 'Public';
+  const destCaption = checking
+    ? 'Checking destinations…'
+    : !configured
+    ? 'Tap to connect a destination'
+    : isYouTube && ytSelectedBroadcast
+    ? `${destination.platform.label} · Scheduled broadcast`
+    : isYouTube
+    ? `${destination.platform.label} · ${privacyLabel}`
+    : destination.account?.name
+    ? `${destination.platform.label} · ${destination.account.name}`
+    : destination.platform.label;
+
   // ── Frame guide geometry ────────────────────────────────────────────────
   // THE BROADCAST FRAME: the exact region of the sensor that will be encoded,
   // drawn over the preview. A phone screen is ~19.5:9, so a 16:9 stream crops
@@ -344,6 +456,7 @@ export default function GoLiveScreen({navigation}) {
       // Flipping to the front camera kills the torch — reflect that in the UI.
       setTorchOn(false);
       await switchCamera();
+      setCameraGen(g => g + 1);
       const c = await getCameraCapabilities();
       if (c) setCaps(c);
     } catch (e) {
@@ -365,17 +478,111 @@ export default function GoLiveScreen({navigation}) {
     setSheet(null);
   }, []);
 
+  // Keeps the sheet open: format and quality are adjusted together, and the
+  // choice is visible immediately on the chips (and on the frame guide).
   const pickOrientation = useCallback(o => {
-    setOrientation(o);
+    setFormatMode(o);
     setViewfinderPref('orientation', o);
-    setSheet(null);
   }, []);
 
   const pickDestination = useCallback(d => {
     setDestination(d);
     setViewfinderPref('platform', d.platform.id);
+    // A scheduled broadcast belongs to a YouTube account; it can't follow a
+    // destination change. Clearing it also resets the pre-filled fields.
+    setYtSelectedBroadcast(prev => {
+      if (prev) {
+        setTitleOverride('');
+        setTitleDraft('');
+        setYtDescription('');
+        setYtPrivacy('public');
+      }
+      return null;
+    });
     setSheet(null);
   }, []);
+
+  const loadYtSchedules = useCallback(async () => {
+    setYtSchedulesLoading(true);
+    try {
+      const items = await listUpcomingBroadcasts();
+      setYtSchedules(items);
+    } catch {
+      setYtSchedules([]);
+    } finally {
+      setYtSchedulesLoading(false);
+    }
+  }, []);
+
+  const pickYtThumbnail = useCallback(async () => {
+    try {
+      const res = await launchImageLibrary({mediaType: 'photo', selectionLimit: 1});
+      const uri = res?.assets?.[0]?.uri;
+      if (uri) setYtThumbnailUri(uri);
+    } catch {}
+  }, []);
+
+  // Selecting a scheduled broadcast loads ITS metadata into the editors —
+  // whatever the fields say at go-live is what gets written back to it.
+  // Deselecting returns the fields to their defaults so a schedule's title
+  // can't leak into a fresh broadcast.
+  const pickYtBroadcast = useCallback(b => {
+    setYtSelectedBroadcast(b);
+    if (b) {
+      setTitleOverride(b.title);
+      setTitleDraft(b.title);
+      setYtDescription(b.description || '');
+      setYtPrivacy(b.privacy || 'public');
+    } else {
+      setTitleOverride('');
+      setTitleDraft('');
+      setYtDescription('');
+      setYtPrivacy('public');
+    }
+  }, []);
+
+  // Quality rows keep the sheet open — the operator usually adjusts more than
+  // one of them, and the rows show their selection state immediately.
+  const pickResolution = useCallback(label => {
+    setResLabel(label);
+    setViewfinderPref('resolution', label);
+  }, []);
+
+  const pickFps = useCallback(value => {
+    setFps(value);
+    setViewfinderPref('fps', value);
+  }, []);
+
+  const pickBitrate = useCallback(value => {
+    setBitrate(value);
+    setViewfinderPref('bitrate', value);
+  }, []);
+
+  const pickAdaptive = useCallback(value => {
+    setAdaptive(value);
+    setViewfinderPref('adaptive', value ? '1' : '0');
+  }, []);
+
+  const pickRecordLocally = useCallback(value => {
+    setRecordLocally(value);
+    setViewfinderPref('recordLocally', value ? '1' : '0');
+  }, []);
+
+  const openTitleSheet = useCallback(() => {
+    setTitleDraft(titleOverride);
+    setDetailsTab(ytSelectedBroadcast ? 'scheduled' : 'new');
+    setSheet('title');
+    // Load the Studio schedules once per session, lazily, only when the sheet
+    // can actually show them.
+    if (destination?.platform.id === 'youtube' && ytSchedules === null) {
+      loadYtSchedules();
+    }
+  }, [titleOverride, ytSelectedBroadcast, destination, ytSchedules, loadYtSchedules]);
+
+  const commitTitle = useCallback(() => {
+    setTitleOverride(titleDraft);
+    setSheet(null);
+  }, [titleDraft]);
 
   // Everything the live screen needs, assembled here rather than collected by a
   // form. Mirrors the payload StreamSetupScreen builds, minus the fields that
@@ -387,13 +594,15 @@ export default function GoLiveScreen({navigation}) {
       watchUrl,
       streamConfig: {
         ...dims,
-        fps: 30,
+        fps,
         bitrate: targetBitrate,
-        adaptive: true,
+        adaptive,
+        recordLocally,
         audioSampleRate: 44100,
         audioBitrate: 128000,
         secondaryUrls: [],
       },
+      broadcastTitle: shownTitle,
       teamA: 'TEAM A',
       teamB: 'TEAM B',
       sport,
@@ -412,7 +621,7 @@ export default function GoLiveScreen({navigation}) {
       // for a second press of a button the user already pressed here.
       autoStart: true,
     }),
-    [dims, targetBitrate, sport, destination, prefs],
+    [dims, targetBitrate, fps, adaptive, recordLocally, shownTitle, sport, destination, prefs],
   );
 
   const handleGoLive = useCallback(async () => {
@@ -431,16 +640,26 @@ export default function GoLiveScreen({navigation}) {
 
     setPreparing(true);
     impactMedium();
+    if (__DEV__) {
+      global.__goLiveT0 = Date.now();
+      console.log('[golive] 0ms — GO LIVE pressed');
+    }
     try {
-      // The network step: creates the YouTube broadcast / reads the Twitch key.
-      // Seconds, and fallible — hence the button's own busy state rather than a
-      // blocking spinner over the viewfinder.
-      const ingest = await resolveIngest({
+      // PIPELINED: the network step (create the YouTube broadcast / read the
+      // Twitch key) is kicked off but NOT awaited. The live screen collects
+      // it via takePendingIngest() and resolves it under its orientation
+      // notice + 3-2-1 ceremony — the seconds the operator watches anyway.
+      // Waiting here meant a 5–15s "PREPARING…" freeze before anything moved.
+      beginIngest({
         platformId: destination.platform.id,
         auth: destination.auth,
-        title: `${getSport(sport).label} — Stream Castly`,
+        title: streamTitle,
+        description: ytDescription,
+        privacy: ytPrivacy,
+        existingBroadcastId: isYouTube ? ytSelectedBroadcast?.id ?? null : null,
+        thumbnailUri: isYouTube ? ytThumbnailUri : null,
         height: Math.min(dims.width, dims.height),
-        fps: 30,
+        fps,
       });
       notifySuccess();
       // Set BEFORE navigating: the blur cleanup fires as part of this
@@ -452,18 +671,29 @@ export default function GoLiveScreen({navigation}) {
       // in StreamScreen). Pre-rotating from here was tried and hit a
       // react-native-screens sizing bug — a screen pushed into an
       // already-landscape world gets portrait layout dimensions from Fabric.
-      navigation.navigate('Stream', buildStreamParams(ingest));
+      navigation.navigate('Stream', {
+        ...buildStreamParams({rtmpUrl: null, watchUrl: null}),
+        // Which way the live screen locks (side-aware for landscape) — with
+        // Auto format this equals how the phone is ALREADY held, so the lock
+        // rotates nothing the user can see.
+        interfaceOrientation,
+        ingestPending: true,
+      });
+      if (__DEV__) {
+        console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — navigate dispatched`);
+      }
+      // NOTE: `preparing` is deliberately NOT reset here. It stays on until
+      // this screen blurs (the focus effect below re-arms it), so the button
+      // acknowledges the press for however long the push takes instead of
+      // looking dead.
     } catch (e) {
-      dialog.alert(
-        `${destination.platform.label} error`,
-        e?.message || 'Could not prepare the broadcast. Check your connection and try again.',
-      );
-    } finally {
       setPreparing(false);
+      throw e;
     }
   }, [
-    configured, cameraDenied, preparing, destination, sport, dims,
-    navigation, buildStreamParams,
+    configured, cameraDenied, preparing, destination, streamTitle, fps, dims,
+    isYouTube, ytDescription, ytPrivacy, ytSelectedBroadcast, ytThumbnailUri,
+    interfaceOrientation, navigation, buildStreamParams,
   ]);
 
   // The escape hatch to the full form, carrying everything already decided so
@@ -477,10 +707,12 @@ export default function GoLiveScreen({navigation}) {
         videoWidth: dims.width,
         videoHeight: dims.height,
         videoBitrate: targetBitrate,
+        videoFps: fps,
+        adaptive,
         streamPlatform: destination?.platform.id,
       },
     });
-  }, [navigation, sport, dims, targetBitrate, destination]);
+  }, [navigation, sport, dims, targetBitrate, fps, adaptive, destination]);
 
   const ctaLabel = preparing ? 'PREPARING…' : configured ? 'GO LIVE' : 'CONNECT';
 
@@ -582,6 +814,20 @@ export default function GoLiveScreen({navigation}) {
           exposure off this. */}
       <View style={styles.scrimTop} pointerEvents="none" />
 
+      {/* Advanced setup — the escape hatch to the full form (teams, simulcast,
+          hand-tuned encode). A quiet corner control: everything the common
+          path needs lives in the broadcast card below. */}
+      <TouchableOpacity
+        onPress={handleAdvanced}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Advanced setup"
+        style={[styles.topBtn, {top: insets.top + 8}]}>
+        <View style={glyphRot}>
+          <SlidersIcon size={18} color="#F5F8FB" />
+        </View>
+      </TouchableOpacity>
+
       {/* Camera rail — flip, torch and the real lens set, thumb-reachable on
           the right edge and clear of the frame guide. */}
       {frameReady && (
@@ -592,7 +838,9 @@ export default function GoLiveScreen({navigation}) {
             accessibilityRole="button"
             accessibilityLabel="Switch camera"
             style={styles.railBtn}>
-            <SwitchCameraIcon size={18} color="#F5F8FB" />
+            <View style={glyphRot}>
+              <SwitchCameraIcon size={18} color="#F5F8FB" />
+            </View>
           </TouchableOpacity>
 
           {caps?.hasTorch ? (
@@ -603,7 +851,9 @@ export default function GoLiveScreen({navigation}) {
               accessibilityState={{selected: torchOn}}
               accessibilityLabel={torchOn ? 'Turn off torch' : 'Turn on torch'}
               style={[styles.railBtn, torchOn && styles.railBtnOn]}>
-              <FlashlightIcon size={17} color={torchOn ? '#FFFFFF' : '#F5F8FB'} />
+              <View style={glyphRot}>
+                <FlashlightIcon size={17} color={torchOn ? '#FFFFFF' : '#F5F8FB'} />
+              </View>
             </TouchableOpacity>
           ) : null}
 
@@ -619,11 +869,23 @@ export default function GoLiveScreen({navigation}) {
                     accessibilityState={{selected: on}}
                     accessibilityLabel={`Zoom ${f}x`}
                     style={[styles.railBtn, on && styles.railBtnOn]}>
-                    <Text style={[styles.railText, on && styles.railTextOn]}>{formatLens(f)}</Text>
+                    <Text style={[styles.railText, on && styles.railTextOn, glyphRot]}>
+                      {formatLens(f)}
+                    </Text>
                   </TouchableOpacity>
                 );
               })
             : null}
+
+          <TouchableOpacity
+            onPress={() => setProOpen(v => !v)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{expanded: proOpen}}
+            accessibilityLabel="Manual camera controls"
+            style={[styles.railBtn, proOpen && styles.railBtnOn]}>
+            <Text style={[styles.railText, proOpen && styles.railTextOn, glyphRot]}>PRO</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -631,6 +893,7 @@ export default function GoLiveScreen({navigation}) {
       <View
         style={styles.bottom}
         onLayout={e => setPanelH(e.nativeEvent.layout.height)}>
+        {proOpen ? <CameraProStrip key={cameraGen} caps={caps} /> : null}
         <ReadinessStrip
           checks={checks}
           overall={overall}
@@ -643,81 +906,102 @@ export default function GoLiveScreen({navigation}) {
           }}
         />
 
-        {/* Compact status bar. Each chip states the CURRENT value and opens a
-            sheet to change it — the screen shows what is set, not every way to
-            set it. Permanent pickers cost a third of the viewfinder to answer
-            questions the operator has usually already answered. */}
-        <View style={styles.chipBar}>
-          <ControlChip
-            label={configured ? destination.platform.label : 'No destination'}
-            caption="Destination"
-            warn={!configured && !checking}
-            busy={checking}
-            glyph={
-              configured ? <PlatformGlyph platform={destination.platform.id} size={16} /> : null
-            }
-            onPress={() => setSheet('destination')}
-          />
-          <ControlChip
-            label={SPORTS[sport]?.label}
-            caption="Sport"
-            onPress={() => setSheet('sport')}
-          />
-          <ControlChip
-            label={ORIENTATION_META[orientation].ratio}
-            caption={prefs?.defaultResolution || '720p'}
-            onPress={() => setSheet('format')}
-          />
-        </View>
-
-        {/* Primary flanked by secondaries: the CTA keeps the centre and the
-            full visual weight. */}
-        <View style={styles.actionRow}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => navigation.navigate('Templates')}
-            accessibilityRole="button"
-            accessibilityLabel="Saved streams"
-            style={styles.sideBtn}>
-            <VideoIcon size={20} color="#F5F8FB" />
-            {streamCount ? (
-              <View style={styles.sideBadge}>
-                <Text style={styles.sideBadgeText}>{streamCount > 9 ? '9+' : streamCount}</Text>
+        {/* The broadcast card — ONE surface stating everything that will go
+            out: where (destination + account/privacy), what it's called, and
+            the technical spec. Each region opens the sheet that changes it.
+            Replaces the old title-box + three bordered chips, which stacked
+            four competing surfaces and buried the camera. */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setSheet('destination')}
+              accessibilityRole="button"
+              accessibilityLabel={`Destination: ${destCaption}. Change`}
+              style={styles.destTap}>
+              <View style={[styles.destTile, !configured && !checking && styles.destTileWarn]}>
+                {checking ? (
+                  <ActivityIndicator size="small" color="#8A97A5" />
+                ) : configured ? (
+                  <PlatformGlyph platform={destination.platform.id} size={20} />
+                ) : (
+                  <GlobeIcon size={18} color="#F59E0B" />
+                )}
               </View>
-            ) : null}
-          </TouchableOpacity>
+              <View style={styles.cardHeaderText}>
+                <Text style={styles.cardTitle} numberOfLines={1}>
+                  {shownTitle}
+                </Text>
+                <Text
+                  style={[
+                    styles.cardCaption,
+                    !configured && !checking && styles.cardCaptionWarn,
+                  ]}
+                  numberOfLines={1}>
+                  {destCaption}
+                </Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={openTitleSheet}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Edit broadcast details"
+              style={styles.cardEdit}>
+              <EditIcon size={15} color="#C5CFD9" />
+            </TouchableOpacity>
+          </View>
 
-          <TouchableOpacity
-            activeOpacity={0.9}
-            onPress={handleGoLive}
-            disabled={preparing}
-            accessibilityRole="button"
-            accessibilityLabel={configured ? 'Go live' : 'Connect a destination'}
-            accessibilityState={{disabled: preparing, busy: preparing}}
-            style={[
-              styles.cta,
-              configured ? styles.ctaLive : styles.ctaSetup,
-              preparing && styles.ctaBusy,
-            ]}>
-            {preparing ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <LiveIcon size={20} color={configured ? '#FFFFFF' : '#0B0E13'} />
-            )}
-            <Text style={[styles.ctaText, !configured && !preparing && styles.ctaTextSetup]}>
-              {ctaLabel}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.cardDivider} />
 
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleAdvanced}
-            accessibilityRole="button"
-            accessibilityLabel="Advanced setup"
-            style={styles.sideBtn}>
-            <SlidersIcon size={20} color="#F5F8FB" />
-          </TouchableOpacity>
+          <View style={styles.specRow}>
+            <SpecCell
+              value={SPORTS[sport]?.label}
+              caption="Sport"
+              onPress={() => setSheet('sport')}
+            />
+            <View style={styles.specDivider} />
+            <SpecCell
+              value={
+                formatMode === 'auto'
+                  ? `Auto · ${ORIENTATION_META[orientation].ratio}`
+                  : ORIENTATION_META[orientation].ratio
+              }
+              caption="Format"
+              onPress={() => setSheet('format')}
+            />
+            <View style={styles.specDivider} />
+            <SpecCell
+              value={`${resLabel} · ${fps}fps`}
+              caption="Quality"
+              onPress={() => setSheet('format')}
+            />
+          </View>
         </View>
+
+        {/* One primary action, full width. The saved-streams shortcut this row
+            used to carry is the Streams tab; Advanced moved to the top corner. */}
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={handleGoLive}
+          disabled={preparing}
+          accessibilityRole="button"
+          accessibilityLabel={configured ? 'Go live' : 'Connect a destination'}
+          accessibilityState={{disabled: preparing, busy: preparing}}
+          style={[
+            styles.cta,
+            configured ? styles.ctaLive : styles.ctaSetup,
+            preparing && styles.ctaBusy,
+          ]}>
+          {preparing ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <LiveIcon size={20} color={configured ? '#FFFFFF' : '#0B0E13'} />
+          )}
+          <Text style={[styles.ctaText, !configured && !preparing && styles.ctaTextSetup]}>
+            {ctaLabel}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       <ControlSheet visible={sheet === 'sport'} title="Sport" onClose={() => setSheet(null)}>
@@ -731,28 +1015,216 @@ export default function GoLiveScreen({navigation}) {
         ))}
       </ControlSheet>
 
-      <ControlSheet visible={sheet === 'format'} title="Format" onClose={() => setSheet(null)}>
-        {[ORIENTATION.LANDSCAPE, ORIENTATION.PORTRAIT].map(o => {
-          const d = videoDimensions(resolution, o);
-          return (
-            <SheetRow
-              key={o}
-              label={`${ORIENTATION_META[o].label} · ${ORIENTATION_META[o].ratio}`}
-              sub={`${d.width}×${d.height} — ${ORIENTATION_META[o].blurb}`}
-              selected={orientation === o}
-              onPress={() => pickOrientation(o)}
+      <ControlSheet
+        visible={sheet === 'format'}
+        title="Format & quality"
+        onClose={() => setSheet(null)}>
+        {/* Chip groups, one line per decision — the old build stacked 13
+            full-width rows here and the sheet became a scroll marathon. */}
+        <Text style={styles.sheetSection}>Orientation</Text>
+        <ChipGroup
+          options={[
+            {value: 'auto', label: 'Auto'},
+            ...[ORIENTATION.LANDSCAPE, ORIENTATION.PORTRAIT].map(o => ({
+              value: o,
+              label: `${ORIENTATION_META[o].label} ${ORIENTATION_META[o].ratio}`,
+            })),
+          ]}
+          selected={formatMode}
+          onSelect={pickOrientation}
+        />
+        <Text style={styles.sheetNote}>
+          {formatMode === 'auto'
+            ? `Matches how you're holding the phone — right now that's ` +
+              `${ORIENTATION_META[orientation].label.toLowerCase()} ` +
+              `${ORIENTATION_META[orientation].ratio}. Works even with the ` +
+              `system rotation lock on.`
+            : orientation === ORIENTATION.LANDSCAPE
+            ? "Hold the phone sideways when you go live — the broadcast " +
+              "rotates, this screen doesn't."
+            : ORIENTATION_META[ORIENTATION.PORTRAIT].blurb}
+        </Text>
+
+        <Text style={styles.sheetSection}>Resolution</Text>
+        <ChipGroup
+          options={RESOLUTION_OPTIONS.map(r => ({value: r.label, label: r.label}))}
+          selected={resLabel}
+          onSelect={pickResolution}
+        />
+
+        <Text style={styles.sheetSection}>Frame rate</Text>
+        <ChipGroup
+          options={FPS_OPTIONS.map(f => ({value: f.value, label: f.label}))}
+          selected={fps}
+          onSelect={pickFps}
+        />
+
+        <Text style={styles.sheetSection}>Bitrate</Text>
+        <ChipGroup
+          options={BITRATE_OPTIONS.map(b => ({value: b.value, label: b.label}))}
+          selected={bitrate}
+          onSelect={pickBitrate}
+        />
+
+        <Text style={styles.sheetSection}>Rate control</Text>
+        <ChipGroup
+          options={QUALITY_OPTIONS.map(q => ({value: q.value, label: q.label}))}
+          selected={adaptive}
+          onSelect={pickAdaptive}
+        />
+        <Text style={styles.sheetNote}>
+          {QUALITY_OPTIONS.find(q => q.value === adaptive)?.sublabel}
+        </Text>
+
+        <Text style={styles.sheetSection}>Recording</Text>
+        <SheetRow
+          label="Save video after streaming"
+          sub="Keep a local copy of the broadcast in your photo library"
+          selected={recordLocally}
+          onPress={() => pickRecordLocally(!recordLocally)}
+        />
+      </ControlSheet>
+
+      <ControlSheet
+        visible={sheet === 'title'}
+        title="Broadcast details"
+        onClose={commitTitle}>
+        {/* Two explicit modes instead of one long mixed scroll: either this
+            go-live creates a fresh broadcast, or it streams into (and edits)
+            one already scheduled in YouTube Studio. */}
+        {isYouTube ? (
+          <View style={styles.segmentBar}>
+            <SegmentBtn
+              label="New stream"
+              on={detailsTab === 'new'}
+              onPress={() => {
+                setDetailsTab('new');
+                if (ytSelectedBroadcast) pickYtBroadcast(null);
+              }}
             />
-          );
-        })}
-        {orientation === ORIENTATION.LANDSCAPE ? (
-          // The one thing the frame guide cannot deliver on: this tab is
-          // portrait-locked, so a landscape broadcast is being framed on a
-          // phone held upright. Say so rather than let the guide imply
-          // otherwise.
-          <Text style={styles.sheetNote}>
-            Hold the phone sideways when you go live — the broadcast rotates,
-            this screen doesn't.
-          </Text>
+            <SegmentBtn
+              label="Scheduled"
+              on={detailsTab === 'scheduled'}
+              onPress={() => {
+                setDetailsTab('scheduled');
+                if (ytSchedules === null) loadYtSchedules();
+              }}
+            />
+          </View>
+        ) : null}
+
+        {isYouTube && detailsTab === 'scheduled' ? (
+          <>
+            {ytSchedulesLoading ? (
+              <View style={styles.sheetBusyRow}>
+                <ActivityIndicator size="small" color="#8A97A5" />
+                <Text style={styles.sheetNote}>Loading your schedules…</Text>
+              </View>
+            ) : (ytSchedules || []).length === 0 ? (
+              <Text style={styles.sheetNote}>
+                Nothing scheduled on this channel. Plan a broadcast in YouTube
+                Studio and it will appear here — or switch to New stream.
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.sheetNote}>
+                  Pick the Studio broadcast to stream into. You can adjust its
+                  details below — changes are saved to it when you go live.
+                </Text>
+                {(ytSchedules || []).map(b => (
+                  <SheetRow
+                    key={b.id}
+                    label={b.title}
+                    sub={
+                      b.scheduledStartTime
+                        ? new Date(b.scheduledStartTime).toLocaleString()
+                        : b.privacy
+                    }
+                    selected={ytSelectedBroadcast?.id === b.id}
+                    onPress={() => pickYtBroadcast(b)}
+                  />
+                ))}
+              </>
+            )}
+          </>
+        ) : null}
+
+        {/* The editable fields. In New-stream mode they define the broadcast
+            to create; in Scheduled mode they appear once a broadcast is
+            picked, pre-filled with its current values. */}
+        {!isYouTube || detailsTab === 'new' || ytSelectedBroadcast ? (
+          <>
+            <Text style={styles.sheetSection}>Title</Text>
+            <TextInput
+              value={titleDraft}
+              onChangeText={setTitleDraft}
+              placeholder={defaultTitle}
+              placeholderTextColor="#5C6773"
+              returnKeyType="done"
+              onSubmitEditing={commitTitle}
+              maxLength={100}
+              style={styles.titleInput}
+              accessibilityLabel="Broadcast title"
+            />
+            {isYouTube ? (
+              <>
+                <Text style={styles.sheetSection}>Description</Text>
+                <TextInput
+                  value={ytDescription}
+                  onChangeText={setYtDescription}
+                  placeholder="Optional — shown under the video on YouTube"
+                  placeholderTextColor="#5C6773"
+                  multiline
+                  maxLength={5000}
+                  style={[styles.titleInput, styles.descInput]}
+                  accessibilityLabel="Broadcast description"
+                />
+
+                <Text style={styles.sheetSection}>Privacy</Text>
+                <ChipGroup
+                  options={[
+                    {value: 'public', label: 'Public'},
+                    {value: 'unlisted', label: 'Unlisted'},
+                    {value: 'private', label: 'Private'},
+                  ]}
+                  selected={ytPrivacy}
+                  onSelect={setYtPrivacy}
+                />
+                <Text style={styles.sheetNote}>
+                  {ytPrivacy === 'public'
+                    ? 'Anyone can find and watch.'
+                    : ytPrivacy === 'unlisted'
+                    ? 'Only people with the link can watch.'
+                    : 'Only you and accounts you choose can watch.'}
+                </Text>
+
+                <Text style={styles.sheetSection}>Thumbnail</Text>
+                <SheetRow
+                  label={ytThumbnailUri ? 'Change thumbnail' : 'Add a custom thumbnail'}
+                  sub="Needs a verified YouTube channel to apply"
+                  glyph={
+                    ytThumbnailUri ? (
+                      <Image source={{uri: ytThumbnailUri}} style={styles.thumbPreview} />
+                    ) : null
+                  }
+                  trailing={<ChevronRightIcon size={18} color="#8A97A5" />}
+                  onPress={pickYtThumbnail}
+                />
+                {ytThumbnailUri ? (
+                  <SheetRow
+                    label="Remove thumbnail"
+                    trailing={<View />}
+                    onPress={() => setYtThumbnailUri(null)}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <Text style={styles.sheetNote}>
+                Shown as the stream title on your destination. Leave empty to
+                use the default.
+              </Text>
+            )}
+          </>
         ) : null}
       </ControlSheet>
 
@@ -827,7 +1299,7 @@ function ReadinessStrip({checks, overall, probing, expanded, onToggle, onRecheck
     : `${issues.length} things to check before you go live`;
 
   return (
-    <View style={styles.readiness}>
+    <View style={[styles.readiness, expanded && styles.readinessExpanded]}>
       <TouchableOpacity
         activeOpacity={0.85}
         onPress={onToggle}
@@ -880,25 +1352,63 @@ function ReadinessStrip({checks, overall, probing, expanded, onToggle, onRecheck
   );
 }
 
-// A status chip: states the current value, opens the sheet that changes it.
-// Value first, label second — you read this to confirm, not to navigate.
-function ControlChip({label, caption, glyph, warn, busy, onPress}) {
+// A spec cell: states the current value over its field name, opens the sheet
+// that changes it. Three of these share one surface separated by hairlines —
+// a spec strip, not a row of buttons, so the card reads as one object.
+function SpecCell({value, caption, onPress}) {
   return (
     <TouchableOpacity
-      activeOpacity={0.85}
+      activeOpacity={0.75}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${caption}: ${label}`}
-      style={[styles.chip, warn && styles.chipWarn]}>
-      <View style={styles.chipTop}>
-        {busy ? <ActivityIndicator size="small" color="#C5CFD9" /> : glyph}
-        <Text style={[styles.chipValue, warn && styles.chipValueWarn]} numberOfLines={1}>
-          {label}
-        </Text>
-      </View>
-      <Text style={styles.chipCaption} numberOfLines={1}>
+      accessibilityLabel={`${caption}: ${value}. Change`}
+      style={styles.specCell}>
+      <Text style={styles.specValue} numberOfLines={1}>
+        {value}
+      </Text>
+      <Text style={styles.specCaption} numberOfLines={1}>
         {caption}
       </Text>
+    </TouchableOpacity>
+  );
+}
+
+// Horizontal choice chips — a one-line option group for sheets. Radio
+// semantics: exactly one selected.
+function ChipGroup({options, selected, onSelect}) {
+  return (
+    <View style={styles.chipGroup} accessibilityRole="radiogroup">
+      {options.map(o => {
+        const on = o.value === selected;
+        return (
+          <TouchableOpacity
+            key={String(o.value)}
+            onPress={() => onSelect(o.value)}
+            activeOpacity={0.85}
+            accessibilityRole="radio"
+            accessibilityState={{selected: on}}
+            accessibilityLabel={o.label}
+            style={[styles.choiceChip, on && styles.choiceChipOn]}>
+            <Text style={[styles.choiceChipText, on && styles.choiceChipTextOn]}>
+              {o.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+// A two-way segmented switch for the details sheet's modes.
+function SegmentBtn({label, on, onPress}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      accessibilityRole="tab"
+      accessibilityState={{selected: on}}
+      style={[styles.segmentBtn, on && styles.segmentBtnOn]}>
+      <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -918,6 +1428,11 @@ function ControlSheet({visible, title, onClose, children}) {
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <View style={styles.sheetRoot}>
         <TouchableOpacity activeOpacity={1} style={styles.sheetBackdrop} onPress={onClose} />
+        {/* NO KeyboardAvoidingView here. KAV inside a Modal holds a stale
+            keyboard offset after dismissal (classic RN bug), which left the
+            whole sheet floating mid-screen with the GO LIVE button peeking
+            under it. The sheet stays anchored to the bottom edge and the
+            ScrollView shifts focused inputs above the keyboard instead. */}
         <View style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 14)}]}>
           <View style={styles.grabber} />
           <View style={styles.sheetHead}>
@@ -928,6 +1443,9 @@ function ControlSheet({visible, title, onClose, children}) {
           </View>
           <ScrollView
             bounces={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            showsVerticalScrollIndicator={false}
             style={styles.sheetScroll}
             contentContainerStyle={styles.sheetScrollContent}>
             {children}

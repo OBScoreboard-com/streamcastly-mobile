@@ -64,6 +64,14 @@
 	<string>Stream Castly needs microphone access to include audio in your stream.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Stream Castly needs photo library access so you can pick team logos for your scoreboard.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Stream Castly saves a copy of your broadcast to your photo library when "Save video after streaming" is on.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Stream Castly uses the local network in development builds to load the latest app code from the Metro bundler on your computer.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_http._tcp</string>
+	</array>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIAppFonts</key>

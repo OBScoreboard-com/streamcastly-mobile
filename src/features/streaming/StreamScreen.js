@@ -20,6 +20,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import StreamingBridge from './StreamingBridge';
+import { takePendingIngest } from './destination';
 import { ensureStreamPermissions, showStreamPermissionAlert } from './permissions';
 import { useFocusEffect } from '@react-navigation/native';
 import CameraPreviewView from './CameraPreviewView';
@@ -37,7 +38,7 @@ import { saveMatch } from '../history/data';
 import { setTemplateStatus, setTemplateFlags } from '../templates/data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
 import { anchorStyle } from './overlayPosition';
-import { ORIENTATION, orientationOf, aspectFor, orientationNotice, screenOrientation } from './orientation';
+import { ORIENTATION, orientationOf, aspectFor, screenOrientation } from './orientation';
 import {
   useOverlayStack,
   useStackCapture,
@@ -49,6 +50,12 @@ import {
 } from './overlays';
 import ScoringToast from './ScoringToast';
 import ReconnectNotice from './ReconnectNotice';
+import AudioLevelMeter from './AudioLevelMeter';
+import CameraProStrip from './CameraProStrip';
+import useLiveChat from './chat/useLiveChat';
+import LiveChatFeed from './chat/LiveChatFeed';
+import { deriveLensStops, formatLens } from './cameraLenses';
+import { readDeviceStatus } from './preflight';
 import { scorePointHaptic } from './haptics';
 import {SAMPLE_FLAG_A, SAMPLE_FLAG_B} from '../../assets/sample';
 import {
@@ -72,6 +79,8 @@ import {
   LayersIcon,
   EditIcon,
   RepeatIcon,
+  BatteryIcon,
+  MegaphoneIcon,
   dialog,
 } from '../../components/ui';
 import ManualScoreSheet from './ManualScoreSheet';
@@ -95,8 +104,17 @@ const TEARDOWN_GRACE_MS = 400;
 export default function StreamScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const {
-    rtmpUrl,
-    watchUrl,
+    rtmpUrl: routeRtmpUrl,
+    watchUrl: routeWatchUrl,
+    // True when GoLive navigated here IMMEDIATELY and the ingest URL is still
+    // being resolved (see destination.beginIngest). The ceremony runs while
+    // it completes; startStream waits on it.
+    ingestPending = false,
+    // Side-aware lock target from the viewfinder ('portrait' |
+    // 'landscape-left' | 'landscape-right'). With Auto format this is the way
+    // the phone is ALREADY held, so locking rotates nothing visible. Legacy
+    // paths pass none and fall back to the frame-size derivation.
+    interfaceOrientation = null,
     streamConfig,
     teamA,
     teamB,
@@ -129,6 +147,48 @@ export default function StreamScreen({ route, navigation }) {
     autoStart = false,
   } = route.params || {};
   const isCommon = streamType === 'common' || !!commonConfig;
+
+  // Ingest resolution (pipelined go-live). When ingestPending, the promise
+  // started on the viewfinder is collected here; rtmpUrl/watchUrl flow from
+  // state so every existing consumer below keeps working unchanged.
+  const [ingest, setIngest] = useState({rtmpUrl: routeRtmpUrl ?? null, watchUrl: routeWatchUrl ?? null});
+  const [ingestError, setIngestError] = useState(null);
+  const pendingIngestRef = useRef(null);
+  useEffect(() => {
+    if (__DEV__ && global.__goLiveT0) {
+      console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — StreamScreen mounted`);
+    }
+    if (!ingestPending) return undefined;
+    const promise = takePendingIngest();
+    if (!promise) {
+      // Remounted after the promise was already consumed (e.g. back and
+      // forward again) — there is nothing to wait for.
+      setIngestError('The broadcast was not prepared. Go back and press GO LIVE again.');
+      return undefined;
+    }
+    pendingIngestRef.current = promise;
+    let alive = true;
+    promise
+      .then(r => {
+        if (__DEV__ && global.__goLiveT0) {
+          console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — ingest resolved`);
+        }
+        if (alive) setIngest({rtmpUrl: r.rtmpUrl, watchUrl: r.watchUrl ?? null});
+      })
+      .catch(e => {
+        if (__DEV__ && global.__goLiveT0) {
+          console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — ingest FAILED: ${e?.message}`);
+        }
+        if (alive) setIngestError(e?.message || 'Could not prepare the broadcast.');
+      });
+    return () => {
+      alive = false;
+    };
+    // Route params are fixed for this screen's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const rtmpUrl = ingest.rtmpUrl;
+  const watchUrl = ingest.watchUrl;
   // Sport metadata drives every operator-facing label so the console reads
   // correctly for all five sports. Tennis-style sports (padel, tennis) count
   // points → games → sets; rally-point sports (badminton, pickleball, table
@@ -185,8 +245,43 @@ export default function StreamScreen({ route, navigation }) {
   const {
     status, bitrate, duration, error, fatalError, thermalThrottle,
     reconnectAttempt, reconnectMax, connectionResult, reconnectNow,
+    audioLevel, recordingResult,
     startPreview, startStream, stopStream, updateOverlay,
   } = useStreaming();
+
+  // "Save video after streaming" outcome — arrives shortly after the stream
+  // stops, once the file is finalised and handed to the photo library.
+  useEffect(() => {
+    if (!recordingResult) return;
+    if (recordingResult.success) {
+      dialog.alert(
+        'Recording saved',
+        'A copy of your broadcast is in your photo library.',
+      );
+    } else if (recordingResult.message) {
+      dialog.alert('Recording not saved', recordingResult.message);
+    }
+  }, [recordingResult]);
+
+  // Battery for the console status row — a broadcast is exactly the situation
+  // where the operator can't pull the phone out to check. Polled slowly; the
+  // reading is cheap but it never changes fast enough to matter.
+  const [battery, setBattery] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    const read = async () => {
+      const s = await readDeviceStatus();
+      if (!cancelled && s.batteryLevel != null) {
+        setBattery({level: s.batteryLevel, charging: !!s.batteryCharging});
+      }
+    };
+    read();
+    const id = setInterval(read, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, []);
 
   const {
     state: score,
@@ -374,15 +469,11 @@ export default function StreamScreen({ route, navigation }) {
   const [isCourtSwapped, setIsCourtSwapped] = useState(false);
   const [streamEnded, setStreamEnded] = useState(false);
   // 3-2-1 go-live countdown (null = not counting). Ending spinner overlay
-  // during teardown. Both are pure-UI overlays over the frozen feed.
+  // during teardown. Both are pure-UI overlays over the frozen feed. The
+  // countdown caption carries the orientation reminder (the encoder is
+  // configured once at startStream — RTMP cannot renegotiate frame size, so
+  // the orientation is locked from here on and the caption says so).
   const [countdown, setCountdown] = useState(null);
-  // Pre-flight orientation notice, shown for a beat before the 3-2-1. The lock
-  // is the thing worth stating: the encoder is configured once at startStream
-  // and RTMP cannot renegotiate frame size, so rotating mid-broadcast would
-  // letterbox or break every viewer's player. Saying so here — while backing
-  // out is still free — is what makes the hard lock read as deliberate rather
-  // than as the app refusing to rotate.
-  const [preflight, setPreflight] = useState(null);
   const [ending, setEnding] = useState(false);
   // True from screen focus until the native preview reports back that the
   // capture session is running. Drives the "Starting camera…" placeholder so
@@ -633,16 +724,34 @@ export default function StreamScreen({ route, navigation }) {
     const lockNow = async () => {
       if (orientationLockedRef.current) return;
       orientationLockedRef.current = true;
-      await StreamingBridge.lockOrientation(screenOrientation(streamOrientation));
+      await StreamingBridge.lockOrientation(
+        interfaceOrientation || screenOrientation(streamOrientation),
+      );
       if (alive) setOrientationSettled(true);
     };
     const unsub = navigation.addListener('transitionEnd', e => {
-      if (!e?.data?.closing) lockNow();
+      if (!e?.data?.closing) {
+        if (__DEV__ && global.__goLiveT0) {
+          console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — transitionEnd`);
+        }
+        lockNow();
+      }
     });
+    // Fallback ONLY for animation-less entries (no transition events at all).
+    // It must never fire while a push animation is in flight: rotating
+    // mid-transition is the measured ~9s main-thread freeze. Since go-live
+    // now navigates instantly (ingest resolves in the background), the push
+    // can START later than 800ms after mount on a busy first render — so the
+    // moment a real transition begins, the fallback is cancelled and
+    // transitionEnd owns the lock.
     const fallback = setTimeout(lockNow, 800);
+    const unsubStart = navigation.addListener('transitionStart', e => {
+      if (!e?.data?.closing) clearTimeout(fallback);
+    });
     return () => {
       alive = false;
       unsub();
+      unsubStart();
       clearTimeout(fallback);
     };
     // streamOrientation derives from route params — fixed for this screen's life.
@@ -667,8 +776,34 @@ export default function StreamScreen({ route, navigation }) {
   // closed over previewLayout = {0, 0} forever and the tap-to-focus branch,
   // guarded by `previewLayout.width > 0`, could never run. The hook reads
   // layout from a ref at gesture time instead, so there is nothing to go stale.
-  const gestures = useCameraGestures({ minZoom: 1, maxZoom: 5 });
+  // Camera capabilities — drives the lens rail, torch visibility and the
+  // Camera Pro strip. Re-read after every flip (front/back differ on all
+  // three), and bump cameraGen so the Pro strip remounts: flipping resets the
+  // device's own exposure/focus/WB and the chips must agree.
+  const [camCaps, setCamCaps] = useState(null);
+  const [cameraGen, setCameraGen] = useState(0);
+  const [proOpen, setProOpen] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    StreamingBridge.getCameraCapabilities().then(c => {
+      if (!cancelled && c) setCamCaps(c);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const gestures = useCameraGestures({
+    minZoom: camCaps?.minZoom ?? 1,
+    maxZoom: Math.min(camCaps?.maxZoom ?? 5, 10),
+  });
   const zoomFactor = gestures.zoom;
+  // Real optical stops when the hardware reports them; the historical digital
+  // presets otherwise (old binaries resolve capabilities as null).
+  const lensStops = useMemo(() => {
+    const stops = deriveLensStops(camCaps);
+    return stops.length > 1 ? stops : [1.0, 1.5, 2.5];
+  }, [camCaps]);
 
   const handleZoomPreset = useCallback((factor) => {
     gestures.applyZoom(factor);
@@ -680,6 +815,9 @@ export default function StreamScreen({ route, navigation }) {
       // Flipping to the front camera kills the torch — reflect that in the UI.
       setTorchOn(false);
       await StreamingBridge.switchCamera();
+      setCameraGen(g => g + 1);
+      const c = await StreamingBridge.getCameraCapabilities();
+      if (c) setCamCaps(c);
     } catch (e) {
       dialog.alert('Switch failed', e?.message || 'Could not switch camera');
     }
@@ -688,6 +826,17 @@ export default function StreamScreen({ route, navigation }) {
   // Live quick toggles — mic mute + torch ("flash").
   const [muted, setMuted] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
+
+  // Operator-facing live chat (YouTube polling / Twitch anonymous IRC).
+  // Off by default — chat costs API quota on YouTube, so it only runs while
+  // the operator actually shows it.
+  const chatSupported = platform === 'youtube' || platform === 'twitch';
+  const [chatOpen, setChatOpen] = useState(false);
+  const chat = useLiveChat({
+    platform,
+    watchUrl,
+    enabled: chatOpen && chatSupported,
+  });
   const handleToggleMute = useCallback(() => {
     setMuted(m => {
       const next = !m;
@@ -869,7 +1018,7 @@ export default function StreamScreen({ route, navigation }) {
   }, [overlayHash, captureAndPushOverlay, hasStack]);
 
   const handleStart = useCallback(async () => {
-    if (!rtmpUrl) {
+    if (!rtmpUrl && !pendingIngestRef.current) {
       dialog.alert('Error', 'No RTMP URL configured.');
       return;
     }
@@ -877,6 +1026,9 @@ export default function StreamScreen({ route, navigation }) {
     if (!granted) {
       showStreamPermissionAlert(neverAskAgain);
       return;
+    }
+    if (__DEV__ && global.__goLiveT0) {
+      console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — ceremony starts (handleStart)`);
     }
     setStreamEnded(false);
     setFinalDuration(0);
@@ -890,18 +1042,29 @@ export default function StreamScreen({ route, navigation }) {
     // START CONNECTING NOW, behind the ceremony — not after it. RTMP connect
     // plus encoder prep costs one to two seconds, and running it under the
     // notice + 3-2-1 (which the user is watching anyway) is what makes "1"
-    // mean live instead of "now we start connecting". startStream never
-    // rejects (useStreaming converts failures into ERROR status), so the
-    // ceremony can't blow up mid-countdown — a connect error simply surfaces
-    // through the usual error UI when the overlay clears.
-    const connecting = startStream(rtmpUrl, streamConfig);
-    // State the orientation lock, then count down. Order matters: the notice is
-    // information you might act on (back out and re-pick), the countdown is the
-    // beat in which you lift the phone and frame the court.
-    setPreflight(orientationNotice(streamOrientation));
-    await new Promise(resolve => setTimeout(resolve, 1200));
-    setPreflight(null);
-    // 3-2-1 countdown before publishing (PRISM 3305/3321), then go live.
+    // mean live instead of "now we start connecting". On the pipelined path
+    // the ingest URL itself is still resolving — await it here, still behind
+    // the ceremony, so the YouTube round trips and the countdown share the
+    // same wall clock. startStream never rejects (useStreaming converts
+    // failures into ERROR status); an ingest failure surfaces through the
+    // ingestError overlay when the ceremony clears.
+    const connecting = (async () => {
+      let url = rtmpUrl;
+      if (!url && pendingIngestRef.current) {
+        try {
+          const r = await pendingIngestRef.current;
+          url = r.rtmpUrl;
+        } catch (e) {
+          return; // ingestError state (set by the collect effect) shows the overlay
+        }
+      }
+      if (url) await startStream(url, streamConfig);
+    })();
+    // One 3-second ceremony, PRISM cadence: the 3-2-1 countdown carries the
+    // orientation reminder as its caption. The separate 1.2s notice phase
+    // before the countdown was pure added latency — the same information
+    // reads fine on the countdown overlay while the operator lifts and
+    // frames the phone.
     await new Promise(resolve => {
       let n = 3;
       setCountdown(n);
@@ -918,13 +1081,16 @@ export default function StreamScreen({ route, navigation }) {
       setTimeout(tick, 1000);
     });
     await connecting;
+    if (__DEV__ && global.__goLiveT0) {
+      console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — ceremony done, encoder started`);
+    }
     // Push initial overlay
     if (hasStack) {
       captureStackNow();
     } else {
       captureAndPushOverlay();
     }
-  }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay, hasStack, captureStackNow, sourceTemplateId, streamOrientation]);
+  }, [rtmpUrl, streamConfig, startStream, captureAndPushOverlay, hasStack, captureStackNow, sourceTemplateId]);
 
   // Auto-start for streams launched straight from the Go Live viewfinder.
   //
@@ -936,7 +1102,11 @@ export default function StreamScreen({ route, navigation }) {
   const autoStartedRef = useRef(false);
   useEffect(() => {
     if (!autoStart || autoStartedRef.current) return;
-    if (cameraStarting || !rtmpUrl) return;
+    // Pipelined path: the ceremony may start while the ingest URL is still
+    // resolving (handleStart awaits it behind the countdown) — but never
+    // start a ceremony into a broadcast that already failed to prepare.
+    if (ingestError) return;
+    if (cameraStarting || (!rtmpUrl && !ingestPending)) return;
     // Wait for the screen to be pushed, rotated and SETTLED before starting
     // the ceremony. The camera is warm on this path, so without this gate the
     // notice/countdown rendered inside the push+rotation window — see the
@@ -947,7 +1117,7 @@ export default function StreamScreen({ route, navigation }) {
     if (cameraFailed) return;
     autoStartedRef.current = true;
     handleStart();
-  }, [autoStart, cameraStarting, cameraFailed, rtmpUrl, orientationSettled, handleStart]);
+  }, [autoStart, cameraStarting, cameraFailed, rtmpUrl, ingestPending, ingestError, orientationSettled, handleStart]);
 
   const handleStop = useCallback(async () => {
     dialog.alert('End Stream', 'Stop the live stream?', [
@@ -1151,6 +1321,9 @@ export default function StreamScreen({ route, navigation }) {
 
       {/* Scoring toast — controller-only, never burned into the stream. */}
       <ScoringToast event={lastEvent} teamA={teamA} teamB={teamB} rally={isRally} />
+
+      {/* Live chat — operator-only feed over the stage (never burned in). */}
+      {chatOpen ? <LiveChatFeed messages={chat.messages} status={chat.status} /> : null}
       </View>
 
       {/* ── RIGHT: control panel ──
@@ -1178,6 +1351,25 @@ export default function StreamScreen({ route, navigation }) {
           />
         </View>
         <Text style={styles.panelSport} numberOfLines={1}>{sportFormatLabel}</Text>
+
+        {/* Console status row: mic level (live only — the meter event starts
+            with the encoder) and battery. PRISM-style glanceables. */}
+        <View style={styles.panelStatusRow}>
+          <AudioLevelMeter level={audioLevel ?? 0} horizontal />
+          {battery ? (
+            <View style={styles.panelBattery}>
+              <BatteryIcon
+                size={14}
+                color={
+                  battery.charging ? '#3FB950' : battery.level <= 0.2 ? '#F23B47' : '#8A97A5'
+                }
+              />
+              <Text style={styles.panelBatteryText}>
+                {Math.round(battery.level * 100)}%
+              </Text>
+            </View>
+          ) : null}
+        </View>
 
         <ScrollView
           style={styles.panelScroll}
@@ -1236,13 +1428,15 @@ export default function StreamScreen({ route, navigation }) {
           <View style={styles.panelSection}>
             <Text style={styles.panelLabel}>CAMERA</Text>
             <View style={styles.panelIconRow}>
-              <TouchableOpacity
-                style={[styles.ctrlBtn, torchOn && styles.ctrlBtnActive]}
-                onPress={handleToggleFlash}
-                accessibilityRole="button"
-                accessibilityLabel="Toggle torch">
-                <FlashlightIcon size={18} color={torchOn ? '#0B0F14' : '#F4F2EE'} />
-              </TouchableOpacity>
+              {camCaps && !camCaps.hasTorch ? null : (
+                <TouchableOpacity
+                  style={[styles.ctrlBtn, torchOn && styles.ctrlBtnActive]}
+                  onPress={handleToggleFlash}
+                  accessibilityRole="button"
+                  accessibilityLabel="Toggle torch">
+                  <FlashlightIcon size={18} color={torchOn ? '#0B0F14' : '#F4F2EE'} />
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[styles.ctrlBtn, muted && styles.ctrlBtnDanger]}
                 onPress={handleToggleMute}
@@ -1263,7 +1457,7 @@ export default function StreamScreen({ route, navigation }) {
               </TouchableOpacity>
             </View>
             <View style={styles.panelZoomRow}>
-              {[1.0, 1.5, 2.5].map(factor => {
+              {lensStops.map(factor => {
                 const isSelected = Math.abs(zoomFactor - factor) < 0.1;
                 return (
                   <TouchableOpacity
@@ -1273,12 +1467,23 @@ export default function StreamScreen({ route, navigation }) {
                     accessibilityRole="button"
                     accessibilityLabel={`Zoom ${factor}x`}>
                     <Text style={[styles.zoomBtnText, isSelected && styles.zoomBtnTextActive]}>
-                      {factor}×
+                      {formatLens(factor)}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
+              <TouchableOpacity
+                onPress={() => setProOpen(v => !v)}
+                style={[styles.zoomBtn, proOpen && styles.zoomBtnActive]}
+                accessibilityRole="button"
+                accessibilityState={{expanded: proOpen}}
+                accessibilityLabel="Manual camera controls">
+                <Text style={[styles.zoomBtnText, proOpen && styles.zoomBtnTextActive]}>
+                  PRO
+                </Text>
+              </TouchableOpacity>
             </View>
+            {proOpen ? <CameraProStrip key={cameraGen} caps={camCaps} compact /> : null}
           </View>
         </ScrollView>
 
@@ -1422,6 +1627,12 @@ export default function StreamScreen({ route, navigation }) {
         onEditFlag={side => {
           setMoreOpen(false);
           setFlagPicker(side);
+        }}
+        showChat={chatSupported}
+        chatOpen={chatOpen}
+        onToggleChat={() => {
+          setChatOpen(v => !v);
+          setMoreOpen(false);
         }}
       />
 
@@ -1653,30 +1864,19 @@ export default function StreamScreen({ route, navigation }) {
         </View>
       )}
 
-      {/* Orientation lock notice — shares the countdown's scrim so the two read
-          as one pre-flight moment rather than two stacked dialogs. */}
-      {preflight != null && (
-        <View style={styles.countdownOverlay}>
-          <View
-            style={[
-              styles.preflightGlyph,
-              streamOrientation === ORIENTATION.PORTRAIT
-                ? styles.preflightGlyphTall
-                : styles.preflightGlyphWide,
-            ]}
-          />
-          <Text style={styles.preflightTitle}>{preflight.title}</Text>
-          <Text style={styles.preflightDetail}>{preflight.detail}</Text>
-        </View>
-      )}
-
-      {/* 3-2-1 go-live countdown — blocks the screen briefly before publish. */}
+      {/* 3-2-1 go-live countdown — blocks the screen briefly before publish.
+          Carries the orientation reminder as its caption (the old separate
+          notice phase cost 1.2s of pure wait). */}
       {countdown != null && (
         <View style={styles.countdownOverlay}>
           <View style={styles.countdownRing}>
             <Text style={styles.countdownText}>{countdown}</Text>
           </View>
-          <Text style={styles.countdownCaption}>Going live…</Text>
+          <Text style={styles.countdownCaption}>
+            {streamOrientation === ORIENTATION.PORTRAIT
+              ? 'Going live in portrait 9:16'
+              : 'Going live in 16:9 — hold your phone sideways'}
+          </Text>
         </View>
       )}
 
@@ -1687,6 +1887,28 @@ export default function StreamScreen({ route, navigation }) {
           <Text style={styles.endingText}>Ending live broadcast…</Text>
         </View>
       )}
+
+      {/* Ingest preparation failed (pipelined go-live): the YouTube/Twitch
+          round trips behind the ceremony came back with an error. There is
+          nothing to retry from here — the destination choices live on the
+          viewfinder — so the single action is back. */}
+      {ingestError && !streamEnded && !ending ? (
+        <View style={styles.errorOverlay}>
+          <View style={styles.errorIconWrap}>
+            <WifiOffIcon size={28} color="#F23B47" />
+          </View>
+          <Text style={styles.errorTitle}>Couldn't prepare the broadcast</Text>
+          <Text style={styles.errorMessage}>{ingestError}</Text>
+          <View style={styles.endedActions}>
+            <TouchableOpacity
+              style={[styles.endedBtn, styles.endedBtnSecondary]}
+              onPress={() => navigation.goBack()}>
+              <BackIcon size={16} color="#F4F2EE" />
+              <Text style={styles.endedBtnText}>BACK TO SETUP</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
 
       {/* Friendly retry when the broadcast was rejected (bad key / account). */}
       {fatalError && !streamEnded && !ending ? (
@@ -1784,7 +2006,7 @@ function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, on
 // the host screen allows — and StreamScreen is NO LONGER landscape-only: it
 // locks to the stream's own orientation, so portrait must be listed too or the
 // sheet silently fails to present in a portrait broadcast.
-function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore }) {
+function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore, showChat, chatOpen, onToggleChat }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -1831,6 +2053,15 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
               onClose();
             }}
           />
+
+          {showChat ? (
+            <SheetRow
+              icon={<MegaphoneIcon size={18} color="#fff" />}
+              label={chatOpen ? 'Hide live chat' : 'Show live chat'}
+              sub={chatOpen ? 'Remove the chat feed from your screen' : 'See viewer messages on your screen (not on stream)'}
+              onPress={onToggleChat}
+            />
+          ) : null}
 
           {showScoring ? (
             <>
@@ -2158,6 +2389,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.3,
   },
+  panelStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  panelBattery: {flexDirection: 'row', alignItems: 'center', gap: 4},
+  panelBatteryText: {color: '#8A97A5', fontSize: 11, fontWeight: '600'},
   panelScroll: {flex: 1},
   panelScrollContent: {gap: 16, paddingBottom: 8},
   panelSection: {gap: 8},
@@ -2632,25 +2871,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 18,
     zIndex: 110,
-  },
-  // A phone outline in the orientation about to be locked — recognised faster
-  // than the sentence under it is read.
-  preflightGlyph: {
-    borderWidth: 2.5,
-    borderColor: 'rgba(255,255,255,0.9)',
-    borderRadius: 9,
-  },
-  preflightGlyphWide: {width: 64, height: 38},
-  preflightGlyphTall: {width: 38, height: 64},
-  preflightTitle: {color: '#F5F8FB', fontSize: 21, fontWeight: '700', textAlign: 'center'},
-  preflightDetail: {
-    color: '#C5CFD9',
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-    marginTop: -6,
-    paddingHorizontal: 44,
-    maxWidth: 460,
   },
   countdownRing: {
     width: 116,

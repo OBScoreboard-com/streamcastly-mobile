@@ -19,21 +19,39 @@ const KEYS = {
   sport: `${NS}sport`,
   orientation: `${NS}orientation`,
   platform: `${NS}platform`,
+  // Format & Quality sheet choices. Stored as strings ('720p', '30',
+  // '2500000', '1'/'0'); GoLiveScreen parses them back on hydrate.
+  resolution: `${NS}resolution`,
+  fps: `${NS}fps`,
+  bitrate: `${NS}bitrate`,
+  adaptive: `${NS}adaptive`,
+  recordLocally: `${NS}recordLocally`,
+};
+
+const EMPTY = {
+  sport: null,
+  orientation: null,
+  platform: null,
+  resolution: null,
+  fps: null,
+  bitrate: null,
+  adaptive: null,
+  recordLocally: null,
 };
 
 export async function getViewfinderPrefs() {
   try {
     const entries = await AsyncStorage.multiGet(Object.values(KEYS));
     const raw = Object.fromEntries(entries);
-    return {
-      sport: raw[KEYS.sport] || null,
-      orientation: raw[KEYS.orientation] || null,
-      platform: raw[KEYS.platform] || null,
-    };
+    const out = {};
+    for (const [name, storageKey] of Object.entries(KEYS)) {
+      out[name] = raw[storageKey] || null;
+    }
+    return out;
   } catch {
     // A viewfinder that can't read its own last state is not an error worth
     // showing anyone — fall back to the caller's defaults.
-    return {sport: null, orientation: null, platform: null};
+    return {...EMPTY};
   }
 }
 

@@ -145,6 +145,8 @@ function renderInstance(item, inst, ctx, frameWidth, animated, orientation) {
   };
   // Marquee tickers scroll by `tick` on the burned copy (animated=false).
   if (item.marquee) props.tick = ctx.tick || 0;
+  // Live-clock graphics (match timer) read the shared match clock.
+  if (item.liveClock && ctx.clock != null) props.clock = ctx.clock;
   if (item.behaviour === 'timed') {
     const remaining = (Number(resolvedFields.countdownSeconds) || 0) - (ctx.tick || 0);
     if (remaining <= 0) return null; // countdown finished -> drop it

@@ -20,6 +20,8 @@ export const STREAM_EVENTS = {
   BITRATE_UPDATE: 'onBitrateUpdate',
   THERMAL_THROTTLE: 'onThermalThrottle',
   AUDIO_LEVEL: 'onAudioLevel',
+  RECORDING_SAVED: 'onRecordingSaved',
+  DEVICE_ORIENTATION: 'onDeviceOrientation',
 };
 
 /**
@@ -109,6 +111,14 @@ export function setMuted(value) {
   StreamingModule.setMuted(!!value);
 }
 
+// Arm/disarm "Save video after streaming". Call before startStream; the
+// recording starts with the first live frame, stops with the stream, and the
+// file lands in the photo library / gallery (emits onRecordingSaved).
+export function setLocalRecording(enabled) {
+  if (!StreamingModule || !StreamingModule.setLocalRecording) return;
+  StreamingModule.setLocalRecording(!!enabled);
+}
+
 // Toggle the back-camera torch ("flash"). No-op on older binaries.
 export function setTorch(on) {
   if (!StreamingModule || !StreamingModule.setTorch) return;
@@ -143,6 +153,30 @@ export function focusAt(x, y) {
 export function setZoom(factor) {
   if (!StreamingModule) return;
   StreamingModule.setZoom(factor);
+}
+
+// ── Camera Pro (manual controls) ──
+// All best-effort: no-ops on binaries or hardware without the control.
+// getCameraCapabilities reports supportsExposure / supportsFocusLock /
+// supportsWhiteBalance so the UI only renders what will actually work.
+
+// Exposure compensation, normalised -1..1 (0 = auto/neutral). Mapped onto the
+// device's own EV-bias range natively.
+export function setExposureCompensation(value) {
+  if (!StreamingModule || !StreamingModule.setExposureCompensation) return;
+  StreamingModule.setExposureCompensation(value);
+}
+
+// 'auto' (continuous AF) | 'locked' (hold focus where it is).
+export function setFocusMode(mode) {
+  if (!StreamingModule || !StreamingModule.setFocusMode) return;
+  StreamingModule.setFocusMode(mode);
+}
+
+// 'auto' | 'tungsten' | 'fluorescent' | 'daylight' | 'cloudy'.
+export function setWhiteBalance(mode) {
+  if (!StreamingModule || !StreamingModule.setWhiteBalance) return;
+  StreamingModule.setWhiteBalance(mode);
 }
 
 /**
@@ -200,6 +234,20 @@ export function lockOrientation(orientation) {
   return StreamingModule.lockOrientation(orientation).catch(() => {});
 }
 
+// Physical-hold sensing for "Auto" orientation. Emits onDeviceOrientation
+// with {orientation: 'portrait'|'landscape-left'|'landscape-right'|
+// 'portraitUpsideDown'|'unknown'} — from the raw sensor, so it works even
+// with the system rotation lock on. No-ops on older binaries.
+export function startDeviceOrientationUpdates() {
+  if (!StreamingModule || !StreamingModule.startDeviceOrientationUpdates) return;
+  StreamingModule.startDeviceOrientationUpdates();
+}
+
+export function stopDeviceOrientationUpdates() {
+  if (!StreamingModule || !StreamingModule.stopDeviceOrientationUpdates) return;
+  StreamingModule.stopDeviceOrientationUpdates();
+}
+
 export function addEventListener(event, callback) {
   if (!emitter) return {remove: () => {}};
   return emitter.addListener(event, callback);
@@ -214,12 +262,18 @@ export default {
   setOverlayPosition,
   setAdaptiveEnabled,
   setMuted,
+  setLocalRecording,
   setTorch,
   switchCamera,
   focusAt,
   setZoom,
+  setExposureCompensation,
+  setFocusMode,
+  setWhiteBalance,
   getCameraCapabilities,
   getDeviceStatus,
+  startDeviceOrientationUpdates,
+  stopDeviceOrientationUpdates,
   lockOrientation,
   addSecondaryDestination,
   addEventListener,

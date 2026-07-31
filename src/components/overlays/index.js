@@ -17,6 +17,7 @@ import MatchupPro from './MatchupPro';
 import MatchupSpotlight from './MatchupSpotlight';
 import {TickerTeal, TickerMono} from './ScrollingTicker';
 import {LiveInCounter} from './CounterOverlays';
+import {ClockBadge, MatchTimer} from './ClockOverlays';
 import StreamStartingCounter from './StreamStartingCounter';
 
 export const COMMON_OVERLAYS = [
@@ -176,6 +177,31 @@ export const COMMON_OVERLAYS = [
       {key: 'label', label: 'Label', type: 'text', default: 'LIVE IN:'},
       {key: 'countdownSeconds', label: 'Countdown (seconds)', type: 'number', default: 300},
     ],
+  },
+
+  // Clock / timer badges — PRISM-style live time overlays. `liveClock` folds
+  // the 1 Hz tick into the stack hash so the burned copy stays current.
+  {
+    id: 'clock-wall',
+    name: 'Clock (local time)',
+    component: ClockBadge,
+    anchor: 'top-right',
+    full: false,
+    behaviour: 'static',
+    liveClock: true,
+    themes: ['dark', 'light', 'accent'],
+    fields: [{key: 'label', label: 'Label (optional)', type: 'text', default: ''}],
+  },
+  {
+    id: 'clock-match',
+    name: 'Match Timer',
+    component: MatchTimer,
+    anchor: 'top-center',
+    full: false,
+    behaviour: 'static',
+    liveClock: true,
+    themes: ['dark', 'light', 'accent'],
+    fields: [{key: 'label', label: 'Label', type: 'text', default: 'MATCH TIME'}],
   },
 ];
 

@@ -76,14 +76,30 @@ export default StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 14,
+    paddingTop: 8,
+    // Clears the raised GO LIVE tab circle (22px above the bar edge) so the
+    // CTA never collides with it.
+    paddingBottom: 32,
     gap: 10,
     backgroundColor: 'rgba(8,11,15,0.88)',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)',
+  },
+
+  // Floating corner control over the viewfinder (Advanced setup).
+  topBtn: {
+    position: 'absolute',
+    left: 12,
+    width: 38,
+    height: 38,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(11,14,19,0.66)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
   },
   grabber: {
     alignSelf: 'center',
@@ -134,21 +150,23 @@ export default StyleSheet.create({
   railTextOn: {color: '#FFFFFF'},
 
   // ── Readiness strip ──
-  // One line collapsed, a short list expanded. It sits directly above the
-  // chips so the eye travels status -> settings -> action in one column.
+  // Collapsed it is a single quiet LINE (no box — boxes are spent on the
+  // broadcast card); expanded it gains a surface for the per-check list.
   readiness: {
     borderRadius: 12,
+    overflow: 'hidden',
+  },
+  readinessExpanded: {
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)',
-    overflow: 'hidden',
   },
   readinessHead: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
   },
   readinessDot: {width: 8, height: 8, borderRadius: 999},
   readinessText: {...type.caption, color: '#C5CFD9', flex: 1},
@@ -168,26 +186,58 @@ export default StyleSheet.create({
   recheck: {alignSelf: 'flex-start'},
   recheckText: {...type.caption, color: '#4DABF7', fontWeight: '600'},
 
-  // ── Control chips ──
-  chipBar: {flexDirection: 'row', gap: 8},
-  chip: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+  // ── Broadcast card ──
+  // ONE surface for everything the stream will be: destination + title on
+  // top, the technical spec strip below a hairline. The panel's only box, so
+  // the eye reads status line → card → CTA as three clean tiers.
+  card: {
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    gap: 2,
+    borderColor: 'rgba(255,255,255,0.10)',
+    overflow: 'hidden',
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  destTap: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10},
+  destTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
   },
   // Amber, not red: nothing is broken, something is missing. Red on this
   // screen means live.
-  chipWarn: {borderColor: '#F59E0B', backgroundColor: 'rgba(245,158,11,0.14)'},
-  chipTop: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  // Value first, caption under it — this is read to confirm, not to navigate.
-  chipValue: {...type.subStrong, color: '#F5F8FB', fontWeight: '700', flexShrink: 1},
-  chipValueWarn: {color: '#F59E0B'},
-  chipCaption: {...type.caption, color: '#8A97A5'},
+  destTileWarn: {borderColor: '#F59E0B', backgroundColor: 'rgba(245,158,11,0.14)'},
+  cardHeaderText: {flex: 1, gap: 1},
+  cardTitle: {...type.bodyStrong, color: '#F5F8FB'},
+  cardCaption: {...type.caption, color: '#8A97A5'},
+  cardCaptionWarn: {color: '#F59E0B'},
+  cardEdit: {
+    width: 30,
+    height: 30,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.07)',
+  },
+  cardDivider: {height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)'},
+
+  // Spec strip: three cells sharing the card, separated by hairlines.
+  specRow: {flexDirection: 'row', alignItems: 'stretch'},
+  specCell: {flex: 1, alignItems: 'center', paddingVertical: 9, gap: 1},
+  specDivider: {width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)'},
+  specValue: {...type.subStrong, color: '#F5F8FB', fontWeight: '700'},
+  specCaption: {...type.caption, color: '#8A97A5'},
 
   // ── Control sheets ──
   sheetRoot: {flex: 1, justifyContent: 'flex-end'},
@@ -209,6 +259,63 @@ export default StyleSheet.create({
   sheetTitle: {...type.heading, color: '#F5F8FB'},
   sheetDone: {...type.button, color: '#4DABF7'},
   sheetNote: {...type.caption, color: '#8A97A5', lineHeight: 17, paddingHorizontal: 4, paddingVertical: 6},
+  // Uppercase group label inside the Format & Quality sheet. letterSpacing
+  // stays within the type.status allowance (small caps rule).
+  sheetSection: {
+    ...type.status,
+    color: '#8A97A5',
+    paddingHorizontal: 4,
+    paddingTop: 10,
+    paddingBottom: 2,
+  },
+  titleInput: {
+    ...type.body,
+    color: '#F5F8FB',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  descInput: {minHeight: 76, textAlignVertical: 'top'},
+  thumbPreview: {width: 56, height: 32, borderRadius: 6, backgroundColor: '#000'},
+
+  // Choice chips — one-line option groups inside sheets.
+  chipGroup: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  choiceChip: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  choiceChipOn: {backgroundColor: 'rgba(28,126,214,0.22)', borderColor: '#4DABF7'},
+  choiceChipText: {...type.sub, color: '#C5CFD9', fontWeight: '600'},
+  choiceChipTextOn: {color: '#F5F8FB'},
+
+  // Segmented mode switch (Broadcast details: New stream | Scheduled).
+  segmentBar: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    padding: 3,
+    gap: 3,
+  },
+  segmentBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderRadius: 9,
+  },
+  segmentBtnOn: {backgroundColor: '#1C7ED6'},
+  segmentText: {...type.subStrong, color: '#8A97A5', fontWeight: '600'},
+  segmentTextOn: {color: '#FFFFFF'},
+
+  sheetBusyRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
   sheetRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -226,36 +333,9 @@ export default StyleSheet.create({
   sheetRowLabelOn: {color: '#F5F8FB'},
   sheetRowSub: {...type.caption, color: '#8A97A5'},
 
-  // ── Action row ──
-  actionRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  sideBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
-  sideBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    minWidth: 16,
-    height: 16,
-    paddingHorizontal: 4,
-    borderRadius: 999,
-    backgroundColor: '#1C7ED6',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sideBadgeText: {...type.status, color: '#FFFFFF'},
-
   // Soft rectangle, not a capsule — it's a button, and the pill shape is spent
-  // on the status dot above.
+  // on the status dot above. Full width: the one primary action on the screen.
   cta: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

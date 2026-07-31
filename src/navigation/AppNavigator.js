@@ -89,7 +89,8 @@ function GoLiveTabButton({ onPress, accessibilityState, children }) {
             shadowColor: t.shadow,
           },
         ]}>
-        {children}
+        {/* Icon only — rendering the default tab children here gave the
+            circle unbounded content and stretched it into a tall blob. */}
         <LiveIcon size={24} color="#FFFFFF" strokeWidth={2} />
       </TouchableOpacity>
     </View>
@@ -272,13 +273,15 @@ const styles = StyleSheet.create({
   splashLogo: { width: 120, height: 120, borderRadius: 28 },
   splashSpinner: { marginTop: 28 },
   goLiveSlot: { flex: 1 },
+  // A fixed 56px circle, risen just above the bar edge. Explicit size matters:
+  // without it the button sized itself from its content and rendered as a
+  // stretched capsule that collided with the viewfinder's GO LIVE row.
   goLiveBtn: {
     position: 'absolute',
     alignSelf: 'center',
-
-    top: -38,
-    // width: 58,
-    // height: 58,
+    top: -22,
+    width: 56,
+    height: 56,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
@@ -287,6 +290,5 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 10,
     elevation: 12,
-    padding: 20
   },
 });

@@ -28,6 +28,9 @@ export default function useStreaming() {
   const [thermalThrottle, setThermalThrottle] = useState(false);
   const [targetBitrate, setTargetBitrate] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
+  // Result of "Save video after streaming": null until a recording finishes,
+  // then {success, message} — the live screen turns it into a toast/dialog.
+  const [recordingResult, setRecordingResult] = useState(null);
   // Reconnect surface for the UI.
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   // Transient banner after a reconnect resolves: 'connected' | 'failed' | null.
@@ -232,6 +235,12 @@ export default function useStreaming() {
         const lvl = Number(data?.level) || 0;
         setAudioLevel(Math.max(0, Math.min(1, lvl)));
       }),
+      StreamingBridge.addEventListener(STREAM_EVENTS.RECORDING_SAVED, data => {
+        setRecordingResult({
+          success: !!data?.success,
+          message: data?.message || null,
+        });
+      }),
     ];
 
     return () => {
@@ -280,6 +289,11 @@ export default function useStreaming() {
       setReconnectAttempt(0);
       // Honor the "Adaptive | Constant" choice from setup (default adaptive).
       StreamingBridge.setAdaptiveEnabled(config?.adaptive !== false);
+      // Arm "Save video after streaming" BEFORE the encoder starts; the
+      // recording begins with the first live frame. Always called (with false
+      // when off) so a previous session's arm can never leak into this one.
+      setRecordingResult(null);
+      StreamingBridge.setLocalRecording(!!config?.recordLocally);
       await StreamingBridge.startStream(rtmpUrl, config);
     } catch (e) {
       setStatus(STREAM_STATUS.ERROR);
@@ -372,6 +386,7 @@ export default function useStreaming() {
     thermalThrottle,
     health,
     audioLevel,
+    recordingResult,
     isLive: status === STREAM_STATUS.LIVE,
     reconnectAttempt,
     reconnectMax: MAX_RECONNECT_ATTEMPTS,

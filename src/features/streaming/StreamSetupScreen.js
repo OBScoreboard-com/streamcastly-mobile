@@ -34,6 +34,12 @@ import {
   videoDimensions,
 } from './orientation';
 import {getPreferences} from '../../utils/preferences';
+import {
+  BITRATE_OPTIONS,
+  RESOLUTION_OPTIONS,
+  FPS_OPTIONS,
+  QUALITY_OPTIONS,
+} from './qualityOptions';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
@@ -81,28 +87,6 @@ function assembleCustomUrl(url, key, user, pass) {
   }
   return out;
 }
-
-const BITRATE_OPTIONS = [
-  {label: '1 Mbps', value: 1000000},
-  {label: '2.5 Mbps', value: 2500000},
-  {label: '4 Mbps', value: 4000000},
-  {label: '6 Mbps', value: 6000000},
-];
-
-const RESOLUTION_OPTIONS = [
-  {label: '720p', width: 1280, height: 720},
-  {label: '1080p', width: 1920, height: 1080},
-];
-
-const FPS_OPTIONS = [
-  {label: '30 fps', value: 30},
-  {label: '60 fps', value: 60},
-];
-
-const QUALITY_OPTIONS = [
-  {label: 'Adaptive', value: true, sublabel: 'Auto-lowers bitrate on weak networks'},
-  {label: 'Constant', value: false, sublabel: 'Hold the target bitrate'},
-];
 
 export default function StreamSetupScreen({route, navigation}) {
   const {palette: t} = useTheme();

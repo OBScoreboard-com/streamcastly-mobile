@@ -191,6 +191,47 @@ export function prewarmYouTube() {
   ensureToken().catch(() => {});
 }
 
+// A valid access token for auxiliary YouTube features (live chat polling).
+// Same refresh path as go-live; throws when not connected.
+export function getYouTubeAccessToken() {
+  return ensureToken();
+}
+
+// Resolve the active live-chat id for a video/broadcast. Empty until the
+// broadcast actually goes live, so callers retry.
+export async function getLiveChatId(videoId) {
+  const token = await ensureToken();
+  const json = await api(
+    token,
+    'GET',
+    `/videos?part=liveStreamingDetails&id=${encodeURIComponent(videoId)}`,
+  );
+  return json.items?.[0]?.liveStreamingDetails?.activeLiveChatId || null;
+}
+
+// One page of live chat messages. Returns {messages, nextPageToken,
+// pollingIntervalMillis} in the API's own shape, mapped down to what the chat
+// panel renders.
+export async function fetchLiveChatMessages(liveChatId, pageToken) {
+  const token = await ensureToken();
+  const page = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+  const json = await api(
+    token,
+    'GET',
+    `/liveChat/messages?liveChatId=${encodeURIComponent(liveChatId)}&part=snippet,authorDetails&maxResults=200${page}`,
+  );
+  return {
+    messages: (json.items || []).map(m => ({
+      id: m.id,
+      author: m.authorDetails?.displayName || 'viewer',
+      text: m.snippet?.displayMessage || '',
+      color: null,
+    })),
+    nextPageToken: json.nextPageToken || null,
+    pollingIntervalMillis: Number(json.pollingIntervalMillis) || 5000,
+  };
+}
+
 async function insertStream(token, title, height, fps) {
   const stream = await api(token, 'POST', '/liveStreams?part=snippet,cdn,contentDetails', {
     snippet: {title: title || 'Live stream'},
@@ -199,11 +240,14 @@ async function insertStream(token, title, height, fps) {
       resolution: pickResolution(height),
       frameRate: fps >= 60 ? '60fps' : '30fps',
     },
-    // Reusable: this stream (and its ingest URL) is cached on the connection
-    // and BOUND TO EVERY FUTURE BROADCAST instead of being recreated per
-    // go-live. One less network round trip on the GO LIVE press, and no more
-    // piling up single-use streams on the channel.
-    contentDetails: {isReusable: true},
+    // SINGLE-USE, deliberately. A reusable stream key shared across go-lives
+    // is how "my title/description aren't reflecting" happened: binding the
+    // shared key to a new broadcast doesn't unbind older ones, so the encoder
+    // feed could resume a previous still-live broadcast (auto-stop lags the
+    // feed by a minute+) or start a stale upcoming one — the viewer then sees
+    // THAT broadcast's metadata, while ours sits unstarted. One stream per
+    // broadcast makes the ingest key unambiguous.
+    contentDetails: {isReusable: false},
   });
   const ingestion = stream.cdn?.ingestionInfo || {};
   if (!ingestion.ingestionAddress || !ingestion.streamName) {
@@ -215,10 +259,14 @@ async function insertStream(token, title, height, fps) {
   };
 }
 
-function insertBroadcast(token, title, privacy, startInSeconds) {
+function insertBroadcast(token, title, privacy, startInSeconds, description) {
   const startTime = new Date(Date.now() + startInSeconds * 1000).toISOString();
   return api(token, 'POST', '/liveBroadcasts?part=snippet,status,contentDetails', {
-    snippet: {title: title || 'Live stream', scheduledStartTime: startTime},
+    snippet: {
+      title: title || 'Live stream',
+      scheduledStartTime: startTime,
+      ...(description ? {description} : {}),
+    },
     status: {privacyStatus: privacy, selfDeclaredMadeForKids: false},
     contentDetails: {enableAutoStart: true, enableAutoStop: true},
   });
@@ -232,55 +280,152 @@ function bind(token, broadcastId, streamId) {
   );
 }
 
+// The user's upcoming scheduled broadcasts, newest-scheduled first — the
+// "Schedules" list in the broadcast-details sheet, so a stream planned in
+// YouTube Studio (with its own thumbnail/description/premiere card) can be
+// used instead of creating a fresh broadcast.
+export async function listUpcomingBroadcasts() {
+  const token = await ensureToken();
+  const json = await api(
+    token,
+    'GET',
+    '/liveBroadcasts?part=snippet,status&broadcastStatus=upcoming&maxResults=10',
+  );
+  return (json.items || [])
+    .map(b => ({
+      id: b.id,
+      title: b.snippet?.title || 'Untitled broadcast',
+      // Pre-fills the details sheet when the broadcast is selected.
+      description: b.snippet?.description || '',
+      scheduledStartTime: b.snippet?.scheduledStartTime || null,
+      privacy: b.status?.privacyStatus || 'public',
+      thumbnailUrl: b.snippet?.thumbnails?.default?.url || null,
+    }))
+    .sort((a, b) => String(a.scheduledStartTime).localeCompare(String(b.scheduledStartTime)));
+}
+
+// Custom thumbnail for a broadcast (the broadcast id IS the video id). Raw
+// media upload; requires the channel to be verified for custom thumbnails, so
+// callers treat failure as non-fatal.
+export async function setYouTubeThumbnail(videoId, uri) {
+  const token = await ensureToken();
+  const blob = await timed(fetch(uri).then(r => r.blob()), 'Reading thumbnail image');
+  const res = await timed(
+    fetch(
+      `https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${videoId}&uploadType=media`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': blob.type || 'image/jpeg',
+        },
+        body: blob,
+      },
+    ),
+    'YouTube thumbnail upload',
+    20_000,
+  );
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    const reason = json?.error?.errors?.[0]?.reason;
+    throw new Error(friendlyError(reason, 'Could not set the YouTube thumbnail.'));
+  }
+}
+
 // Create a broadcast bound to an ingest stream and return the ingest details.
 // `enableAutoStart` makes YouTube flip the broadcast to "live" as soon as it
 // receives the encoder feed, so the user doesn't need a manual "start" step.
 //
-// LATENCY IS THE DESIGN CONSTRAINT here — this runs under the GO LIVE press
-// ("PREPARING…"), so every round trip is felt:
-//   - The ingest stream is created ONCE (reusable), cached on the connection,
-//     and only re-created if binding to it fails (deleted in Studio, etc.).
-//   - The broadcast insert runs IN PARALLEL with the stream insert when a
-//     fresh stream is needed.
-// Steady state is therefore two sequential calls (insert broadcast → bind);
-// first-ever go-live is two round-trip *times* (parallel inserts → bind).
-export async function createYouTubeBroadcast({title, privacy = 'public', height = 720, fps = 30, startInSeconds = 60}) {
+// ONE BROADCAST, ONE STREAM — the correctness constraint. An earlier build
+// cached a single reusable stream key across go-lives to save a round trip;
+// the price was that YouTube could route the feed to a previous still-live or
+// stale upcoming broadcast bound to that same key, so the freshly-set
+// title/description/privacy never appeared on the video viewers saw. A fresh
+// single-use stream per broadcast makes that impossible, and costs nothing in
+// latency: the stream insert runs IN PARALLEL with the broadcast insert (two
+// round-trip times total: inserts ∥ → bind).
+export async function createYouTubeBroadcast({
+  title,
+  description = '',
+  privacy = 'public',
+  height = 720,
+  fps = 30,
+  startInSeconds = 60,
+  existingBroadcastId = null,
+}) {
   const token = await ensureToken();
   const conn = await getConnection(PLATFORM);
-  const cached = conn?.ytStream?.id && conn?.ytStream?.rtmpUrl ? conn.ytStream : null;
+  // Purge the legacy cached reusable stream if a previous build left one —
+  // nothing must ever publish to a shared key again. Fire-and-forget.
+  if (conn?.ytStream) {
+    saveConnection(PLATFORM, {...conn, ytStream: undefined}).catch(() => {});
+  }
 
-  if (cached) {
-    const broadcast = await insertBroadcast(token, title, privacy, startInSeconds);
-    try {
-      await bind(token, broadcast.id, cached.id);
-      return {
-        rtmpUrl: cached.rtmpUrl,
-        watchUrl: `https://www.youtube.com/watch?v=${broadcast.id}`,
-        broadcastId: broadcast.id,
-        streamId: cached.id,
-      };
-    } catch (e) {
-      // The cached stream is gone (deleted in YouTube Studio, account change).
-      // Fall through to a fresh stream and rebind the SAME broadcast — no
-      // wasted broadcast, one extra round trip only on this unhappy path.
-      const stream = await insertStream(token, title, height, fps);
-      await bind(token, broadcast.id, stream.id);
-      await saveConnection(PLATFORM, {...conn, ytStream: stream});
-      return {
-        rtmpUrl: stream.rtmpUrl,
-        watchUrl: `https://www.youtube.com/watch?v=${broadcast.id}`,
-        broadcastId: broadcast.id,
-        streamId: stream.id,
-      };
-    }
+  // "Schedules" path: bind a fresh ingest stream to a broadcast the user
+  // already scheduled in YouTube Studio, and apply the operator's edits
+  // (title/description/privacy) to it. The details sheet pre-fills from the
+  // broadcast, so the field values ARE the operator's intent — send them.
+  if (existingBroadcastId) {
+    // Two parallel WAVES instead of five sequential round trips — this runs
+    // under the GO LIVE press, so wall-clock is what matters.
+    // Wave 1: create our ingest stream ∥ read the broadcast's current state.
+    const [stream, cur] = await Promise.all([
+      insertStream(token, title, height, fps),
+      api(
+        token,
+        'GET',
+        `/liveBroadcasts?part=snippet,status&id=${encodeURIComponent(existingBroadcastId)}`,
+      ),
+    ]);
+    const item = cur.items?.[0];
+
+    // Wave 2: bind ∥ metadata merge-update ∥ auto-start flags.
+    //
+    // The metadata update is a MERGE: a snippet/status PUT replaces the whole
+    // part, so the current scheduledStartTime and made-for-kids declaration
+    // are carried over or YouTube would reject/wipe them. It stays FATAL on
+    // failure — silently keeping stale metadata is the exact bug this path
+    // exists to fix. The auto-start flag update is best-effort (without it
+    // the operator presses "Go live" in Studio once the feed shows up).
+    await Promise.all([
+      bind(token, existingBroadcastId, stream.id),
+      item
+        ? api(token, 'PUT', '/liveBroadcasts?part=snippet,status', {
+            id: existingBroadcastId,
+            snippet: {
+              title: title || item.snippet?.title || 'Live stream',
+              description: description ?? item.snippet?.description ?? '',
+              scheduledStartTime: item.snippet?.scheduledStartTime,
+            },
+            status: {
+              privacyStatus: privacy || item.status?.privacyStatus || 'public',
+              selfDeclaredMadeForKids: item.status?.selfDeclaredMadeForKids ?? false,
+            },
+          })
+        : Promise.resolve(),
+      api(token, 'PUT', '/liveBroadcasts?part=contentDetails', {
+        id: existingBroadcastId,
+        contentDetails: {
+          enableAutoStart: true,
+          enableAutoStop: true,
+          monitorStream: {enableMonitorStream: false},
+        },
+      }).catch(() => {}),
+    ]);
+
+    return {
+      rtmpUrl: stream.rtmpUrl,
+      watchUrl: `https://www.youtube.com/watch?v=${existingBroadcastId}`,
+      broadcastId: existingBroadcastId,
+      streamId: stream.id,
+    };
   }
 
   const [stream, broadcast] = await Promise.all([
     insertStream(token, title, height, fps),
-    insertBroadcast(token, title, privacy, startInSeconds),
+    insertBroadcast(token, title, privacy, startInSeconds, description),
   ]);
   await bind(token, broadcast.id, stream.id);
-  await saveConnection(PLATFORM, {...(conn || {}), ytStream: stream});
 
   return {
     rtmpUrl: stream.rtmpUrl,
