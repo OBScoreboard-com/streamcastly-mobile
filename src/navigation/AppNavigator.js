@@ -250,6 +250,13 @@ export default function AppNavigator() {
                 ),
               ),
               gestureEnabled: false,
+              // PRISM-style single-surface feel: the camera session is handed
+              // over warm and (with Auto format) the orientation already
+              // matches the hold, so a fade reads as the viewfinder's chrome
+              // swapping to the live console in place — not a screen change.
+              // A slide push here is what made go-live feel like leaving.
+              animation: 'fade',
+              animationDuration: 150,
             })}
           />
           <Stack.Screen name="TeamEditor" component={TeamEditorScreen} options={{ orientation: 'portrait' }} />

@@ -614,7 +614,13 @@ export default function GoLiveScreen({navigation}) {
       templateId: getSport(sport).defaultScoreboardId,
       scoreboardId: getSport(sport).defaultScoreboardId,
       overlayPosition: DEFAULT_OVERLAY_POSITION,
-      overlays: null,
+      // An EMPTY stack (not null): stack-mode is what gives the live screen
+      // its overlay manager (add/remove/reorder, the Add-Overlay library,
+      // Program/Preview + TAKE) — null meant quick-start broadcasts had no
+      // way to add overlays at all. Deliberately empty rather than seeding
+      // the default scoreboard: a quick-start begins as a clean camera feed
+      // and the operator adds exactly the graphics they want.
+      overlays: [],
       scoringConfig: null,
       // Tell the live screen to run its own go-live ceremony (orientation
       // notice, then 3-2-1) the moment the camera is up, instead of waiting
@@ -640,10 +646,6 @@ export default function GoLiveScreen({navigation}) {
 
     setPreparing(true);
     impactMedium();
-    if (__DEV__) {
-      global.__goLiveT0 = Date.now();
-      console.log('[golive] 0ms — GO LIVE pressed');
-    }
     try {
       // PIPELINED: the network step (create the YouTube broadcast / read the
       // Twitch key) is kicked off but NOT awaited. The live screen collects
@@ -679,9 +681,6 @@ export default function GoLiveScreen({navigation}) {
         interfaceOrientation,
         ingestPending: true,
       });
-      if (__DEV__) {
-        console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — navigate dispatched`);
-      }
       // NOTE: `preparing` is deliberately NOT reset here. It stays on until
       // this screen blurs (the focus effect below re-arms it), so the button
       // acknowledges the press for however long the push takes instead of
@@ -808,11 +807,6 @@ export default function GoLiveScreen({navigation}) {
           </View>
         </View>
       )}
-
-      {/* Scrim top and bottom so white kit and bright courts never swallow the
-          controls. Nothing else tints the feed — the operator is judging
-          exposure off this. */}
-      <View style={styles.scrimTop} pointerEvents="none" />
 
       {/* Advanced setup — the escape hatch to the full form (teams, simulcast,
           hand-tuned encode). A quiet corner control: everything the common

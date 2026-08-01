@@ -49,17 +49,10 @@ export default StyleSheet.create({
   fallbackTitle: {...type.subheading, color: '#F5F8FB'},
   fallbackBody: {...type.sub, color: '#8A97A5', textAlign: 'center'},
 
-  // Gradient stand-in. A flat scrim rather than a gradient dependency: it only
-  // has to keep the frame tag legible over an unpredictable camera image. The
-  // bottom no longer needs one — the control panel is opaque.
-  scrimTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 132,
-    backgroundColor: 'rgba(5,9,13,0.55)',
-  },
+  // No top scrim: the flat band ended in a hard edge that read as a stripe
+  // across the feed (measured complaint). Every top-of-viewfinder control
+  // carries its own glass-circle background instead, so the camera image
+  // stays untinted — the operator judges exposure off it.
 
   // Grouped panel rather than rows floating on a scrim: it reads as one
   // control surface, and the rounded top edge separates chrome from viewfinder

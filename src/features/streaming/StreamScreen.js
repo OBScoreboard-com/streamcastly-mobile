@@ -54,6 +54,8 @@ import AudioLevelMeter from './AudioLevelMeter';
 import CameraProStrip from './CameraProStrip';
 import useLiveChat from './chat/useLiveChat';
 import LiveChatFeed from './chat/LiveChatFeed';
+import useLiveStats from './useLiveStats';
+import { endYouTubeBroadcast, videoIdFromWatchUrl } from './youtubeLive';
 import { deriveLensStops, formatLens } from './cameraLenses';
 import { readDeviceStatus } from './preflight';
 import { scorePointHaptic } from './haptics';
@@ -81,6 +83,7 @@ import {
   RepeatIcon,
   BatteryIcon,
   MegaphoneIcon,
+  HeartIcon,
   dialog,
 } from '../../components/ui';
 import ManualScoreSheet from './ManualScoreSheet';
@@ -155,9 +158,6 @@ export default function StreamScreen({ route, navigation }) {
   const [ingestError, setIngestError] = useState(null);
   const pendingIngestRef = useRef(null);
   useEffect(() => {
-    if (__DEV__ && global.__goLiveT0) {
-      console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — StreamScreen mounted`);
-    }
     if (!ingestPending) return undefined;
     const promise = takePendingIngest();
     if (!promise) {
@@ -170,15 +170,9 @@ export default function StreamScreen({ route, navigation }) {
     let alive = true;
     promise
       .then(r => {
-        if (__DEV__ && global.__goLiveT0) {
-          console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — ingest resolved`);
-        }
         if (alive) setIngest({rtmpUrl: r.rtmpUrl, watchUrl: r.watchUrl ?? null});
       })
       .catch(e => {
-        if (__DEV__ && global.__goLiveT0) {
-          console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — ingest FAILED: ${e?.message}`);
-        }
         if (alive) setIngestError(e?.message || 'Could not prepare the broadcast.');
       });
     return () => {
@@ -210,7 +204,11 @@ export default function StreamScreen({ route, navigation }) {
   // Overlay STACK path (streams redesign): when a stack is supplied we composite
   // the whole stack as one full-frame overlay (native "fill" mode) and expose
   // live Program/Preview editing, instead of the legacy single scoreboard.
-  const hasStack = Array.isArray(overlays) && overlays.length > 0;
+  // ANY array — including an empty one — selects the overlay-stack path. An
+  // empty stack is a valid starting state (quick-start opens as a clean feed
+  // and the operator adds graphics live); only null/undefined means a legacy
+  // route that predates stacks.
+  const hasStack = Array.isArray(overlays);
   const {width: winW} = useWindowDimensions();
   // The camera stage is narrower than the window now (the control panel takes
   // the rest), so on-screen overlays must size to the STAGE, not the window —
@@ -568,25 +566,19 @@ export default function StreamScreen({ route, navigation }) {
   const startCamera = useCallback(
     async reason => {
       startupRanRef.current = true;
-      const t0 = Date.now();
-      const mark = phase => {
-        setCameraPhase(phase);
-        console.log(`[StreamScreen] camera startup (${reason}) → ${phase} (+${Date.now() - t0}ms)`);
-      };
       try {
-        mark('permissions');
+        setCameraPhase('permissions');
         const { granted, neverAskAgain } = await ensureStreamPermissions();
         if (!granted) {
           showStreamPermissionAlert(neverAskAgain);
           return;
         }
-        mark('preview');
+        setCameraPhase('preview');
         await startPreview();
-        mark('ready');
+        setCameraPhase('ready');
         cameraUpRef.current = true;
         setCameraFailed(false);
       } catch (e) {
-        console.warn('[StreamScreen] camera startup failed:', e?.message || e);
         setCameraFailed(true);
       } finally {
         // Deliberately unguarded. A stale `false` renders a usable screen; a
@@ -665,14 +657,12 @@ export default function StreamScreen({ route, navigation }) {
   useEffect(() => {
     const fallback = setTimeout(() => {
       if (startupRanRef.current) return;
-      console.warn('[StreamScreen] focus effect never ran — starting camera from mount');
       setCameraStarting(true);
       startCamera('mount-fallback');
     }, 700);
 
     const hardStop = setTimeout(() => {
       if (cameraUpRef.current) return;
-      console.warn('[StreamScreen] camera startup timed out');
       setCameraStarting(false);
       setCameraFailed(true);
     }, CAMERA_START_TIMEOUT_MS);
@@ -731,22 +721,21 @@ export default function StreamScreen({ route, navigation }) {
     };
     const unsub = navigation.addListener('transitionEnd', e => {
       if (!e?.data?.closing) {
-        if (__DEV__ && global.__goLiveT0) {
-          console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — transitionEnd`);
-        }
         lockNow();
       }
     });
-    // Fallback ONLY for animation-less entries (no transition events at all).
-    // It must never fire while a push animation is in flight: rotating
-    // mid-transition is the measured ~9s main-thread freeze. Since go-live
-    // now navigates instantly (ingest resolves in the background), the push
-    // can START later than 800ms after mount on a busy first render — so the
-    // moment a real transition begins, the fallback is cancelled and
-    // transitionEnd owns the lock.
-    const fallback = setTimeout(lockNow, 800);
+    // Fallback for entries whose transition events never arrive. It must not
+    // fire while a push animation is in flight (rotating mid-transition is
+    // the measured ~9s main-thread freeze) — so when a transition STARTS, the
+    // fallback is pushed out to 3s rather than cancelled: far beyond any
+    // animation, but still guaranteed to run. Cancelling it outright left the
+    // lock (and the whole ceremony) hanging if transitionEnd was dropped.
+    let fallback = setTimeout(lockNow, 800);
     const unsubStart = navigation.addListener('transitionStart', e => {
-      if (!e?.data?.closing) clearTimeout(fallback);
+      if (!e?.data?.closing) {
+        clearTimeout(fallback);
+        fallback = setTimeout(lockNow, 3000);
+      }
     });
     return () => {
       alive = false;
@@ -836,6 +825,14 @@ export default function StreamScreen({ route, navigation }) {
     platform,
     watchUrl,
     enabled: chatOpen && chatSupported,
+  });
+
+
+  // Audience numbers for the HUD + the end-of-stream summary (PRISM-style).
+  const liveStats = useLiveStats({
+    platform,
+    watchUrl,
+    enabled: status === STREAM_STATUS.LIVE,
   });
   const handleToggleMute = useCallback(() => {
     setMuted(m => {
@@ -1027,9 +1024,6 @@ export default function StreamScreen({ route, navigation }) {
       showStreamPermissionAlert(neverAskAgain);
       return;
     }
-    if (__DEV__ && global.__goLiveT0) {
-      console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — ceremony starts (handleStart)`);
-    }
     setStreamEnded(false);
     setFinalDuration(0);
     // Optimistically flag the stream LIVE the moment the user commits to going
@@ -1081,9 +1075,6 @@ export default function StreamScreen({ route, navigation }) {
       setTimeout(tick, 1000);
     });
     await connecting;
-    if (__DEV__ && global.__goLiveT0) {
-      console.log(`[golive] ${Date.now() - global.__goLiveT0}ms — ceremony done, encoder started`);
-    }
     // Push initial overlay
     if (hasStack) {
       captureStackNow();
@@ -1119,25 +1110,50 @@ export default function StreamScreen({ route, navigation }) {
     handleStart();
   }, [autoStart, cameraStarting, cameraFailed, rtmpUrl, ingestPending, ingestError, orientationSettled, handleStart]);
 
-  const handleStop = useCallback(async () => {
+  const finishStream = useCallback(async (endOnYouTube) => {
+    // Capture duration before stopStream resets it.
+    setFinalDuration(duration);
+    setEnding(true);
+    if (endOnYouTube) {
+      // Explicitly complete the broadcast so the video finalises immediately
+      // instead of lingering "live" until YouTube's auto-stop notices the
+      // feed is gone. Best-effort: the encoder stops either way.
+      const videoId = videoIdFromWatchUrl(watchUrl);
+      if (videoId) await endYouTubeBroadcast(videoId).catch(() => {});
+    }
+    await stopStream();
+    setEnding(false);
+    // Flipping streamEnded drives the save prompt (effect above) once the
+    // End-Stream dialog has closed — no timing hacks, no double-prompt.
+    setStreamEnded(true);
+  }, [stopStream, duration, watchUrl]);
+
+  const handleStop = useCallback(() => {
     dialog.alert('End Stream', 'Stop the live stream?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Stop',
         style: 'destructive',
-        onPress: async () => {
-          // Capture duration before stopStream resets it.
-          setFinalDuration(duration);
-          setEnding(true);
-          await stopStream();
-          setEnding(false);
-          // Flipping streamEnded drives the save prompt (effect above) once the
-          // End-Stream dialog has closed — no timing hacks, no double-prompt.
-          setStreamEnded(true);
+        onPress: () => {
+          // PRISM's second question, same semantics: ending on YouTube
+          // finalises the video now; keeping it open leaves the session for
+          // YouTube's auto-stop (~a minute after the feed drops).
+          if (platform === 'youtube' && watchUrl) {
+            dialog.alert(
+              'End the YouTube session too?',
+              'End it to finish the video now. Keep it and YouTube closes it itself about a minute after the feed stops.',
+              [
+                { text: 'Keep', onPress: () => finishStream(false) },
+                { text: 'End on YouTube', style: 'destructive', onPress: () => finishStream(true) },
+              ],
+            );
+          } else {
+            finishStream(false);
+          }
         },
       },
     ]);
-  }, [stopStream, duration]);
+  }, [platform, watchUrl, finishStream]);
 
   // Stream lifecycle → templates.status, so the Home tabs (Live / Drafts /
   // Previous) and the card badges reflect reality. 'live' is written
@@ -1356,6 +1372,14 @@ export default function StreamScreen({ route, navigation }) {
             with the encoder) and battery. PRISM-style glanceables. */}
         <View style={styles.panelStatusRow}>
           <AudioLevelMeter level={audioLevel ?? 0} horizontal />
+          {liveStats ? (
+            <View style={styles.panelBattery}>
+              <EyeIcon size={14} color="#8A97A5" />
+              <Text style={styles.panelBatteryText}>{liveStats.viewers}</Text>
+              <HeartIcon size={13} color="#8A97A5" />
+              <Text style={styles.panelBatteryText}>{liveStats.likes}</Text>
+            </View>
+          ) : null}
           {battery ? (
             <View style={styles.panelBattery}>
               <BatteryIcon
@@ -1832,6 +1856,15 @@ export default function StreamScreen({ route, navigation }) {
               Streamed for {formatDuration(finalDuration)}
             </Text>
           )}
+          {/* Last audience numbers — the PRISM-style broadcast summary. */}
+          {liveStats ? (
+            <View style={styles.endedStatsRow}>
+              <EyeIcon size={15} color="#8A97A5" />
+              <Text style={styles.endedStatsText}>{liveStats.views} views</Text>
+              <HeartIcon size={14} color="#8A97A5" />
+              <Text style={styles.endedStatsText}>{liveStats.likes} likes</Text>
+            </View>
+          ) : null}
           <View style={styles.endedActions}>
             <TouchableOpacity
               style={styles.endedBtn}
@@ -2799,6 +2832,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 18,
   },
+  endedStatsRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2},
+  endedStatsText: {color: '#8A97A5', fontSize: 13, fontWeight: '600', marginRight: 8},
   endedTitle: {
     color: '#F4F2EE',
     fontSize: 26,

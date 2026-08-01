@@ -14,7 +14,12 @@ class CameraPreviewManager: RCTViewManager {
 }
 
 class CameraPreviewView: UIView {
-  private var previewLayer: AVCaptureVideoPreviewLayer?
+  // ONE preview layer for the whole app, MOVED between hosts — never one per
+  // view. Creating an AVCaptureVideoPreviewLayer against a running session
+  // reconfigures the session on the MAIN thread (measured multi-second stall
+  // during the go-live transition); re-parenting one CALayer is free.
+  private static var sharedLayer: AVCaptureVideoPreviewLayer?
+  private static weak var currentHost: CameraPreviewView?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -35,18 +40,20 @@ class CameraPreviewView: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    previewLayer?.frame = bounds
+    guard Self.currentHost === self, let layer = Self.sharedLayer else { return }
+    layer.frame = bounds
     // Rotation re-runs layout, so this keeps the feed upright when the same
-    // view is used on portrait screens (wizard/hub) and the landscape-locked
-    // live screen alike.
+    // view is used on portrait screens and the orientation-locked live screen.
     syncOrientation()
   }
 
-  // Match the preview feed to the CURRENT interface orientation instead of a
-  // hardcoded landscape. Only the on-screen preview layer is affected — the
-  // encoder path in StreamingModule orients its own frames.
+  // Match the preview feed to the CURRENT interface orientation. Only the
+  // on-screen preview layer is affected — the encoder path in StreamingModule
+  // orients its own frames.
   private func syncOrientation() {
-    guard let connection = previewLayer?.connection, connection.isVideoOrientationSupported else { return }
+    guard Self.currentHost === self,
+          let connection = Self.sharedLayer?.connection,
+          connection.isVideoOrientationSupported else { return }
     let interface = window?.windowScene?.interfaceOrientation ?? .portrait
     let video: AVCaptureVideoOrientation
     switch interface {
@@ -61,43 +68,51 @@ class CameraPreviewView: UIView {
     }
   }
 
-  // Pull-path for the session: if this view mounts *after* the streaming
-  // module already posted "StreamingSessionReady" (RN mounts native views
-  // asynchronously, so the ordering is a race), grab the live session
-  // directly instead of showing black until the next startPreview re-post.
+  // A freshly-windowed view is the foreground screen — it takes the layer.
+  // This is the hand-over: the live screen mounts and adopts the layer the
+  // viewfinder was using, no session work involved.
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    guard window != nil, previewLayer == nil,
-          let session = StreamingModule.activeSession else { return }
+    guard window != nil, let session = StreamingModule.activeSession else { return }
     attachSession(session)
   }
 
   @objc private func handleSessionReady(_ notification: Notification) {
     guard let session = notification.object as? AVCaptureSession else { return }
     DispatchQueue.main.async { [weak self] in
-      self?.attachSession(session)
+      guard let self, self.window != nil else { return }
+      // Re-posts reach EVERY mounted preview view (the viewfinder stays
+      // mounted behind the live screen). Only adopt when nobody visible
+      // holds the layer — otherwise a background tab would steal the feed
+      // from the screen the user is looking at.
+      if let host = Self.currentHost, host !== self, host.window != nil { return }
+      self.attachSession(session)
     }
   }
 
   func attachSession(_ session: AVCaptureSession) {
-    // Same session, layer already up — nothing to rebuild. This matters more
-    // than it looks: the session is SHARED across screens (the Go Live tab
-    // hands its running session to the live screen), and both views hear every
-    // "StreamingSessionReady" re-post. Tearing down and recreating a preview
-    // layer against a RUNNING session blocks the main thread on the capture
-    // pipeline, and two views doing it during a screen transition was part of
-    // a measured multi-second main-thread stall on the way into the live
-    // screen. Re-syncing orientation is the only thing a re-post can require.
-    if previewLayer?.session === session {
-      syncOrientation()
+    if let layer = Self.sharedLayer, layer.session === session {
+      adopt(layer)
       return
     }
-    previewLayer?.removeFromSuperlayer()
+    // New or replaced session: the one place a layer is actually created.
+    Self.sharedLayer?.removeFromSuperlayer()
     let layer = AVCaptureVideoPreviewLayer(session: session)
     layer.videoGravity = .resizeAspectFill
-    layer.frame = bounds
-    self.layer.insertSublayer(layer, at: 0)
-    previewLayer = layer
+    Self.sharedLayer = layer
+    adopt(layer)
+  }
+
+  private func adopt(_ layer: AVCaptureVideoPreviewLayer) {
+    if Self.currentHost !== self || layer.superlayer !== self.layer {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      layer.removeFromSuperlayer()
+      layer.frame = bounds
+      self.layer.insertSublayer(layer, at: 0)
+      CATransaction.commit()
+      Self.currentHost = self
+    }
     syncOrientation()
   }
 }

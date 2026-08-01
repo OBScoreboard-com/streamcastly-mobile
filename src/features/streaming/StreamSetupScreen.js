@@ -243,6 +243,32 @@ export default function StreamSetupScreen({route, navigation}) {
   // Persists input + builds the stream params bundle, then forwards to the
   // Preview screen. The actual `Go Live` action (and its bandwidth probe)
   // happens there; overlays are managed live on the Stream screen.
+  // Connect the current platform's OAuth account (YouTube or Twitch).
+  // Declared BEFORE handleNext, which offers it as the "Reconnect" action
+  // when a dead YouTube session is detected at go-live.
+  const handleConnect = useCallback(async () => {
+    setConnecting(true);
+    try {
+      if (platform.oauth === 'youtube') {
+        const {channel} = await connectYouTube();
+        setConnections(c => ({...c, youtube: {title: channel.title, avatarUrl: channel.avatarUrl}}));
+      } else if (platform.oauth === 'twitch') {
+        const {user} = await connectTwitch();
+        setConnections(c => ({
+          ...c,
+          twitch: {title: user.displayName, login: user.login, avatarUrl: user.avatarUrl},
+        }));
+      }
+    } catch (e) {
+      dialog.alert(
+        `${platform.label} connect failed`,
+        e?.message || 'Could not connect your account.',
+      );
+    } finally {
+      setConnecting(false);
+    }
+  }, [platform]);
+
   const handleNext = useCallback(async () => {
     let rtmpUrl;
     let watchUrl = null;
@@ -273,7 +299,17 @@ export default function StreamSetupScreen({route, navigation}) {
         }
       } catch (e) {
         setResolvingDest(false);
-        dialog.alert(`${platform.label} error`, e?.message || 'Could not prepare the broadcast.');
+        // A dead YouTube session (refresh token revoked/expired) has already
+        // been cleared by youtubeLive — offer the reconnect right here
+        // instead of a dead-end OK.
+        if (e?.code === 'YT_RECONNECT') {
+          dialog.alert(`${platform.label} error`, e.message, [
+            {text: 'Cancel', style: 'cancel'},
+            {text: 'Reconnect', onPress: () => handleConnect()},
+          ]);
+        } else {
+          dialog.alert(`${platform.label} error`, e?.message || 'Could not prepare the broadcast.');
+        }
         return;
       }
       setResolvingDest(false);
@@ -371,32 +407,8 @@ export default function StreamSetupScreen({route, navigation}) {
     customUrl, customKey, customUser, customPass, connections,
     bitrate, resolution, orientation, fps, adaptive, teamA, teamB, teamALogoUrl, teamBLogoUrl,
     sport, goldenPoint, setsToWin, isCommon, streamType, commonConfig,
-    prefill, navigation, simulcastUrl1, simulcastUrl2,
+    prefill, navigation, simulcastUrl1, simulcastUrl2, handleConnect,
   ]);
-
-  // Connect the current platform's OAuth account (YouTube or Twitch).
-  const handleConnect = useCallback(async () => {
-    setConnecting(true);
-    try {
-      if (platform.oauth === 'youtube') {
-        const {channel} = await connectYouTube();
-        setConnections(c => ({...c, youtube: {title: channel.title, avatarUrl: channel.avatarUrl}}));
-      } else if (platform.oauth === 'twitch') {
-        const {user} = await connectTwitch();
-        setConnections(c => ({
-          ...c,
-          twitch: {title: user.displayName, login: user.login, avatarUrl: user.avatarUrl},
-        }));
-      }
-    } catch (e) {
-      dialog.alert(
-        `${platform.label} connect failed`,
-        e?.message || 'Could not connect your account.',
-      );
-    } finally {
-      setConnecting(false);
-    }
-  }, [platform]);
 
   const handleDisconnect = useCallback(async () => {
     if (platform.oauth === 'twitch') {

@@ -162,6 +162,20 @@ async function ensureToken() {
   );
   const t = await res.json().catch(() => ({}));
   if (!res.ok || !t.access_token) {
+    // invalid_grant = the refresh token itself is dead (revoked in the Google
+    // account, or expired — OAuth apps in "testing" mode expire refresh
+    // tokens after 7 days). Definitive and unrecoverable: CLEAR the stored
+    // connection so the viewfinder stops offering a YouTube destination that
+    // can only fail, and the Connect flow takes over. Raw Google messages
+    // ("Token has been expired or revoked.") never reach the operator.
+    if (t.error === 'invalid_grant') {
+      await clearConnection(PLATFORM).catch(() => {});
+      const err = new Error(
+        'Your YouTube session has expired. Reconnect your YouTube account in Destinations, then go live again.',
+      );
+      err.code = 'YT_RECONNECT';
+      throw err;
+    }
     throw new Error('Your YouTube sign-in expired. Reconnect YouTube in Destinations and try again.');
   }
   await saveConnection(PLATFORM, {
@@ -195,6 +209,43 @@ export function prewarmYouTube() {
 // Same refresh path as go-live; throws when not connected.
 export function getYouTubeAccessToken() {
   return ensureToken();
+}
+
+// The broadcast id embedded in a watch URL (?v=...). The one identifier the
+// live screen reliably carries for auxiliary calls (stats, chat, ending).
+export function videoIdFromWatchUrl(watchUrl) {
+  const m = String(watchUrl || '').match(/[?&]v=([\w-]+)/);
+  return m ? m[1] : null;
+}
+
+// Live audience numbers for the HUD (PRISM shows these beside the timer).
+// videos.list costs 1 quota unit — cheap enough to poll every ~30s.
+export async function fetchLiveStats(videoId) {
+  const token = await ensureToken();
+  const json = await api(
+    token,
+    'GET',
+    `/videos?part=liveStreamingDetails,statistics&id=${encodeURIComponent(videoId)}`,
+  );
+  const item = json.items?.[0];
+  if (!item) return null;
+  return {
+    viewers: Number(item.liveStreamingDetails?.concurrentViewers) || 0,
+    likes: Number(item.statistics?.likeCount) || 0,
+    views: Number(item.statistics?.viewCount) || 0,
+  };
+}
+
+// Explicitly finish the broadcast on YouTube ("End the YouTube session too").
+// Without this the card lingers until auto-stop notices the feed is gone
+// (a minute or more). Best-effort at the call site.
+export async function endYouTubeBroadcast(videoId) {
+  const token = await ensureToken();
+  await api(
+    token,
+    'POST',
+    `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(videoId)}&part=status`,
+  );
 }
 
 // Resolve the active live-chat id for a video/broadcast. Empty until the
