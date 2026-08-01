@@ -8,6 +8,7 @@ import React, {
 import {
   View,
   Text,
+  TextInput,
   Image,
   TouchableOpacity,
   ScrollView,
@@ -35,7 +36,7 @@ import useCameraGestures from './useCameraGestures';
 import useMatchScore from './scoring/useMatchScore';
 import { getSport } from './scoring';
 import { saveMatch } from '../history/data';
-import { setTemplateStatus, setTemplateFlags } from '../templates/data';
+import { setTemplateStatus, setTemplateFlags, setTemplateTeams } from '../templates/data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
 import { anchorStyle } from './overlayPosition';
 import { ORIENTATION, orientationOf, aspectFor, screenOrientation } from './orientation';
@@ -68,6 +69,7 @@ import {
   ShareIcon,
   ResetIcon,
   PlusIcon,
+  MinusIcon,
   UndoIcon,
   RedoIcon,
   MoreIcon,
@@ -119,8 +121,8 @@ export default function StreamScreen({ route, navigation }) {
     // paths pass none and fall back to the frame-size derivation.
     interfaceOrientation = null,
     streamConfig,
-    teamA,
-    teamB,
+    teamA: routeTeamA,
+    teamB: routeTeamB,
     sport,
     platform,
     templateId,
@@ -150,6 +152,14 @@ export default function StreamScreen({ route, navigation }) {
     autoStart = false,
   } = route.params || {};
   const isCommon = streamType === 'common' || !!commonConfig;
+
+  // Live-editable player names: seeded from the route/template, renameable
+  // mid-broadcast (More actions → Edit players) so a wrong or placeholder
+  // name never forces ending the stream. Every consumer — the burned-in
+  // overlay (name is in the capture hash), the HUD, the saved match, the
+  // share message — reads this state.
+  const [teamA, setTeamA] = useState(routeTeamA);
+  const [teamB, setTeamB] = useState(routeTeamB);
 
   // Ingest resolution (pipelined go-live). When ingestPending, the promise
   // started on the viewfinder is collected here; rtmpUrl/watchUrl flow from
@@ -286,6 +296,8 @@ export default function StreamScreen({ route, navigation }) {
     display,
     board,
     awardPoint: awardPointRaw,
+    removeLastPointFor,
+    canRemovePoint,
     undo,
     redo,
     reset: resetScoreRaw,
@@ -498,6 +510,21 @@ export default function StreamScreen({ route, navigation }) {
   // Decluttering the sidebar keeps the primary scoring controls high-contrast
   // and easy to hit during a match.
   const [moreOpen, setMoreOpen] = useState(false);
+  const [editPlayersOpen, setEditPlayersOpen] = useState(false);
+
+  // Rename mid-stream: state drives everything on screen and in the burn-in;
+  // the template is patched too so the change sticks for the next stream.
+  const handleSavePlayers = useCallback(
+    (a, b) => {
+      setTeamA(a);
+      setTeamB(b);
+      setEditPlayersOpen(false);
+      if (sourceTemplateId) {
+        setTemplateTeams(sourceTemplateId, {teamA: a, teamB: b}).catch(() => {});
+      }
+    },
+    [sourceTemplateId],
+  );
   // Team flags shown on the boards — editable live. Seeded from the launch
   // params; a change updates the burned board instantly (stackContext deps) and
   // persists back to the template so it sticks for next time.
@@ -927,6 +954,19 @@ export default function StreamScreen({ route, navigation }) {
           paddingBottom: Math.max(insets.bottom, 10),
         };
 
+  // Stage safe-area padding — keeps the letterboxed frame and every overlay
+  // riding on the stage (chat, toasts, badges) clear of the notch / Dynamic
+  // Island. The stage owns the screen edge the system UI lives on: left in
+  // landscape, top (plus both sides) in portrait. Yoga offsets absolutely
+  // positioned children by parent padding, so this one padding covers them
+  // all; the broadcast is untouched (frames come from the camera pipeline).
+  const stagePad =
+    streamOrientation === ORIENTATION.PORTRAIT
+      ? {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}
+      : {paddingTop: insets.top, paddingLeft: insets.left};
+  const stagePadH = (stagePad.paddingLeft || 0) + (stagePad.paddingRight || 0);
+  const stagePadV = stagePad.paddingTop || 0;
+
   const stackContext = useMemo(
     () => ({
       board,
@@ -1221,6 +1261,10 @@ export default function StreamScreen({ route, navigation }) {
       serving: score.servingTeam === team,
       disabled: score.matchOver,
       onPress: () => awardPoint(team),
+      // Minus works even when the match is over — taking back the match
+      // point is exactly when you need it.
+      onMinus: () => removeLastPointFor(team),
+      minusDisabled: !canRemovePoint[team],
     };
   };
   const leftTeam = isCourtSwapped ? 'B' : 'A';
@@ -1236,11 +1280,13 @@ export default function StreamScreen({ route, navigation }) {
            The feed and the burned-in overlay live here and nothing covers
            them; every control sits in the right panel. */}
       <View
-        style={styles.stage}
+        style={[styles.stage, stagePad]}
         onLayout={e =>
+          // onLayout reports the border box; the frame must fit the padded
+          // CONTENT box, so the safe-area padding is subtracted here.
           setStageSize({
-            width: e.nativeEvent.layout.width,
-            height: e.nativeEvent.layout.height,
+            width: e.nativeEvent.layout.width - stagePadH,
+            height: e.nativeEvent.layout.height - stagePadV,
           })
         }>
       {/* Broadcast frame — camera + burned-in overlays, letterboxed 16:9. */}
@@ -1637,6 +1683,10 @@ export default function StreamScreen({ route, navigation }) {
           setMoreOpen(false);
           setEditScoreOpen(true);
         }}
+        onEditPlayers={() => {
+          setMoreOpen(false);
+          setEditPlayersOpen(true);
+        }}
         watchUrl={watchUrl}
         canShare={status === STREAM_STATUS.LIVE && !!watchUrl}
         onShare={() => {
@@ -1658,6 +1708,17 @@ export default function StreamScreen({ route, navigation }) {
           setChatOpen(v => !v);
           setMoreOpen(false);
         }}
+      />
+
+      {/* Rename players mid-broadcast — updates the burned-in overlay, the
+          HUD, the saved match and the source template without touching the
+          encoder. */}
+      <EditPlayersSheet
+        visible={editPlayersOpen}
+        onClose={() => setEditPlayersOpen(false)}
+        teamA={teamA}
+        teamB={teamB}
+        onSave={handleSavePlayers}
       />
 
       {/* Manual score correction / quick-set states. Applies via the hook's
@@ -1986,7 +2047,7 @@ function formatClock(seconds) {
 // far (thumb-side) edge with the live point value facing the centre;
 // `align="right"` mirrors it. The "+" is the only tap target — a fast rally
 // needs one obvious, generous button per team, not a whole-card hit area.
-function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, onPress }) {
+function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, onPress, onMinus, minusDisabled }) {
   // Pop the point value whenever it changes so a scored point is visible.
   const pop = useRef(new Animated.Value(0)).current;
   const prevPoint = useRef(point);
@@ -2016,6 +2077,15 @@ function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, on
         accessibilityLabel={`Add point to ${label}`}>
         <PlusIcon size={20} color="#fff" strokeWidth={2.75} />
       </TouchableOpacity>
+      <TouchableOpacity
+        activeOpacity={0.8}
+        style={[hudStyles.minusBtn, minusDisabled && hudStyles.plusBtnDisabled]}
+        onPress={onMinus}
+        disabled={minusDisabled}
+        accessibilityRole="button"
+        accessibilityLabel={`Remove last point from ${label}`}>
+        <MinusIcon size={16} color={tint} strokeWidth={2.75} />
+      </TouchableOpacity>
       <View style={[hudStyles.info, align === 'right' && hudStyles.infoRight]}>
         <View style={hudStyles.nameRow}>
           {serving ? <View style={[hudStyles.serveDot, { backgroundColor: tint }]} /> : null}
@@ -2039,7 +2109,7 @@ function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, on
 // the host screen allows — and StreamScreen is NO LONGER landscape-only: it
 // locks to the stream's own orientation, so portrait must be listed too or the
 // sheet silently fails to present in a portrait broadcast.
-function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore, showChat, chatOpen, onToggleChat }) {
+function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore, onEditPlayers, showChat, chatOpen, onToggleChat }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -2100,6 +2170,12 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
             <>
               <SheetRow
                 icon={<EditIcon size={18} color="#fff" />}
+                label="Edit players"
+                sub={`${teamA || 'Team A'} vs ${teamB || 'Team B'} — rename without ending the stream`}
+                onPress={onEditPlayers}
+              />
+              <SheetRow
+                icon={<EditIcon size={18} color="#fff" />}
                 label="Edit score"
                 sub="Correct sets, games or points manually"
                 onPress={onEditScore}
@@ -2157,6 +2233,74 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
   );
 }
 
+// Rename players mid-broadcast. Local drafts commit on Save only, so a
+// half-typed name never reaches the burned-in overlay.
+function EditPlayersSheet({ visible, onClose, teamA, teamB, onSave }) {
+  const insets = useSafeAreaInsets();
+  const [a, setA] = useState(teamA || '');
+  const [b, setB] = useState(teamB || '');
+  useEffect(() => {
+    if (visible) {
+      setA(teamA || '');
+      setB(teamB || '');
+    }
+  }, [visible, teamA, teamB]);
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+      <TouchableOpacity activeOpacity={1} style={sheetStyles.backdrop} onPress={onClose}>
+        <TouchableOpacity
+          activeOpacity={1}
+          style={[
+            sheetStyles.sheet,
+            {
+              paddingBottom: Math.max(18, insets.bottom + 8),
+              paddingHorizontal: Math.max(20, insets.left + 8),
+            },
+          ]}
+          onPress={() => {}}>
+          <View style={sheetStyles.grip} />
+          <Text style={sheetStyles.title}>Edit players</Text>
+          <Text style={sheetStyles.inputLabel}>PLAYER / TEAM A</Text>
+          <TextInput
+            value={a}
+            onChangeText={setA}
+            placeholder="Team A"
+            placeholderTextColor="#5C6773"
+            maxLength={18}
+            returnKeyType="next"
+            style={sheetStyles.input}
+          />
+          <Text style={sheetStyles.inputLabel}>PLAYER / TEAM B</Text>
+          <TextInput
+            value={b}
+            onChangeText={setB}
+            placeholder="Team B"
+            placeholderTextColor="#5C6773"
+            maxLength={18}
+            returnKeyType="done"
+            onSubmitEditing={() => onSave(a.trim(), b.trim())}
+            style={sheetStyles.input}
+          />
+          <TouchableOpacity
+            style={sheetStyles.saveBtn}
+            onPress={() => onSave(a.trim(), b.trim())}
+            accessibilityRole="button">
+            <Text style={sheetStyles.saveBtnText}>Save</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={sheetStyles.cancel} onPress={onClose}>
+            <Text style={sheetStyles.cancelText}>Cancel</Text>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Modal>
+  );
+}
+
 // Small flag thumbnail for the More-actions flag rows: image url, emoji glyph,
 // or a dash placeholder when unset.
 function FlagPreview({ flag }) {
@@ -2199,6 +2343,16 @@ const hudStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   plusBtnDisabled: { opacity: 0.4 },
+  minusBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
   info: { flex: 1, gap: 1 },
   infoRight: { alignItems: 'flex-end' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -2253,6 +2407,32 @@ const sheetStyles = StyleSheet.create({
   // the sheet hits maxHeight; flexGrow 0 keeps short lists hugging the bottom.
   scroll: { flexGrow: 0, flexShrink: 1 },
   scrollContent: { gap: 8 },
+  // Edit-players inputs — kept in the live screen's hand-held dark palette.
+  inputLabel: {
+    color: '#8A97A5',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginTop: 4,
+  },
+  input: {
+    color: '#F4F2EE',
+    fontSize: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  saveBtn: {
+    backgroundColor: '#4DABF7',
+    borderRadius: 12,
+    alignItems: 'center',
+    paddingVertical: 13,
+    marginTop: 6,
+  },
+  saveBtnText: {color: '#0B0E13', fontSize: 15, fontWeight: '700'},
   grip: {
     alignSelf: 'center',
     width: 36,

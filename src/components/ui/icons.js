@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   Plus,
+  Minus,
   Settings,
   History,
   Share2,
@@ -94,6 +95,7 @@ export const LockIcon = make(Lock);
 export const EyeIcon = make(Eye);
 export const EyeOffIcon = make(EyeOff);
 export const PlusIcon = make(Plus);
+export const MinusIcon = make(Minus);
 export const SettingsIcon = make(Settings);
 export const HistoryIcon = make(History);
 export const ShareIcon = make(Share2);

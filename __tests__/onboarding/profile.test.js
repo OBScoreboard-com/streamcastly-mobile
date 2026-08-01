@@ -99,6 +99,134 @@ describe('ensureOnboardingStream', () => {
     expect(tpl.scoringConfig).toEqual(expect.objectContaining({setsToWin: 2, goldenPoint: false}));
   });
 
+  test('the studio-built overlay stack and scoring config pass through verbatim, with legacy mirrors', async () => {
+    const stack = [
+      {instanceId: 'b-1', catalogId: 'broadcast-pro-teal', category: 'scoreboard', position: 'bottom-left', theme: null, visible: true, fields: {}},
+      {instanceId: 'l-1', catalogId: 'live-in', category: 'title', position: 'top-right', theme: 'dark', visible: true, fields: {text: 'LIVE'}},
+    ];
+    await setProfile({
+      ...finishedProfile,
+      overlays: stack,
+      scoringConfig: {goldenPoint: true, setsToWin: 3, tiebreak: false, initialServer: 'B'},
+      colorA: '#E11D48',
+      colorB: '#2563EB',
+    });
+
+    await ensureOnboardingStream(USER);
+
+    const [tpl] = createTemplate.mock.calls[0];
+    expect(tpl.overlays).toEqual(stack);
+    expect(tpl.scoringConfig).toEqual({
+      goldenPoint: true,
+      setsToWin: 3,
+      tiebreak: false,
+      initialServer: 'B',
+    });
+    // Legacy columns mirror the edited config + the stack's board layer.
+    expect(tpl.goldenPoint).toBe(true);
+    expect(tpl.setsToWin).toBe(3);
+    expect(tpl.scoreboardId).toBe('broadcast-pro-teal');
+    expect(tpl.teamAColor).toBe('#E11D48');
+    expect(tpl.teamBColor).toBe('#2563EB');
+  });
+
+  test('rally sports without a scoring step get rally defaults and NO tennis keys', async () => {
+    await setProfile({completed: true, sport: 'badminton', teamA: '', teamB: ''});
+
+    await ensureOnboardingStream(USER);
+
+    const [tpl] = createTemplate.mock.calls[0];
+    expect(tpl.scoringConfig).toMatchObject({pointsToWin: 21, winBy: 2, gamesToWin: 2});
+    expect(tpl.scoringConfig).not.toHaveProperty('goldenPoint');
+    expect(tpl.scoringConfig).not.toHaveProperty('setsToWin');
+    // The legacy columns keep their neutral defaults for the old live path.
+    expect(tpl.goldenPoint).toBe(false);
+    expect(tpl.setsToWin).toBe(2);
+  });
+
+  test('an empty persisted stack falls back to synthesising the picked board', async () => {
+    await setProfile({...finishedProfile, overlays: []});
+
+    await ensureOnboardingStream(USER);
+
+    const [tpl] = createTemplate.mock.calls[0];
+    expect(tpl.overlays).toHaveLength(1);
+    expect(tpl.overlays[0]).toMatchObject({
+      category: 'scoreboard',
+      catalogId: 'broadcast-pro-violet',
+    });
+  });
+
+  test('name, description, platform and quality choices flow into the template', async () => {
+    await setProfile({
+      ...finishedProfile,
+      streamName: '  Club Finals  ',
+      streamDescription: 'Live from Court 1',
+      streamPlatform: 'youtube',
+      orientation: 'portrait',
+      resolution: '1080p',
+      fps: 60,
+      bitrate: 4000000,
+    });
+
+    await ensureOnboardingStream(USER);
+
+    const [tpl] = createTemplate.mock.calls[0];
+    expect(tpl.name).toBe('Club Finals');
+    expect(tpl.description).toBe('Live from Court 1');
+    expect(tpl.streamPlatform).toBe('youtube');
+    // Portrait 1080p → transposed dimensions.
+    expect(tpl.videoWidth).toBe(1080);
+    expect(tpl.videoHeight).toBe(1920);
+    expect(tpl.videoFps).toBe(60);
+    expect(tpl.videoBitrate).toBe(4000000);
+  });
+
+  test('quality defaults to landscape 720p/30/2.5Mbps when the funnel never set it', async () => {
+    await setProfile(finishedProfile);
+
+    await ensureOnboardingStream(USER);
+
+    const [tpl] = createTemplate.mock.calls[0];
+    expect(tpl.videoWidth).toBe(1280);
+    expect(tpl.videoHeight).toBe(720);
+    expect(tpl.videoFps).toBe(30);
+    expect(tpl.videoBitrate).toBe(2500000);
+    expect(tpl.streamPlatform).toBeNull();
+    expect(tpl.name).toBe('Alcaraz vs Sinner');
+  });
+
+  test('a common-stream funnel seeds a common template: no board synth, empty scoring', async () => {
+    const stack = [
+      {instanceId: 'l-1', catalogId: 'live-in', category: 'title', position: 'top-right', theme: null, visible: true, fields: {}},
+    ];
+    await setProfile({
+      completed: true,
+      streamType: 'common',
+      streamName: 'Club announcements',
+      overlays: stack,
+    });
+
+    await ensureOnboardingStream(USER);
+
+    const [tpl] = createTemplate.mock.calls[0];
+    expect(tpl.streamType).toBe('common');
+    expect(tpl.name).toBe('Club announcements');
+    expect(tpl.overlays).toEqual(stack);
+    expect(tpl.scoringConfig).toEqual({});
+  });
+
+  test('a common stream with an EMPTY stack stays a clean feed (no scoreboard back-fill)', async () => {
+    await setProfile({completed: true, streamType: 'common', overlays: []});
+
+    await ensureOnboardingStream(USER);
+
+    const [tpl] = createTemplate.mock.calls[0];
+    expect(tpl.streamType).toBe('common');
+    expect(tpl.overlays).toEqual([]);
+    expect(tpl.name).toBe('My first live stream');
+  });
+
   test('a finished funnel with no answers still yields the default padel stream', async () => {
     // "Skip questions" → straight to the board step → Continue without picking.
     await setProfile({completed: true, sport: null, teamA: '', teamB: '', boardPicked: false});

@@ -120,11 +120,13 @@ const BadmintonBoard = forwardRef(function BadmintonBoard(
   const height = width / ASPECT;
   const t = THEMES[theme] || THEMES.mono;
 
-  // Split columns into the two completed game cells (front-padded) + current.
+  // Split columns into the two completed game cells + current. Unplayed game
+  // cells show 0-0 (not blank), and finished games fill left-to-right — pad at
+  // the END, or game 1's result lands in the game-2 cell.
   const all = sets && sets.length ? sets : [{ a: '', b: '', current: true }];
   const current = all[all.length - 1];
   const completed = all.slice(0, -1).slice(-2);
-  while (completed.length < 2) completed.unshift({ a: '', b: '' });
+  while (completed.length < 2) completed.push({ a: 0, b: 0 });
 
   const rowY = i => i * (ROW_H + ROW_GAP);
   const midY = i => rowY(i) + ROW_H / 2;

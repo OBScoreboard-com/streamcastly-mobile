@@ -101,7 +101,9 @@ const BroadcastPro = forwardRef(function BroadcastPro(
   const all = sets && sets.length ? sets : [{ a: '', b: '', current: true }];
   const current = all[all.length - 1];
   const completed = all.slice(0, -1).slice(-2);
-  while (completed.length < 2) completed.unshift({ a: '', b: '' });
+  // Unplayed set cells show 0-0 (not blank), and finished sets fill
+  // left-to-right — pad at the END, or set 1's result lands in the set-2 cell.
+  while (completed.length < 2) completed.push({ a: 0, b: 0 });
 
   const val = (col, side) =>
     col && col[side] != null && col[side] !== '' ? String(col[side]) : '';

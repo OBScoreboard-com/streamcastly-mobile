@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, Image, ActivityIndicator, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Image, ActivityIndicator, InteractionManager, StyleSheet, TouchableOpacity } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -27,6 +27,7 @@ import GoLiveScreen from '../features/streaming/GoLiveScreen';
 import TeamEditorScreen from '../features/teams/TeamEditorScreen';
 import PaywallScreen from '../features/billing/PaywallScreen';
 import OnboardingScreen from '../features/onboarding/OnboardingScreen';
+import { ensureOnboardingStream, consumeFunnelHandoff } from '../features/onboarding/profile';
 import { orientationOf, screenOrientation } from '../features/streaming/orientation';
 import { useAuth } from '../features/auth/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
@@ -101,9 +102,40 @@ function GoLiveTabButton({ onPress, accessibilityState, children }) {
 // Settings — it is a place you visit after a match, not one of the four things
 // you do. The streaming flow and the editors live on the root stack so they
 // push over the tab bar.
-function MainTabs() {
+function MainTabs({ navigation }) {
   const { palette: t } = useTheme();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+
+  // Post-funnel handoff, fired at the TAB level so it works no matter which
+  // tab the app opens on. The navigator lands on GoLive, but a user who just
+  // built a stream in the funnel should arrive INSIDE that stream — the old
+  // handoff lived in TemplatesScreen's focus effect and never fired until the
+  // Streams tab was tapped. Order matters: resolve the stream FIRST, and only
+  // then spend the one-shot flag immediately before navigating, so an offline
+  // failure leaves the flag for the next launch. TemplatesScreen keeps its
+  // own copy as the fallback; whichever consumes first wins, the other no-ops.
+  const handoffRanRef = useRef(false);
+  useEffect(() => {
+    if (!user || handoffRanRef.current) return;
+    handoffRanRef.current = true;
+    let alive = true;
+    (async () => {
+      const res = await ensureOnboardingStream(user.id);
+      if (!alive || !res?.template?.id) return;
+      if (!(await consumeFunnelHandoff())) return;
+      InteractionManager.runAfterInteractions(() => {
+        // Select the Streams tab first so backing out of the hub lands on the
+        // stream list, then push the hub itself.
+        navigation.navigate('MainTabs', { screen: 'Templates' });
+        navigation.navigate('StreamDetail', { templateId: res.template.id });
+      });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [user, navigation]);
+
   return (
     <Tab.Navigator
       // The app opens on the viewfinder: the common intent is to broadcast, and

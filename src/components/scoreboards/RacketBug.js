@@ -66,7 +66,9 @@ const RacketBug = forwardRef(function RacketBug(
   const clusterX = VIEWBOX_W - PAD - clusterW;
 
   const cols = (sets || []).slice(-COLS).map(s => ({...s}));
-  while (cols.length < COLS) cols.unshift({a: '', b: ''});
+  // Unplayed columns show 0-0 and finished games fill left-to-right: pad
+  // BEFORE the last (current) column so the in-progress score stays rightmost.
+  while (cols.length < COLS) cols.splice(Math.max(cols.length - 1, 0), 0, {a: 0, b: 0});
 
   const rowY = i => TOP + i * (ROW_H + ROW_GAP);
   const midY = i => rowY(i) + ROW_H / 2;

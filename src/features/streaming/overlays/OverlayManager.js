@@ -86,6 +86,10 @@ export default function OverlayManager({
   // a 16:9 box while streaming 9:16 misrepresents where every layer sits.
   previewOrientation = ORIENTATION.LANDSCAPE,
   onDragActiveChange,
+  // False in pre-auth hosts (onboarding): the Media Library needs a Supabase
+  // session, so image fields show the bundled sample with a hint instead of
+  // Choose/Replace, and the picker sheet is not mounted at all.
+  mediaEnabled = true,
 }) {
   const {palette: t} = useTheme();
   const {
@@ -430,23 +434,30 @@ export default function OverlayManager({
                         <Text style={[styles.imageSampleTag, {color: t.textFaint}]}>Sample</Text>
                       )}
                     </View>
-                    <View style={styles.imageActions}>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        label={url ? 'Replace' : 'Choose'}
-                        onPress={() => setImageField({key: f.key, category: f.imageCategory || 'crest'})}
-                      />
-                      {url ? (
-                        // Revert to the bundled sample by clearing the field.
+                    {mediaEnabled ? (
+                      <View style={styles.imageActions}>
                         <Button
-                          variant="ghost"
+                          variant="secondary"
                           size="sm"
-                          label="Use sample"
-                          onPress={() => updateFields(selected.instanceId, {[f.key]: ''})}
+                          label={url ? 'Replace' : 'Choose'}
+                          onPress={() => setImageField({key: f.key, category: f.imageCategory || 'crest'})}
                         />
-                      ) : null}
-                    </View>
+                        {url ? (
+                          // Revert to the bundled sample by clearing the field.
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            label="Use sample"
+                            onPress={() => updateFields(selected.instanceId, {[f.key]: ''})}
+                          />
+                        ) : null}
+                      </View>
+                    ) : (
+                      <Text style={[styles.fixedPosNote, {color: t.textSubtle}]}>
+                        Sign in to add your own images — a sample is shown for
+                        now.
+                      </Text>
+                    )}
                   </View>
                 </View>
               );
@@ -537,15 +548,17 @@ export default function OverlayManager({
         </View>
       ) : null}
 
-      <MediaPickerSheet
-        visible={imageField !== null}
-        onClose={() => setImageField(null)}
-        category={imageField?.category || 'crest'}
-        selectedUrl={imageField ? selected?.fields?.[imageField.key] : null}
-        onSelect={item => {
-          if (imageField && selected) updateFields(selected.instanceId, {[imageField.key]: item.url});
-        }}
-      />
+      {mediaEnabled ? (
+        <MediaPickerSheet
+          visible={imageField !== null}
+          onClose={() => setImageField(null)}
+          category={imageField?.category || 'crest'}
+          selectedUrl={imageField ? selected?.fields?.[imageField.key] : null}
+          onSelect={item => {
+            if (imageField && selected) updateFields(selected.instanceId, {[imageField.key]: item.url});
+          }}
+        />
+      ) : null}
     </View>
   );
 }

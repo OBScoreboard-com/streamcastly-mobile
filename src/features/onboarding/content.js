@@ -39,14 +39,20 @@ export const STEPS = [
   {id: 'intro2', ch: 'intro'},
   {id: 'intro3', ch: 'intro'},
   {id: 'transition', ch: 'intro', skip: 'overlay'},
-  {id: 'q-sport', ch: 'questions', q: 1},
-  {id: 'q-audience', ch: 'questions', q: 2},
+  // The FIRST question is the same one the in-app creator asks: sports match
+  // or general live stream. Everything after branches off it — a general
+  // stream never sees the sport question (or any other sports-only step).
+  // `q` is a flag, not a number: the shown "Question n of m" is computed from
+  // the questions the user will actually see for their answers.
+  {id: 'q-type', ch: 'questions', q: true},
+  {id: 'q-sport', ch: 'questions', q: true},
+  {id: 'q-audience', ch: 'questions', q: true},
   {id: 'review1', ch: 'questions'},
-  {id: 'q-experience', ch: 'questions', q: 3},
-  {id: 'q-frequency', ch: 'questions', q: 4},
+  {id: 'q-experience', ch: 'questions', q: true},
+  {id: 'q-frequency', ch: 'questions', q: true},
   {id: 'review2', ch: 'questions'},
-  {id: 'q-struggle', ch: 'questions', q: 5},
-  {id: 'q-goal', ch: 'questions', q: 6},
+  {id: 'q-struggle', ch: 'questions', q: true},
+  {id: 'q-goal', ch: 'questions', q: true},
   {id: 'goal-proof', ch: 'questions', chart: 'goal'},
   // `transient`: an auto-advancing step — back navigation skips over it so the
   // user is never dropped back into a screen that immediately pushes them on.
@@ -56,6 +62,15 @@ export const STEPS = [
   {id: 'news-good', ch: 'insight', chart: 'good'},
   {id: 'overlay', ch: 'design'},
   {id: 'customize', ch: 'design'},
+  // Full stream setup — the same overlay-stack editor, sport-driven scoring
+  // rules, naming, destination and quality settings the in-app stream setup
+  // uses, so the funnel builds a real, complete stream (materialised into the
+  // account at signup).
+  {id: 'studio', ch: 'design'},
+  {id: 'scoring', ch: 'design'},
+  {id: 'details', ch: 'design'},
+  {id: 'destination', ch: 'design'},
+  {id: 'quality', ch: 'design'},
   {id: 'signup', ch: 'account'},
   {id: 'promise', ch: 'account'},
   {id: 'success', ch: 'account', noback: true},

@@ -16,7 +16,7 @@ import TeamPicker from '../teams/TeamPicker';
 import CameraPreviewView from '../streaming/CameraPreviewView';
 import useStreaming from '../streaming/useStreaming';
 import { ensureStreamPermissions } from '../streaming/permissions';
-import { getSport } from '../streaming/scoring';
+import ScoringConfigEditor from '../streaming/scoring/ScoringConfigEditor';
 import {
   useOverlayStack,
   OverlayManager,
@@ -31,8 +31,6 @@ import {
   Card,
   SectionLabel,
   TextField,
-  Chip,
-  ChipRow,
   Button,
   FlagControl,
   ColorSwatchRow,
@@ -40,14 +38,6 @@ import {
   dialog,
 } from '../../components/ui';
 import styles from './StreamDetailScreen.styles';
-
-// Padel/tennis share tennis-style scoring (golden point + best-of-sets); the
-// rally sports are configured by their engine defaults (read-only here for now).
-const TENNIS_STYLE_SPORTS = ['padel', 'tennis'];
-
-const SETS_OPTIONS = [1, 2, 3];
-const POINTS_OPTIONS = [11, 15, 21];
-const GAMES_OPTIONS = [1, 2, 3, 4];
 
 /**
  * Stream Detail hub — the control screen for a single stream/template
@@ -115,8 +105,6 @@ export default function StreamDetailScreen({ route, navigation }) {
   );
 
   const sport = template?.sport || 'padel';
-  const sportMeta = useMemo(() => getSport(sport), [sport]);
-  const isTennisStyle = TENNIS_STYLE_SPORTS.includes(sport);
 
   useEffect(() => {
     let cancelled = false;
@@ -332,7 +320,7 @@ export default function StreamDetailScreen({ route, navigation }) {
 
           {/* <View style={[styles.previewBadge, styles.sportBadge, {backgroundColor: t.info}]}>
             <Text style={[styles.sportBadgeText, {color: t.accentOn}]}>
-              {sportMeta.label?.toUpperCase()}
+              {getSport(sport).label?.toUpperCase()}
             </Text>
           </View> */}
           {/* <View style={[styles.previewSourceBadge, cameraOn ? styles.previewSourceLive : null]}>
@@ -393,115 +381,13 @@ export default function StreamDetailScreen({ route, navigation }) {
         {/* Scoring settings */}
         <Card style={styles.card}>
           <SectionLabel>SCORING</SectionLabel>
-          {isTennisStyle ? (
-            <>
-              <View style={styles.field}>
-                <SectionLabel tone="sub">Golden point</SectionLabel>
-                <ChipRow>
-                  <Chip
-                    label="Off (Advantage)"
-                    active={!scoring.goldenPoint}
-                    onPress={() => setScoring(s => ({ ...s, goldenPoint: false }))}
-                  />
-                  <Chip
-                    label="On (Sudden death)"
-                    active={!!scoring.goldenPoint}
-                    onPress={() => setScoring(s => ({ ...s, goldenPoint: true }))}
-                  />
-                </ChipRow>
-              </View>
-              <View style={styles.field}>
-                <SectionLabel tone="sub">Match length</SectionLabel>
-                <ChipRow>
-                  {SETS_OPTIONS.map(n => (
-                    <Chip
-                      key={n}
-                      label={`Best of ${n * 2 - 1}`}
-                      active={(scoring.setsToWin ?? 2) === n}
-                      onPress={() => setScoring(s => ({ ...s, setsToWin: n }))}
-                    />
-                  ))}
-                </ChipRow>
-              </View>
-              <View style={styles.field}>
-                <SectionLabel tone="sub">Tiebreak at 6-6</SectionLabel>
-                <ChipRow>
-                  <Chip
-                    label="Tiebreak"
-                    active={scoring.tiebreak !== false}
-                    onPress={() => setScoring(s => ({ ...s, tiebreak: true }))}
-                  />
-                  <Chip
-                    label="Play on (2-game lead)"
-                    active={scoring.tiebreak === false}
-                    onPress={() => setScoring(s => ({ ...s, tiebreak: false }))}
-                  />
-                </ChipRow>
-              </View>
-              {scoring.tiebreak !== false ? (
-                <View style={styles.field}>
-                  <SectionLabel tone="sub">Tiebreak points</SectionLabel>
-                  <ChipRow>
-                    {[7, 10].map(n => (
-                      <Chip
-                        key={n}
-                        label={`To ${n}`}
-                        active={(scoring.tiebreakTo ?? 7) === n}
-                        onPress={() => setScoring(s => ({ ...s, tiebreakTo: n }))}
-                      />
-                    ))}
-                  </ChipRow>
-                </View>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <View style={styles.field}>
-                <SectionLabel tone="sub">Points to win a game</SectionLabel>
-                <ChipRow>
-                  {POINTS_OPTIONS.map(n => (
-                    <Chip
-                      key={n}
-                      label={String(n)}
-                      active={(scoring.pointsToWin ?? sportMeta.config?.pointsToWin) === n}
-                      onPress={() => setScoring(s => ({ ...s, pointsToWin: n }))}
-                    />
-                  ))}
-                </ChipRow>
-              </View>
-              <View style={styles.field}>
-                <SectionLabel tone="sub">Match length</SectionLabel>
-                <ChipRow>
-                  {GAMES_OPTIONS.map(n => (
-                    <Chip
-                      key={n}
-                      label={`Best of ${n * 2 - 1}`}
-                      active={(scoring.gamesToWin ?? sportMeta.config?.gamesToWin ?? 2) === n}
-                      onPress={() => setScoring(s => ({ ...s, gamesToWin: n }))}
-                    />
-                  ))}
-                </ChipRow>
-              </View>
-            </>
-          )}
-          {/* Who serves first — engines derive the whole serve rotation from
-              this (table tennis alternates off it), so it applies to every
-              sport. Defaults to Team A, the engines' historical behaviour. */}
-          <View style={styles.field}>
-            <SectionLabel tone="sub">First serve</SectionLabel>
-            <ChipRow>
-              <Chip
-                label={teamA || 'Team A'}
-                active={(scoring.initialServer ?? 'A') === 'A'}
-                onPress={() => setScoring(s => ({ ...s, initialServer: 'A' }))}
-              />
-              <Chip
-                label={teamB || 'Team B'}
-                active={scoring.initialServer === 'B'}
-                onPress={() => setScoring(s => ({ ...s, initialServer: 'B' }))}
-              />
-            </ChipRow>
-          </View>
+          <ScoringConfigEditor
+            sport={sport}
+            scoring={scoring}
+            onChange={setScoring}
+            teamA={teamA}
+            teamB={teamB}
+          />
         </Card>
 
         {/* Details — name is already in the header, so this sits last. */}

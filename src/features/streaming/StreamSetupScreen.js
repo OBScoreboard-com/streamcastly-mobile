@@ -26,6 +26,7 @@ import {
   watchUrlForTwitch,
 } from './twitchLive';
 import {getConnection} from './connections';
+import {assembleCustomUrl, saveCustomRtmp, loadCustomRtmp} from './customRtmp';
 import {DEFAULT_OVERLAY_POSITION} from './overlayPosition';
 import {
   ORIENTATION,
@@ -69,23 +70,6 @@ function maskValue(v) {
   const s = String(v || '').trim();
   if (!s) return '';
   return s.length <= 4 ? '••••' : `••••${s.slice(-4)}`;
-}
-
-// Assemble a Custom RTMP URL from its parts: optional inline auth
-// (rtmp://user:pass@host…) and an optional key appended as a path segment.
-function assembleCustomUrl(url, key, user, pass) {
-  let out = String(url || '').trim();
-  if (!out) return '';
-  if (user && pass) {
-    out = out.replace(
-      /^(rtmps?:\/\/)/i,
-      (_m, scheme) => `${scheme}${encodeURIComponent(user)}:${encodeURIComponent(pass)}@`,
-    );
-  }
-  if (String(key || '').trim()) {
-    out = `${out.replace(/\/+$/, '')}/${String(key).trim()}`;
-  }
-  return out;
 }
 
 export default function StreamSetupScreen({route, navigation}) {
@@ -159,6 +143,23 @@ export default function StreamSetupScreen({route, navigation}) {
   const [customName, setCustomName] = useState('');
   const [customUser, setCustomUser] = useState('');
   const [customPass, setCustomPass] = useState('');
+
+  // Restore the saved Custom RTMP destination (added here or in Stream
+  // Destinations / onboarding) so the parts don't have to be re-typed.
+  useEffect(() => {
+    let cancelled = false;
+    loadCustomRtmp()
+      .then(parts => {
+        if (cancelled || !parts) return;
+        setCustomUrl(u => u || parts.url || '');
+        setCustomKey(k => k || parts.key || '');
+        setCustomName(n => n || parts.name || '');
+        setCustomUser(u => u || parts.user || '');
+        setCustomPass(p => p || parts.pass || '');
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   // The per-destination config bottom sheet.
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -454,6 +455,14 @@ export default function StreamSetupScreen({route, navigation}) {
         setCustomName(draft.name || '');
         setCustomUser(draft.user || '');
         setCustomPass(draft.pass || '');
+        // Persist so Stream Destinations / Go Live see the same destination.
+        saveCustomRtmp({
+          url: draft.value,
+          key: draft.key,
+          name: draft.name,
+          user: draft.user,
+          pass: draft.pass,
+        }).catch(() => {});
       } else {
         const v = String(draft.value || '').trim();
         setInputValue(v);

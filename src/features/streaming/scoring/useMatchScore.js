@@ -32,6 +32,11 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
     ],
   );
 
+  // History entries are {state, action}: the snapshot BEFORE the action, and
+  // the action that moved on from it ({type:'award', team} | {type:'edit'}).
+  // Carrying the action is what makes per-team point removal possible — the
+  // engines are pure, so any suffix of awards can be replayed onto an earlier
+  // snapshot.
   const [past, setPast] = useState([]);
   const [present, setPresent] = useState(() => engine.createInitialState(config));
   const [future, setFuture] = useState([]);
@@ -44,7 +49,7 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
     team => {
       const next = engine.awardPoint(present, team, config);
       if (next === present) return; // no-op (e.g. match already over)
-      setPast(p => [...p, present]);
+      setPast(p => [...p, {state: present, action: {type: 'award', team}}]);
       setPresent(next);
       setFuture([]);
       const evt = engine.getMatchEvent(present, next);
@@ -57,8 +62,8 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
     setPast(p => {
       if (p.length === 0) return p;
       const previous = p[p.length - 1];
-      setFuture(f => [present, ...f]);
-      setPresent(previous);
+      setFuture(f => [{state: present, action: previous.action}, ...f]);
+      setPresent(previous.state);
       return p.slice(0, -1);
     });
   }, [present]);
@@ -67,11 +72,60 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
     setFuture(f => {
       if (f.length === 0) return f;
       const next = f[0];
-      setPast(p => [...p, present]);
-      setPresent(next);
+      setPast(p => [...p, {state: present, action: next.action}]);
+      setPresent(next.state);
       return f.slice(1);
     });
   }, [present]);
+
+  // Remove the most recent point AWARDED TO `team`: the history is rewritten
+  // as if that point never happened, and every award after it is replayed
+  // (engines are pure, so the rest of the match stands). Rewriting — rather
+  // than appending an edit snapshot — is what lets the minus button repeat.
+  // Never reaches back past a manual edit; an absolute state overwrite makes
+  // older replays meaningless. Recover a mis-tap with the team's + button.
+  const removeLastPointFor = useCallback(
+    team => {
+      // Earliest index we may rewind to: just after the last non-award action.
+      let start = 0;
+      for (let i = past.length - 1; i >= 0; i--) {
+        if (past[i].action.type !== 'award') {
+          start = i + 1;
+          break;
+        }
+      }
+      let j = -1;
+      for (let i = past.length - 1; i >= start; i--) {
+        if (past[i].action.team === team) {
+          j = i;
+          break;
+        }
+      }
+      if (j < 0) return;
+      const newPast = past.slice(0, j);
+      let s = past[j].state;
+      for (let i = j + 1; i < past.length; i++) {
+        newPast.push({state: s, action: past[i].action});
+        s = engine.awardPoint(s, past[i].action.team, config);
+      }
+      setPast(newPast);
+      setPresent(s);
+      setFuture([]);
+    },
+    [engine, past, config],
+  );
+
+  // Which sides currently have a removable point, for disabling the buttons.
+  const canRemovePoint = useMemo(() => {
+    const can = {A: false, B: false};
+    for (let i = past.length - 1; i >= 0; i--) {
+      const a = past[i].action;
+      if (a.type !== 'award') break;
+      can[a.team] = true;
+      if (can.A && can.B) break;
+    }
+    return can;
+  }, [past]);
 
   const reset = useCallback(() => {
     setPast([]);
@@ -87,7 +141,7 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
     next => {
       const resolved = typeof next === 'function' ? next(present) : next;
       if (!resolved || resolved === present) return;
-      setPast(p => [...p, present]);
+      setPast(p => [...p, {state: present, action: {type: 'edit'}}]);
       setPresent(resolved);
       setFuture([]);
     },
@@ -111,6 +165,8 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
     display,
     board,
     awardPoint,
+    removeLastPointFor,
+    canRemovePoint,
     undo,
     redo,
     reset,

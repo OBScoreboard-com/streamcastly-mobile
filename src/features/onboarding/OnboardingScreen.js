@@ -20,11 +20,15 @@ import {
   Button,
   TextField,
   Reveal,
+  ColorSwatchRow,
+  SectionLabel,
   BackIcon,
   CheckIcon,
   StarIcon,
   PartyPopperIcon,
   VideoIcon,
+  TrophyIcon,
+  ClapperboardIcon,
   SmartphoneIcon,
   RepeatIcon,
   WrenchIcon,
@@ -32,12 +36,38 @@ import {
   ZapIcon,
   LiveIcon,
   ChevronRightIcon,
+  Chip,
+  ChipRow,
+  dialog,
 } from '../../components/ui';
 import {PlatformGlyph} from '../streaming/platformIcons';
 import SignupForm from '../auth/SignupForm';
 import {useAuth} from '../auth/AuthContext';
 import {ensureOnboardingStream} from './profile';
 import {SPORT_LIST, SPORTS} from '../streaming/scoring';
+import ScoringConfigEditor from '../streaming/scoring/ScoringConfigEditor';
+import {useOverlayStack, OverlayStackCanvas} from '../streaming/overlays';
+import {
+  defaultScoringFor,
+  seedStack,
+  addFromLibrary,
+  applySportChange,
+} from './studioStack';
+import StudioStep from './StudioStep';
+import {PLATFORMS} from '../streaming/platforms';
+import {getConnection, clearConnection} from '../streaming/connections';
+import {connectYouTube} from '../streaming/youtubeLive';
+import {connectTwitch, disconnectTwitch} from '../streaming/twitchLive';
+import StreamConfigSheet from '../streaming/StreamConfigSheet';
+import {saveCustomRtmp, loadCustomRtmp} from '../streaming/customRtmp';
+import {saveStreamKey, loadStreamKey} from '../../utils/secureStorage';
+import {setViewfinderPref} from '../streaming/viewfinderPrefs';
+import {ORIENTATION_META} from '../streaming/orientation';
+import {
+  BITRATE_OPTIONS,
+  RESOLUTION_OPTIONS,
+  FPS_OPTIONS,
+} from '../streaming/qualityOptions';
 import {templatesForSport, getTemplate} from '../../components/scoreboards';
 import ScoreboardPreview from '../../components/ScoreboardPreview';
 import SportGlyph from './SportGlyph';
@@ -56,6 +86,18 @@ import {
 import styles from './OnboardingScreen.styles';
 
 const PROFILE_KEY = 'pref:onboardingProfile';
+
+// Show only the last 4 chars of a saved stream key.
+function maskSecret(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  return s.length <= 4 ? '••••' : `••••${s.slice(-4)}`;
+}
+
+// Steps that only make sense for a sports match — a general live stream
+// (titles, lower thirds, announcements) walks straight past them, starting
+// with the sport question itself.
+const SPORTS_ONLY_STEPS = new Set(['q-sport', 'overlay', 'customize', 'scoring']);
 
 // The live preview only exists once it can be real: after the user picked a
 // sport and a board. Everything earlier stays content-only — no dummy boards.
@@ -81,6 +123,11 @@ const CENTRED_STEPS = new Set([
   'news-good',
   'promise',
   'success',
+  // The short setup steps: one headline + a small block each. Without the
+  // lead spacer they hug the top with two-thirds of a large phone empty.
+  'details',
+  'destination',
+  'quality',
 ]);
 
 export default function OnboardingScreen({onDone}) {
@@ -100,15 +147,68 @@ export default function OnboardingScreen({onDone}) {
     goal: null,
     scoreboardId: null,
     boardPicked: false,
+    streamType: null,
     teamA: '',
     teamB: '',
-    billing: 'monthly',
-    claimed: null,
+    colorA: null,
+    colorB: null,
+    scoringConfig: null,
+    streamName: '',
+    streamDescription: '',
+    streamPlatform: null,
+    orientation: null,
+    resolution: null,
+    fps: null,
+    bitrate: null,
   });
   const set = useCallback((k, v) => setAnswers(a => ({...a, [k]: v})), []);
 
+  // The stream's overlay STACK — the same store the in-app hub uses. Hoisted
+  // here (not in the studio step) because each step's subtree remounts on
+  // navigation; a ref mirrors it for persist(), which must not re-render.
+  const overlay = useOverlayStack({initialStack: [], staged: false});
+  const overlayStackRef = useRef(overlay.stack);
+  overlayStackRef.current = overlay.stack;
+  // While a layer row is drag-reordered the page scroll must freeze, or the
+  // gesture fights the funnel's ScrollView (same rule as the stream hub).
+  const [layersDragging, setLayersDragging] = useState(false);
+
+  // Keep the legacy scoreboardId mirror in step with the stack's board layer —
+  // the signup summary and success preview read it.
+  const primaryBoardId =
+    overlay.stack.find(o => o.category === 'scoreboard')?.catalogId ?? null;
+  useEffect(() => {
+    if (primaryBoardId && primaryBoardId !== answersRef.current.scoreboardId) {
+      set('scoreboardId', primaryBoardId);
+    }
+  }, [primaryBoardId, set]);
+
+  // First arrival in the studio with nothing built yet (the user continued
+  // past the board list without tapping) — seed the sport's default board so
+  // the editor never opens on an empty stack. Common streams stay empty: a
+  // clean feed the user adds titles/lower thirds to, never a scoreboard.
+  useEffect(() => {
+    if (
+      stepId === 'studio' &&
+      overlayStackRef.current.length === 0 &&
+      answersRef.current.streamType !== 'common'
+    ) {
+      overlay.setStack(seedStack(answersRef.current.sport));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepId]);
+
   const step = STEPS.find(s => s.id === stepId) || STEPS[0];
   const sportLabel = answers.sport ? SPORTS[answers.sport]?.label : null;
+
+  // "Question n of m" over the questions the user will ACTUALLY see for their
+  // answers — a general live stream drops the sport question, so its quiz is
+  // one shorter. Derived, never hand-numbered.
+  const visibleQuestionSteps = STEPS.filter(
+    s => s.q && !(answers.streamType === 'common' && SPORTS_ONLY_STEPS.has(s.id)),
+  );
+  const questionNumber = visibleQuestionSteps.findIndex(s => s.id === stepId) + 1;
+  const questionTotal = visibleQuestionSteps.length;
 
   // Progress is a row of chapter segments; only the current one animates.
   // Earlier segments are simply full and later ones empty, so there is nothing
@@ -150,7 +250,12 @@ export default function OnboardingScreen({onDone}) {
       const stored = raw ? JSON.parse(raw) : {};
       await AsyncStorage.setItem(
         PROFILE_KEY,
-        JSON.stringify({...stored, ...answersRef.current, ...handoffRef.current}),
+        JSON.stringify({
+          ...stored,
+          ...answersRef.current,
+          overlays: overlayStackRef.current,
+          ...handoffRef.current,
+        }),
       );
     } catch {}
   }, []);
@@ -187,19 +292,34 @@ export default function OnboardingScreen({onDone}) {
 
   const go = useCallback((id, {back = false} = {}) => {
     if (id === stepIdRef.current) return;
+    // Leaving a design-chapter step checkpoints the editor work — a mid-funnel
+    // kill must not cost the user their stream setup.
+    const leaving = STEPS.find(s => s.id === stepIdRef.current);
+    if (leaving?.ch === 'design') persist();
     setDir(back ? -1 : 1);
     if (!back) historyRef.current.push(stepIdRef.current);
     setStepId(id);
-  }, []);
+  }, [persist]);
 
   const goRef = useRef(go);
   goRef.current = go;
 
   // Stable across renders so timers/animation callbacks can safely advance.
+  // Mirrors the in-app creator's branch: a COMMON stream has no board pick,
+  // no players and no scoring, so those steps are walked over. Back-nav needs
+  // no counterpart — history only ever contains steps that were shown.
   const advance = useCallback(() => {
     const i = STEPS.findIndex(s => s.id === stepIdRef.current);
     if (i < 0 || i >= STEPS.length - 1) return;
-    let target = STEPS[i + 1].id;
+    let j = i + 1;
+    while (
+      j < STEPS.length - 1 &&
+      answersRef.current.streamType === 'common' &&
+      SPORTS_ONLY_STEPS.has(STEPS[j].id)
+    ) {
+      j++;
+    }
+    let target = STEPS[j].id;
     if (target === 'signup' && userRef.current) target = 'promise';
     goRef.current(target);
   }, []);
@@ -223,13 +343,29 @@ export default function OnboardingScreen({onDone}) {
   );
 
   // Picking the sport also locks in that sport's default board, so the real
-  // scoreboard preview can appear from the very next step.
+  // scoreboard preview can appear from the very next step. Re-picking the SAME
+  // sport (back-nav) must not touch the stack or scoring the user already
+  // edited; an actual switch swaps the board layer, drops layers that don't
+  // apply to the new sport, and resets scoring to the new engine's defaults.
   const selectSport = useCallback(
     id => {
-      setAnswers(a => ({...a, sport: id, scoreboardId: SPORTS[id].defaultScoreboardId}));
+      const changed = answersRef.current.sport !== id;
+      setAnswers(a =>
+        changed
+          ? {
+              ...a,
+              sport: id,
+              scoreboardId: SPORTS[id].defaultScoreboardId,
+              scoringConfig: defaultScoringFor(id),
+            }
+          : a,
+      );
+      if (changed && overlayStackRef.current.length) {
+        overlay.setStack(applySportChange(overlayStackRef.current, id));
+      }
       setTimeout(advance, 300);
     },
-    [advance],
+    [advance, overlay],
   );
 
   // Account created (or signed into) from inside the funnel. This is where the
@@ -265,9 +401,113 @@ export default function OnboardingScreen({onDone}) {
     [persist, advance],
   );
 
+  // Destination step: the OAuth connection for the picked platform, if any,
+  // plus any manually saved stream key / RTMP URL. Both live in the Keychain
+  // (no app account needed), so entering them here is real — GoLive lists the
+  // destination as ready on the first post-signup launch.
+  const [destConn, setDestConn] = useState(null);
+  const [destKey, setDestKey] = useState('');
+  const [destHandle, setDestHandle] = useState('');
+  const [destCustom, setDestCustom] = useState(null);
+  const [destSheetOpen, setDestSheetOpen] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const pid = answers.streamPlatform;
+    if (stepId !== 'destination' || !pid) return undefined;
+    setDestConn(null);
+    setDestKey('');
+    setDestHandle('');
+    getConnection(pid)
+      .then(c => alive && setDestConn(c))
+      .catch(() => {});
+    loadStreamKey(pid)
+      .then(k => alive && setDestKey(k || ''))
+      .catch(() => {});
+    AsyncStorage.getItem(`channel-handle:${pid}`)
+      .then(h => alive && setDestHandle(h || ''))
+      .catch(() => {});
+    if (pid === 'custom') {
+      loadCustomRtmp()
+        .then(parts => alive && setDestCustom(parts))
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+    };
+  }, [stepId, answers.streamPlatform]);
+
+  // Save the config sheet's draft to the same per-platform stores the in-app
+  // setup screen and Stream Destinations use.
+  const handleDestSheetSave = useCallback(async draft => {
+    const pid = answersRef.current.streamPlatform;
+    setDestSheetOpen(false);
+    if (!pid) return;
+    try {
+      if (pid === 'custom') {
+        await saveCustomRtmp({
+          url: draft.value,
+          key: draft.key,
+          name: draft.name,
+          user: draft.user,
+          pass: draft.pass,
+        });
+        setDestCustom(await loadCustomRtmp());
+        setDestKey(String(draft.value || '').trim());
+      } else {
+        const v = String(draft.value || '').trim();
+        if (v) {
+          await saveStreamKey(pid, v);
+          setDestKey(v);
+        }
+        const h = String(draft.handle || '').trim();
+        setDestHandle(h);
+        if (h) await AsyncStorage.setItem(`channel-handle:${pid}`, h);
+      }
+      setViewfinderPref('platform', pid);
+    } catch {}
+  }, []);
+
+  const handleDestDisconnect = useCallback(async () => {
+    const pid = answersRef.current.streamPlatform;
+    if (!pid) return;
+    try {
+      if (pid === 'twitch') await disconnectTwitch();
+      else await clearConnection(pid);
+    } catch {}
+    setDestConn(null);
+  }, []);
+
+  const handleConnect = useCallback(async () => {
+    const pid = answersRef.current.streamPlatform;
+    if (!pid) return;
+    setConnecting(true);
+    try {
+      if (pid === 'youtube') await connectYouTube();
+      else if (pid === 'twitch') await connectTwitch();
+      const c = await getConnection(pid);
+      setDestConn(c);
+      setViewfinderPref('platform', pid);
+    } catch (e) {
+      const msg = e?.message || '';
+      // A dismissed account picker isn't an error worth alerting about.
+      if (!/cancel/i.test(msg)) {
+        dialog.alert('Could not connect', msg || 'Please try again.');
+      }
+    } finally {
+      setConnecting(false);
+    }
+  }, []);
+
   const isRacket = true; // every sport in the registry scores player-vs-player
   const nameA = answers.teamA || (isRacket ? 'Player A' : 'Home');
   const nameB = answers.teamB || (isRacket ? 'Player B' : 'Away');
+  // What the signup summary and success copy call the stream: the matchup for
+  // sports, the stream's name for a common stream (it has no players).
+  const streamDisplayName =
+    answers.streamType === 'common'
+      ? (answers.streamName || '').trim() || 'My first live stream'
+      : `${nameA} vs ${nameB}`;
   const {width: winW} = useWindowDimensions();
   // Court card inner width: screen minus scroll padding (20+20) + card padding (18+18).
   const boardW = Math.min(400, winW - insets.left - insets.right - 76);
@@ -306,6 +546,39 @@ export default function OnboardingScreen({onDone}) {
     }
     const caption = PREVIEW_STEPS[stepId];
     if (!caption) return null;
+    // Success shows the whole broadcast look the studio built — every visible
+    // layer composited, with the user's names and colours — not just the
+    // scoreboard. Customize keeps the single board (that step is about it).
+    if (stepId === 'success' && overlay.stack.length) {
+      const successContext = {
+        board: {
+          columns: [{a: 6, b: 4}, {a: 3, b: 2, current: true}],
+          points: {pointsA: '40', pointsB: '30'},
+        },
+        display: {pointsA: '40', pointsB: '30'},
+        score: {gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A'},
+        teamA: nameA,
+        teamB: nameB,
+        teamAColor: answers.colorA,
+        teamBColor: answers.colorB,
+        sponsors: [],
+      };
+      return (
+        <Reveal delay={40} distance={12} style={styles.preview}>
+          <CourtCard caption={caption}>
+            <View style={[styles.successStage, {width: boardW, height: Math.round((boardW * 9) / 16)}]}>
+              <OverlayStackCanvas
+                stack={overlay.stack}
+                context={successContext}
+                width={boardW}
+                fillParent
+              />
+            </View>
+            <Confetti />
+          </CourtCard>
+        </Reveal>
+      );
+    }
     return (
       <Reveal delay={40} distance={12} style={styles.preview}>
         <CourtCard caption={caption}>
@@ -314,6 +587,8 @@ export default function OnboardingScreen({onDone}) {
             sport={answers.sport}
             teamA={answers.teamA}
             teamB={answers.teamB}
+            teamAColor={answers.colorA}
+            teamBColor={answers.colorB}
             width={boardW}
           />
           {stepId === 'success' ? <Confetti /> : null}
@@ -502,6 +777,36 @@ export default function OnboardingScreen({onDone}) {
           </>
         );
 
+      case 'q-type':
+        return (
+          <>
+            {headline('What are you streaming?')}
+            {content(
+            <View style={styles.opts}>
+              <OptionRow
+                t={t}
+                icon={<TrophyIcon size={21} color={t.accent} />}
+                label="A sports match"
+                selected={answers.streamType === 'sports'}
+                onPress={() => select('streamType', 'sports')}
+              />
+              <OptionRow
+                t={t}
+                icon={<ClapperboardIcon size={21} color={t.accent} />}
+                label="A general live stream"
+                selected={answers.streamType === 'common'}
+                onPress={() => select('streamType', 'common')}
+              />
+            </View>,
+            )}
+            <Text style={[styles.fieldHint, styles.typeHint, {color: t.textFaint}]}>
+              Sports gets a live scoreboard, scoring and players. General gets
+              titles, lower thirds and announcements — no scoreboard.
+            </Text>
+            <View style={styles.spacer} />
+          </>
+        );
+
       case 'q-sport':
         return (
           <>
@@ -625,7 +930,10 @@ export default function OnboardingScreen({onDone}) {
                     activeOpacity={0.85}
                     accessibilityRole="button"
                     onPress={() => {
-                      set('scoreboardId', b.id);
+                      // Through the same rule as the studio's library: the
+                      // board layer SWAPS (or is created), so the pick is a
+                      // real stack edit, not just a remembered id.
+                      overlay.setStack(addFromLibrary(overlayStackRef.current, b.id));
                       set('boardPicked', true);
                     }}
                     style={[
@@ -686,6 +994,20 @@ export default function OnboardingScreen({onDone}) {
               <Text style={[styles.fieldHint, {color: t.textFaint}]}>
                 Leave either blank to keep the default name.
               </Text>
+              <View style={styles.colorField}>
+                <SectionLabel tone="sub">Player A colour</SectionLabel>
+                <ColorSwatchRow
+                  selected={answers.colorA}
+                  onSelect={c => set('colorA', c)}
+                />
+              </View>
+              <View style={styles.colorField}>
+                <SectionLabel tone="sub">Player B colour</SectionLabel>
+                <ColorSwatchRow
+                  selected={answers.colorB}
+                  onSelect={c => set('colorB', c)}
+                />
+              </View>
             </View>,
             )}
             {/* Form steps stay top-aligned with the CTA pinned: a gap above the
@@ -695,6 +1017,280 @@ export default function OnboardingScreen({onDone}) {
             {cta('Looks good', advance)}
           </>
         );
+
+      case 'studio':
+        return (
+          <>
+            {headline('Build your broadcast look')}
+            {subline(
+              answers.streamType === 'common'
+                ? 'Titles, lower thirds, sponsors and announcements — add and arrange the graphics that go out on stream.'
+                : 'Your scoreboard plus lower thirds, sponsors and title cards — add and arrange the graphics that go out on stream.',
+            )}
+            {content(
+              <StudioStep
+                answers={answers}
+                overlay={overlay}
+                onDragActiveChange={setLayersDragging}
+              />,
+            )}
+            <View style={styles.spacer} />
+            {cta('Continue', advance)}
+          </>
+        );
+
+      case 'scoring':
+        return (
+          <>
+            {headline('Set your match rules')}
+            {subline(
+              `How ${sportLabel || 'match'} scoring works on your stream — you can change this any time.`,
+            )}
+            {content(
+              <View style={styles.scoringCol}>
+                <ScoringConfigEditor
+                  sport={answers.sport || 'padel'}
+                  scoring={
+                    answers.scoringConfig ||
+                    defaultScoringFor(answers.sport || 'padel')
+                  }
+                  onChange={cfg => set('scoringConfig', cfg)}
+                  teamA={answers.teamA}
+                  teamB={answers.teamB}
+                />
+              </View>,
+            )}
+            <View style={styles.spacer} />
+            {cta('Continue', advance)}
+          </>
+        );
+
+      case 'details': {
+        const defaultName =
+          answers.streamType === 'common'
+            ? 'My first live stream'
+            : answers.teamA && answers.teamB
+              ? `${answers.teamA} vs ${answers.teamB}`
+              : `My first ${sportLabel || 'Padel'} stream`;
+        return (
+          <>
+            {headline('Name your stream')}
+            {subline('How it appears in your library and on your channel.')}
+            {content(
+            <View style={styles.formCol}>
+              <View style={styles.field}>
+                <Text style={[styles.fieldLabel, {color: t.textMuted}]}>Stream name</Text>
+                <TextField
+                  value={answers.streamName}
+                  onChangeText={v => set('streamName', v)}
+                  placeholder={defaultName}
+                  maxLength={80}
+                  returnKeyType="done"
+                />
+              </View>
+              <View style={styles.field}>
+                <Text style={[styles.fieldLabel, {color: t.textMuted}]}>Description</Text>
+                <TextField
+                  value={answers.streamDescription}
+                  onChangeText={v => set('streamDescription', v)}
+                  placeholder="Optional — shown under the video"
+                  multiline
+                  maxLength={500}
+                  style={styles.descInput}
+                />
+              </View>
+              <Text style={[styles.fieldHint, {color: t.textFaint}]}>
+                Leave blank and we'll call it “{defaultName}”.
+              </Text>
+            </View>,
+            )}
+            <View style={styles.spacer} />
+            {cta('Continue', advance)}
+          </>
+        );
+      }
+
+      case 'destination': {
+        const platform = PLATFORMS.find(pl => pl.id === answers.streamPlatform) || null;
+        return (
+          <>
+            {headline('Where will you stream?')}
+            {subline('Pick your destination — connect the account now or when you first go live.')}
+            {content(
+            <View style={styles.destGrid}>
+              {PLATFORMS.map(pl => {
+                const on = answers.streamPlatform === pl.id;
+                return (
+                  <TouchableOpacity
+                    key={pl.id}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityState={{selected: on}}
+                    onPress={() => {
+                      set('streamPlatform', pl.id);
+                      setViewfinderPref('platform', pl.id);
+                    }}
+                    style={[
+                      styles.destTile,
+                      {backgroundColor: t.surfaceMuted, borderColor: on ? t.accent : t.border},
+                    ]}>
+                    <PlatformGlyph id={pl.id} size={26} />
+                    <Text style={[styles.destTileLabel, {color: t.text}]}>{pl.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>,
+            )}
+            {(() => {
+              if (!platform) return null;
+              // Configured = OAuth connected, or a key/URL saved for the
+              // platform (for Custom RTMP the parts are the source of truth).
+              const savedValue = platform.id === 'custom' ? destCustom?.url || '' : destKey;
+              const savedLabel =
+                platform.id === 'custom'
+                  ? destCustom?.name || 'RTMP URL saved'
+                  : platform.inputMode === 'streamKey'
+                  ? `Stream key saved ${maskSecret(savedValue)}`
+                  : 'RTMP URL saved';
+              if (platform.oauth && destConn) {
+                return (
+                  <View style={[styles.destConnected, {backgroundColor: t.surfaceMuted, borderColor: t.border}]}>
+                    <CheckIcon size={18} color={t.success} strokeWidth={2.5} />
+                    <Text style={[styles.destConnectedText, {color: t.text}]} numberOfLines={1}>
+                      Connected · {destConn.user?.displayName || destConn.user?.login || platform.label}
+                    </Text>
+                  </View>
+                );
+              }
+              return (
+                <Reveal delay={200} distance={10}>
+                  {savedValue ? (
+                    <View style={[styles.destConnected, {backgroundColor: t.surfaceMuted, borderColor: t.border}]}>
+                      <CheckIcon size={18} color={t.success} strokeWidth={2.5} />
+                      <Text style={[styles.destConnectedText, {color: t.text}]} numberOfLines={1}>
+                        {savedLabel}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => setDestSheetOpen(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit ${platform.label} setup`}
+                        hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                        <Text style={[styles.destEditText, {color: t.accent}]}>Edit</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : platform.oauth ? (
+                    <>
+                      <Button
+                        variant="secondary"
+                        label={`Connect ${platform.label}`}
+                        loading={connecting}
+                        onPress={handleConnect}
+                        style={styles.destConnectBtn}
+                      />
+                      <TouchableOpacity
+                        onPress={() => setDestSheetOpen(true)}
+                        accessibilityRole="button"
+                        style={styles.destKeyLink}>
+                        <Text style={[styles.destKeyLinkText, {color: t.textMuted}]}>
+                          or add a stream key instead
+                        </Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        variant="secondary"
+                        label={platform.id === 'custom' ? 'Set up custom RTMP' : 'Add stream URL'}
+                        onPress={() => setDestSheetOpen(true)}
+                        style={styles.destConnectBtn}
+                      />
+                      <Text style={[styles.fieldHint, styles.destKeyHint, {color: t.textFaint}]}>
+                        No account needed — add your stream URL now or when you go live.
+                      </Text>
+                    </>
+                  )}
+                </Reveal>
+              );
+            })()}
+            <View style={styles.spacer} />
+            {cta('Continue', advance)}
+          </>
+        );
+      }
+
+      case 'quality': {
+        const orientation = answers.orientation || 'landscape';
+        const resolution = answers.resolution || '720p';
+        const fps = answers.fps || 30;
+        const bitrate = answers.bitrate || 2500000;
+        return (
+          <>
+            {headline('Stream quality')}
+            {subline('Sensible defaults are set — tune them if you know your connection.')}
+            {content(
+            <View style={styles.scoringCol}>
+              <View style={styles.field}>
+                <SectionLabel tone="sub">Orientation</SectionLabel>
+                <ChipRow>
+                  {Object.entries(ORIENTATION_META).map(([id, m]) => (
+                    <Chip
+                      key={id}
+                      label={`${m.label} · ${m.ratio}`}
+                      active={orientation === id}
+                      onPress={() => set('orientation', id)}
+                    />
+                  ))}
+                </ChipRow>
+                <Text style={[styles.fieldHint, styles.orientationBlurb, {color: t.textFaint}]}>
+                  {ORIENTATION_META[orientation].blurb}
+                </Text>
+              </View>
+              <View style={styles.field}>
+                <SectionLabel tone="sub">Resolution</SectionLabel>
+                <ChipRow>
+                  {RESOLUTION_OPTIONS.map(o => (
+                    <Chip
+                      key={o.label}
+                      label={o.label}
+                      active={resolution === o.label}
+                      onPress={() => set('resolution', o.label)}
+                    />
+                  ))}
+                </ChipRow>
+              </View>
+              <View style={styles.field}>
+                <SectionLabel tone="sub">Frame rate</SectionLabel>
+                <ChipRow>
+                  {FPS_OPTIONS.map(o => (
+                    <Chip
+                      key={o.value}
+                      label={o.label}
+                      active={fps === o.value}
+                      onPress={() => set('fps', o.value)}
+                    />
+                  ))}
+                </ChipRow>
+              </View>
+              <View style={styles.field}>
+                <SectionLabel tone="sub">Bitrate</SectionLabel>
+                <ChipRow>
+                  {BITRATE_OPTIONS.map(o => (
+                    <Chip
+                      key={o.value}
+                      label={o.label}
+                      active={bitrate === o.value}
+                      onPress={() => set('bitrate', o.value)}
+                    />
+                  ))}
+                </ChipRow>
+              </View>
+            </View>,
+            )}
+            <View style={styles.spacer} />
+            {cta('Continue', advance)}
+          </>
+        );
+      }
 
       case 'signup':
         return (
@@ -709,9 +1305,14 @@ export default function OnboardingScreen({onDone}) {
             summary={
               <SetupSummary
                 t={t}
-                sport={answers.sport}
-                sportLabel={sportLabel}
-                boardName={getTemplate(answers.scoreboardId)?.name}
+                sport={answers.streamType === 'common' ? null : answers.sport}
+                sportLabel={answers.streamType === 'common' ? null : sportLabel}
+                boardName={
+                  answers.streamType === 'common'
+                    ? 'Live graphics'
+                    : getTemplate(answers.scoreboardId)?.name
+                }
+                title={streamDisplayName}
                 nameA={nameA}
                 nameB={nameB}
               />
@@ -764,8 +1365,8 @@ export default function OnboardingScreen({onDone}) {
             </View>
             {subline(
               saved
-                ? `${nameA} vs ${nameB} is saved to your account and ready to go live — connect YouTube, Twitch or TikTok and start streaming.`
-                : `${nameA} vs ${nameB} is ready to go live — connect YouTube, Twitch or TikTok and start streaming.`,
+                ? `${streamDisplayName} is saved to your account and ready to go live — connect YouTube, Twitch or TikTok and start streaming.`
+                : `${streamDisplayName} is ready to go live — connect YouTube, Twitch or TikTok and start streaming.`,
             )}
             {subline(
               pendingEmail
@@ -876,11 +1477,12 @@ export default function OnboardingScreen({onDone}) {
                 paddingBottom: insets.bottom + 20,
               },
             ]}
-            keyboardShouldPersistTaps="handled">
+            keyboardShouldPersistTaps="handled"
+            scrollEnabled={!layersDragging}>
             {CENTRED_STEPS.has(stepId) || step.q ? <View style={styles.lead} /> : null}
             {step.q ? (
               <Text style={[styles.stepNo, {color: t.textSubtle}]}>
-                Question {step.q} of 6
+                Question {questionNumber} of {questionTotal}
               </Text>
             ) : null}
             {renderPreview()}
@@ -889,6 +1491,38 @@ export default function OnboardingScreen({onDone}) {
         </SlideIn>
       </KeyboardAvoidingView>
 
+      {/* Manual key/URL entry for the picked destination — the same sheet the
+          in-app setup screen and Stream Destinations use, saving to the same
+          Keychain slots, so what's entered here is live-ready after signup. */}
+      <StreamConfigSheet
+        visible={destSheetOpen}
+        platform={PLATFORMS.find(pl => pl.id === answers.streamPlatform) || null}
+        initial={
+          answers.streamPlatform === 'custom'
+            ? {
+                value: destCustom?.url || '',
+                key: destCustom?.key || '',
+                name: destCustom?.name || '',
+                user: destCustom?.user || '',
+                pass: destCustom?.pass || '',
+              }
+            : {value: destKey, handle: destHandle}
+        }
+        onCancel={() => setDestSheetOpen(false)}
+        onSave={handleDestSheetSave}
+        connection={
+          destConn?.user
+            ? {
+                title: destConn.user.displayName || destConn.user.login,
+                login: destConn.user.login,
+                avatarUrl: destConn.user.avatarUrl,
+              }
+            : null
+        }
+        connecting={connecting}
+        onConnect={handleConnect}
+        onDisconnect={handleDestDisconnect}
+      />
 </View>
   );
 }
@@ -1191,8 +1825,9 @@ function PlayerField({t, label, placeholder, value, onChange}) {
 
 // "Save your scoreboard" is an abstraction until you say what the scoreboard
 // is. This names the thing being saved, right above the button that saves it.
-function SetupSummary({t, sport, sportLabel, boardName, nameA, nameB}) {
+function SetupSummary({t, sport, sportLabel, boardName, title, nameA, nameB}) {
   const meta = [sportLabel, boardName].filter(Boolean).join(' · ');
+  const heading = title || `${nameA} vs ${nameB}`;
   return (
     <View style={[styles.summary, {backgroundColor: t.elevated, borderColor: t.hairline}]}>
       <View style={[styles.summaryIcon, {backgroundColor: t.glowSoft, borderColor: t.hairline}]}>
@@ -1200,7 +1835,7 @@ function SetupSummary({t, sport, sportLabel, boardName, nameA, nameB}) {
       </View>
       <View style={styles.summaryText}>
         <Text style={[styles.summaryTitle, {color: t.text}]} numberOfLines={1}>
-          {nameA} vs {nameB}
+          {heading}
         </Text>
         {meta ? (
           <Text style={[styles.summarySub, {color: t.textSubtle}]} numberOfLines={1}>

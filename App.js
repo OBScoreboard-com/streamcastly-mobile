@@ -2,12 +2,16 @@ import React, {useEffect} from 'react';
 import {NavigationContainer, useNavigationContainerRef} from '@react-navigation/native';
 import * as Clarity from '@microsoft/react-native-clarity';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import {BottomSheetModalProvider} from '@gorhom/bottom-sheet';
 import AppNavigator from './src/navigation/AppNavigator';
 import {AuthProvider} from './src/features/auth/AuthContext';
 import {SubscriptionProvider} from './src/features/billing/SubscriptionContext';
 import {ThemeProvider} from './src/theme/ThemeContext';
 import {DialogProvider} from './src/components/ui';
 import {lockOrientation} from './src/features/streaming/StreamingBridge';
+
+const rootStyle = {flex: 1};
 
 export default function App() {
   const navigationRef = useNavigationContainerRef();
@@ -37,18 +41,22 @@ export default function App() {
   };
 
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <DialogProvider>
-          <AuthProvider>
-            <SubscriptionProvider>
-              <NavigationContainer ref={navigationRef} onStateChange={handleStateChange}>
-                <AppNavigator />
-              </NavigationContainer>
-            </SubscriptionProvider>
-          </AuthProvider>
-        </DialogProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={rootStyle}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <DialogProvider>
+            <AuthProvider>
+              <SubscriptionProvider>
+                <BottomSheetModalProvider>
+                  <NavigationContainer ref={navigationRef} onStateChange={handleStateChange}>
+                    <AppNavigator />
+                  </NavigationContainer>
+                </BottomSheetModalProvider>
+              </SubscriptionProvider>
+            </AuthProvider>
+          </DialogProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

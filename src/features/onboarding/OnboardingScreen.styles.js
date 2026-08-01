@@ -227,6 +227,47 @@ export default StyleSheet.create({
   field: {},
   fieldLabel: {...type.label, marginBottom: 8},
   fieldHint: {...type.caption, marginTop: -6},
+  colorField: {gap: 8},
+
+  // studio + scoring
+  scoringCol: {gap: 14, marginTop: 22},
+  descInput: {minHeight: 76, textAlignVertical: 'top'},
+  // fieldHint carries a negative top margin to hug form fields; the quality
+  // step's orientation blurb sits under a ChipRow and needs clearance instead.
+  orientationBlurb: {marginTop: 4},
+  // The stream-type explainer sits under the option cards, not under a form
+  // field — it needs clearance, not fieldHint's negative hug.
+  typeHint: {marginTop: 14},
+  // success: the composited stack renders into a fixed 16:9 stage.
+  successStage: {alignSelf: 'center'},
+
+  // destination
+  destGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 22},
+  destTile: {
+    width: '47%',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 16,
+    alignItems: 'center',
+    gap: 8,
+  },
+  destTileLabel: {...type.subStrong},
+  destConnected: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginTop: 14,
+  },
+  destConnectedText: {...type.subStrong, flex: 1},
+  destConnectBtn: {marginTop: 14},
+  destEditText: {...type.subStrong},
+  destKeyLink: {alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 8},
+  destKeyLinkText: {...type.sub},
+  destKeyHint: {marginTop: 12},
 
   // signup — "here is what you're saving"
   summary: {

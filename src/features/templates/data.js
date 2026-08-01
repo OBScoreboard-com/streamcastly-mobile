@@ -193,6 +193,19 @@ export async function setTemplateFlags(id, {flagA, flagB}) {
   if (error) throw error;
 }
 
+// Focused setter for the team names, so the live screen can rename players
+// mid-broadcast without rewriting the whole row. Pass only the side(s) you're
+// changing.
+export async function setTemplateTeams(id, {teamA, teamB}) {
+  if (!id) return;
+  const patch = {};
+  if (teamA !== undefined) patch.team_a = teamA || '';
+  if (teamB !== undefined) patch.team_b = teamB || '';
+  if (Object.keys(patch).length === 0) return;
+  const {error} = await supabase.from('templates').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
 export const OVERLAY_POSITIONS = [
   'top-left', 'top-center', 'top-right',
   'bottom-left', 'bottom-center', 'bottom-right',

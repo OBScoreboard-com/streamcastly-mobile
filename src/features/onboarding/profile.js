@@ -2,6 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {createTemplate} from '../templates/data';
 import {SPORTS} from '../streaming/scoring';
 import {createOverlayInstance} from '../../components/overlays/catalog';
+import {defaultScoringFor} from './studioStack';
+import {resolutionByLabel} from '../streaming/qualityOptions';
+import {videoDimensions} from '../streaming/orientation';
 
 // The onboarding funnel's answers, persisted by OnboardingScreen, plus the
 // handoff bookkeeping that turns them into a real stream once an account
@@ -109,33 +112,86 @@ async function ensureOnce(userId) {
   const existing = p.streams?.[userId];
   if (existing) return {template: {id: existing}, created: false};
 
+  // COMMON streams (general live graphics — the funnel's stream-type step)
+  // have no sport, no players and no scoring; everything else is a sports
+  // match, the funnel's historical default.
+  const isCommon = p.streamType === 'common';
   const sport = SPORTS[p.sport] ? p.sport : 'padel';
   const label = SPORTS[sport].label;
-  const name = p.teamA && p.teamB ? `${p.teamA} vs ${p.teamB}` : `My first ${label} stream`;
+  const name =
+    (p.streamName || '').trim() ||
+    (isCommon
+      ? 'My first live stream'
+      : p.teamA && p.teamB
+        ? `${p.teamA} vs ${p.teamB}`
+        : `My first ${label} stream`);
+  const description =
+    (p.streamDescription || '').trim() ||
+    (isCommon
+      ? 'Built from your setup — ready to go live.'
+      : `Built from your setup answers — ${label.toLowerCase()}, ready to go live.`);
 
-  const scoreboardId =
+  // Quality: the funnel's choices, else the same defaults the app starts with.
+  const dims = videoDimensions(
+    resolutionByLabel(p.resolution || '720p'),
+    p.orientation || 'landscape',
+  );
+
+  const fallbackBoardId =
     p.scoreboardId || OVERLAY_TO_SCOREBOARD[p.overlay] || SPORTS[sport].defaultScoreboardId;
-  // Seed a first-class stream: a real overlay stack + scoring config, the same
-  // shape the wizard writes — not just the legacy columns (which would rely on
-  // data.js synthesising a stack on read).
-  const board = createOverlayInstance(scoreboardId);
+
+  // The full overlay STACK the funnel's studio built, verbatim. Older or
+  // studio-less profiles fall back to synthesising a one-board stack, so the
+  // stream is first-class either way (not just legacy columns that rely on
+  // data.js back-filling a stack on read).
+  // Common streams keep whatever stack was built — an EMPTY stack is a valid
+  // clean feed, never back-filled with a scoreboard.
+  const overlays = isCommon
+    ? Array.isArray(p.overlays)
+      ? p.overlays
+      : []
+    : Array.isArray(p.overlays) && p.overlays.length
+      ? p.overlays
+      : (() => {
+          const board = createOverlayInstance(fallbackBoardId);
+          return board ? [board] : [];
+        })();
+
+  // The funnel's scoring step, or the sport's engine defaults. Never append
+  // tennis keys across the board — rally engines take pointsToWin/gamesToWin,
+  // and goldenPoint/setsToWin are tennis-style-only.
+  const scoringConfig = isCommon
+    ? {}
+    : p.scoringConfig && typeof p.scoringConfig === 'object'
+      ? p.scoringConfig
+      : defaultScoringFor(sport);
+
+  // Legacy-column mirrors, same rule as the stream hub's buildPatch.
+  const primaryBoardId =
+    overlays.find(o => o.category === 'scoreboard')?.catalogId ?? fallbackBoardId;
 
   let tpl;
   try {
     tpl = await createTemplate({
       name,
-      description: `Built from your setup answers — ${label.toLowerCase()}, ready to go live.`,
-      streamType: 'sports',
+      description,
+      streamType: isCommon ? 'common' : 'sports',
+      commonConfig: {},
       sport,
+      streamPlatform: p.streamPlatform || null,
+      videoWidth: dims.width,
+      videoHeight: dims.height,
+      videoFps: p.fps || 30,
+      videoBitrate: p.bitrate || 2500000,
       teamA: p.teamA || '',
       teamB: p.teamB || '',
       teamAColor: p.colorA || null,
       teamBColor: p.colorB || null,
-      scoreboardId,
-      overlays: board ? [board] : [],
-      scoringConfig: {...SPORTS[sport].config, goldenPoint: false, setsToWin: 2},
-      goldenPoint: false,
-      setsToWin: 2,
+      scoreboardId: primaryBoardId,
+      overlays,
+      scoringConfig,
+      goldenPoint: scoringConfig.goldenPoint ?? false,
+      setsToWin: scoringConfig.setsToWin ?? 2,
     });
   } catch {
     // Offline, or the session isn't usable yet. Nothing is recorded, so the

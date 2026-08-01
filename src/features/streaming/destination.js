@@ -19,6 +19,7 @@
 
 import {PLATFORMS, getPlatform} from './platforms';
 import {getConnection} from './connections';
+import {loadCustomRtmp} from './customRtmp';
 import {loadStreamKey} from '../../utils/secureStorage';
 import {
   createYouTubeBroadcast,
@@ -65,11 +66,21 @@ export async function inspectPlatform(platformId) {
 
   if (platform.persistKey) {
     const key = await loadStreamKey(platformId).catch(() => null);
-    if (key) return {platform, auth: AUTH.KEY, account: null};
+    if (key) {
+      // A named Custom RTMP destination surfaces its display name where OAuth
+      // platforms surface the account ("Club RTMP server" beats "Custom RTMP").
+      let account = null;
+      if (platformId === 'custom') {
+        const parts = await loadCustomRtmp().catch(() => null);
+        if (parts?.name) account = {name: parts.name};
+      }
+      return {platform, auth: AUTH.KEY, account};
+    }
   }
 
-  // TikTok and Custom RTMP persist nothing by design (the user pastes a
-  // session URL each time), so they are never "already configured".
+  // TikTok and Custom RTMP also persist their full URL now (added in Stream
+  // Destinations / onboarding), so they fall through the persistKey branch
+  // above like everything else. Reaching here means nothing is saved.
   return null;
 }
 

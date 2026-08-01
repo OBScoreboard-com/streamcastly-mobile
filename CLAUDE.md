@@ -112,7 +112,7 @@ Exponential backoff capped at 30s. iOS uses a `Timer` + `RTMPConnection.connect(
 
 ### Stream key storage
 
-`src/utils/secureStorage.js` uses `react-native-keychain` with per-platform service IDs (`com.padelscoreboard.streamkey.<platform>`). Keys are stored `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. TikTok and "custom" don't store keys — the user pastes a full RTMP URL each time. Lives in `utils/` (not `features/streaming/`) because both Settings and StreamSetup consume it.
+`src/utils/secureStorage.js` uses `react-native-keychain` with per-platform service IDs (`com.padelscoreboard.streamkey.<platform>`). Keys are stored `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. Every platform persists: YouTube/Twitch store the pasted stream key; TikTok stores its full session RTMP URL; Custom RTMP stores the ASSEMBLED URL under `custom` plus its raw parts (`{url, key, name, user, pass}` JSON) under `custom-config` via `src/features/streaming/customRtmp.js` — always go through that helper for custom so the two slots stay in sync. `destination.inspectPlatform` treats any saved key/URL as a ready destination. Keys/URLs are entered through `StreamConfigSheet`, reused by StreamSetupScreen, StreamDestinationsScreen, and the onboarding destination step. Lives in `utils/` (not `features/streaming/`) because both Settings and StreamSetup consume it.
 
 ## Coding conventions
 

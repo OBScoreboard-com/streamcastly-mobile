@@ -94,14 +94,6 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.16)',
   },
-  grabber: {
-    alignSelf: 'center',
-    width: 38,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    marginBottom: 2,
-  },
 
   // ── Broadcast frame guide ──
   guideLayer: {...StyleSheet.absoluteFillObject},
@@ -225,29 +217,27 @@ export default StyleSheet.create({
   },
   cardDivider: {height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)'},
 
-  // Spec strip: three cells sharing the card, separated by hairlines.
-  specRow: {flexDirection: 'row', alignItems: 'stretch'},
-  specCell: {flex: 1, alignItems: 'center', paddingVertical: 9, gap: 1},
-  specDivider: {width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)'},
+  // Spec row: three tappable boxes, bordered like the destination tile so
+  // they read as controls that open their sheet, not as static labels.
+  specRow: {flexDirection: 'row', padding: 10, gap: 8},
+  specCell: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    gap: 1,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  specCaptionRow: {flexDirection: 'row', alignItems: 'center', gap: 3},
   specValue: {...type.subStrong, color: '#F5F8FB', fontWeight: '700'},
   specCaption: {...type.caption, color: '#8A97A5'},
 
-  // ── Control sheets ──
-  sheetRoot: {flex: 1, justifyContent: 'flex-end'},
-  sheetBackdrop: {...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)'},
-  sheet: {
-    backgroundColor: '#131A22',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    gap: 8,
-    // The sport sheet lists every sport; capping the sheet keeps it from
-    // covering the viewfinder entirely on a small phone.
-    maxHeight: '70%',
-  },
-  sheetScroll: {flexGrow: 0},
-  sheetScrollContent: {gap: 8, paddingBottom: 4},
+  // ── Control sheets (@gorhom/bottom-sheet) ──
+  sheetBg: {backgroundColor: '#131A22', borderTopLeftRadius: 20, borderTopRightRadius: 20},
+  sheetHandle: {backgroundColor: 'rgba(255,255,255,0.22)', width: 38, height: 4},
+  sheetContent: {paddingHorizontal: 16, gap: 8},
   sheetHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   sheetTitle: {...type.heading, color: '#F5F8FB'},
   sheetDone: {...type.button, color: '#4DABF7'},

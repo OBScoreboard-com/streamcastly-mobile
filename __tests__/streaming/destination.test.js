@@ -73,10 +73,33 @@ describe('inspectPlatform', () => {
     expect(await inspectPlatform('youtube')).toBeNull();
   });
 
-  it('never claims TikTok or custom RTMP are pre-configured', async () => {
-    // Neither persists anything — the user pastes a session URL each time —
-    // so offering them as "ready" would strand the operator at the countdown.
-    loadStreamKey.mockResolvedValue('should-be-ignored');
+  it('counts a saved TikTok session URL as ready', async () => {
+    // TikTok/custom persist their full URL now (added via Stream Destinations
+    // or onboarding), so a saved URL makes them a ready destination.
+    loadStreamKey.mockImplementation(id =>
+      Promise.resolve(id === 'tiktok' ? 'rtmp://push.tiktok.com/live/abc' : null),
+    );
+    const hit = await inspectPlatform('tiktok');
+    expect(hit.auth).toBe(AUTH.KEY);
+    expect(hit.platform.id).toBe('tiktok');
+  });
+
+  it('surfaces the custom RTMP display name as the account', async () => {
+    loadStreamKey.mockImplementation(id =>
+      Promise.resolve(
+        id === 'custom'
+          ? 'rtmp://ingest.club.tv/live/key1'
+          : id === 'custom-config'
+          ? JSON.stringify({url: 'rtmp://ingest.club.tv/live', key: 'key1', name: 'Club RTMP'})
+          : null,
+      ),
+    );
+    const hit = await inspectPlatform('custom');
+    expect(hit.auth).toBe(AUTH.KEY);
+    expect(hit.account.name).toBe('Club RTMP');
+  });
+
+  it('reports TikTok and custom RTMP unconfigured when nothing is saved', async () => {
     expect(await inspectPlatform('tiktok')).toBeNull();
     expect(await inspectPlatform('custom')).toBeNull();
   });

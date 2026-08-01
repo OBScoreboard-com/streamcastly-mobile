@@ -1,15 +1,19 @@
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   ActivityIndicator,
   Animated,
   Image,
-  Modal,
-  ScrollView,
+  useWindowDimensions,
 } from 'react-native';
+import {
+  BottomSheetModal,
+  BottomSheetBackdrop,
+  BottomSheetScrollView,
+  BottomSheetTextInput,
+} from '@gorhom/bottom-sheet';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import CameraPreviewView from './CameraPreviewView';
@@ -58,6 +62,7 @@ import {
   BatteryIcon,
   ThermometerIcon,
   ChevronRightIcon,
+  ChevronDownIcon,
   EditIcon,
   GlobeIcon,
   dialog,
@@ -709,6 +714,11 @@ export default function GoLiveScreen({navigation}) {
         videoFps: fps,
         adaptive,
         streamPlatform: destination?.platform.id,
+        // Same contract as the quick GO LIVE path: an EMPTY stack, not null.
+        // null selects the legacy single-scoreboard path, which resolves a
+        // default board and burns it in unasked; [] is a clean feed the
+        // operator adds graphics to live.
+        overlays: [],
       },
     });
   }, [navigation, sport, dims, targetBitrate, fps, adaptive, destination]);
@@ -954,7 +964,6 @@ export default function GoLiveScreen({navigation}) {
               caption="Sport"
               onPress={() => setSheet('sport')}
             />
-            <View style={styles.specDivider} />
             <SpecCell
               value={
                 formatMode === 'auto'
@@ -964,7 +973,6 @@ export default function GoLiveScreen({navigation}) {
               caption="Format"
               onPress={() => setSheet('format')}
             />
-            <View style={styles.specDivider} />
             <SpecCell
               value={`${resLabel} · ${fps}fps`}
               caption="Quality"
@@ -1149,7 +1157,7 @@ export default function GoLiveScreen({navigation}) {
         {!isYouTube || detailsTab === 'new' || ytSelectedBroadcast ? (
           <>
             <Text style={styles.sheetSection}>Title</Text>
-            <TextInput
+            <BottomSheetTextInput
               value={titleDraft}
               onChangeText={setTitleDraft}
               placeholder={defaultTitle}
@@ -1163,7 +1171,7 @@ export default function GoLiveScreen({navigation}) {
             {isYouTube ? (
               <>
                 <Text style={styles.sheetSection}>Description</Text>
-                <TextInput
+                <BottomSheetTextInput
                   value={ytDescription}
                   onChangeText={setYtDescription}
                   placeholder="Optional — shown under the video on YouTube"
@@ -1232,10 +1240,12 @@ export default function GoLiveScreen({navigation}) {
               key={d.platform.id}
               label={d.platform.label}
               sub={
-                d.account?.name
-                  ? `Connected as ${d.account.name}`
-                  : d.auth === 'oauth'
-                  ? 'Connected'
+                d.auth === 'oauth'
+                  ? d.account?.name
+                    ? `Connected as ${d.account.name}`
+                    : 'Connected'
+                  : d.account?.name
+                  ? `${d.account.name} · saved`
                   : 'Using your saved stream key'
               }
               glyph={<PlatformGlyph platform={d.platform.id} size={18} />}
@@ -1347,8 +1357,7 @@ function ReadinessStrip({checks, overall, probing, expanded, onToggle, onRecheck
 }
 
 // A spec cell: states the current value over its field name, opens the sheet
-// that changes it. Three of these share one surface separated by hairlines —
-// a spec strip, not a row of buttons, so the card reads as one object.
+// that changes it.
 function SpecCell({value, caption, onPress}) {
   return (
     <TouchableOpacity
@@ -1360,9 +1369,12 @@ function SpecCell({value, caption, onPress}) {
       <Text style={styles.specValue} numberOfLines={1}>
         {value}
       </Text>
-      <Text style={styles.specCaption} numberOfLines={1}>
-        {caption}
-      </Text>
+      <View style={styles.specCaptionRow}>
+        <Text style={styles.specCaption} numberOfLines={1}>
+          {caption}
+        </Text>
+        <ChevronDownIcon size={11} color="#8A97A5" />
+      </View>
     </TouchableOpacity>
   );
 }
@@ -1407,46 +1419,69 @@ function SegmentBtn({label, on, onPress}) {
   );
 }
 
-// One sheet, three contents. A single presenter keeps the chrome, dismissal and
-// safe-area handling in one place instead of three near-identical modals.
+// One sheet, three contents. A single presenter (@gorhom/bottom-sheet) keeps
+// the chrome, backdrop, drag-to-dismiss and keyboard handling in one place.
 function ControlSheet({visible, title, onClose, children}) {
   const insets = useSafeAreaInsets();
+  const {height: winH} = useWindowDimensions();
+  const sheetRef = useRef(null);
+  // Only dismiss a sheet that has actually been presented. Calling dismiss()
+  // on a never-presented BottomSheetModal pushes its internal status to
+  // DISMISSING, after which present() silently no-ops — measured: all four
+  // sheets called dismiss() on mount and none could ever open.
+  const everPresentedRef = useRef(false);
+  useEffect(() => {
+    if (visible) {
+      everPresentedRef.current = true;
+      sheetRef.current?.present();
+    } else if (everPresentedRef.current) {
+      sheetRef.current?.dismiss();
+    }
+  }, [visible]);
+  const renderBackdrop = useCallback(
+    props => (
+      <BottomSheetBackdrop
+        {...props}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        opacity={0.55}
+        pressBehavior="close"
+      />
+    ),
+    [],
+  );
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-      // Every orientation the host allows. This screen is portrait today, but a
-      // Modal silently fails to present in an orientation it does not list.
-      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
-      <View style={styles.sheetRoot}>
-        <TouchableOpacity activeOpacity={1} style={styles.sheetBackdrop} onPress={onClose} />
-        {/* NO KeyboardAvoidingView here. KAV inside a Modal holds a stale
-            keyboard offset after dismissal (classic RN bug), which left the
-            whole sheet floating mid-screen with the GO LIVE button peeking
-            under it. The sheet stays anchored to the bottom edge and the
-            ScrollView shifts focused inputs above the keyboard instead. */}
-        <View style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 14)}]}>
-          <View style={styles.grabber} />
-          <View style={styles.sheetHead}>
-            <Text style={styles.sheetTitle}>{title}</Text>
-            <TouchableOpacity onPress={onClose} accessibilityRole="button" hitSlop={10}>
-              <Text style={styles.sheetDone}>Done</Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
-            showsVerticalScrollIndicator={false}
-            style={styles.sheetScroll}
-            contentContainerStyle={styles.sheetScrollContent}>
-            {children}
-          </ScrollView>
+    <BottomSheetModal
+      ref={sheetRef}
+      onDismiss={onClose}
+      enablePanDownToClose
+      enableDynamicSizing
+      // The sport sheet lists every sport; capping the sheet keeps it from
+      // covering the viewfinder entirely on a small phone.
+      maxDynamicContentSize={Math.round(winH * 0.7)}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={styles.sheetBg}
+      handleIndicatorStyle={styles.sheetHandle}
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+      android_keyboardInputMode="adjustResize">
+      <BottomSheetScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.sheetContent,
+          {paddingBottom: Math.max(insets.bottom, 14)},
+        ]}>
+        <View style={styles.sheetHead}>
+          <Text style={styles.sheetTitle}>{title}</Text>
+          <TouchableOpacity onPress={onClose} accessibilityRole="button" hitSlop={10}>
+            <Text style={styles.sheetDone}>Done</Text>
+          </TouchableOpacity>
         </View>
-      </View>
-    </Modal>
+        {children}
+      </BottomSheetScrollView>
+    </BottomSheetModal>
   );
 }
 

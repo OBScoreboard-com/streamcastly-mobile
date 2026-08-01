@@ -72,7 +72,10 @@ export const PLATFORMS = [
     inputMode: 'fullUrl',
     inputLabel: 'TIKTOK RTMP URL',
     inputPlaceholder: 'rtmp://...',
-    persistKey: false,
+    // The persisted "key" is the full session URL from TikTok Live Studio.
+    // TikTok rotates it per session, but saving it lets Go Live list TikTok
+    // as ready and lets the user re-check/replace it from Stream Destinations.
+    persistKey: true,
     missingMessage:
       'TikTok requires you to provide the full RTMP URL from your TikTok Live Studio.',
     buildUrl: url => url,
@@ -87,7 +90,9 @@ export const PLATFORMS = [
     keyRequired: false,
     inputLabel: 'RTMP URL',
     inputPlaceholder: 'rtmp://...',
-    persistKey: false,
+    // The persisted "key" is the ASSEMBLED URL (server + auth + key); the raw
+    // parts live in their own Keychain slot — see customRtmp.js.
+    persistKey: true,
     missingMessage: 'Please enter a custom RTMP URL.',
     // The screen assembles URL + key + auth before this runs.
     buildUrl: url => url,
