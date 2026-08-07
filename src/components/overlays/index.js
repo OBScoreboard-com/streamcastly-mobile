@@ -8,19 +8,68 @@
  *   timed     — shows a live MM:SS countdown (driven by countdownSeconds)
  *   cycling   — rotates through `messages` lines every few seconds
  *   triggered — hidden until the user taps it live, then auto-hides
+ *
+ * ── MOBILE-ONLY ─────────────────────────────────────────────────────────────
+ * EVERY graphic in this file is mobile-only: none of them exists in the web app
+ * (OBScoreboard_Frontend). They came from this project's own Figma work, not
+ * from `lib/_svgs/`, and cover things the web has no equivalent for at all —
+ * countdowns, a wall clock, a match timer, scrolling tickers and the matchup
+ * intro cards.
+ *
+ * That means:
+ *  - There is no web source to diff them against, so the parity tests
+ *    (__tests__/overlays/webBoardPorts.test.js) do not cover them.
+ *  - Changing one is a product decision, not a sync — you are not "fixing
+ *    drift", because there is nothing to drift from.
+ *  - The ported web graphics live in `webCatalog.js` instead; anything with a
+ *    `web-` id prefix has a counterpart in the web registry.
+ *
+ * The full inventory, including which of these are match-aware, is in
+ * docs/overlay-inventory.txt.
  */
-import LiveInBadge from './LiveInBadge';
-import SubscribePopup from './SubscribePopup';
-import MatchupBold from './MatchupBold';
-import MatchupClassic from './MatchupClassic';
-import MatchupPro from './MatchupPro';
-import MatchupSpotlight from './MatchupSpotlight';
-import {TickerTeal, TickerMono} from './ScrollingTicker';
+// Disabled with the eight graphics below — the web's own overlays replaced
+// them. Re-enable the imports together with the entries.
+// import LiveInBadge from './LiveInBadge';
+// import SubscribePopup from './SubscribePopup';
+// import MatchupBold from './MatchupBold';
+// import MatchupClassic from './MatchupClassic';
+// import MatchupPro from './MatchupPro';
+// import MatchupSpotlight from './MatchupSpotlight';
+// import {TickerTeal, TickerMono} from './ScrollingTicker';
 import {LiveInCounter} from './CounterOverlays';
 import {ClockBadge, MatchTimer} from './ClockOverlays';
 import StreamStartingCounter from './StreamStartingCounter';
 
 export const COMMON_OVERLAYS = [
+  /* ── DISABLED — replaced by the web's real overlays ───────────────────────
+     These eight graphics were this project's own Figma work with no
+     counterpart in OBScoreboard_Frontend. The library now offers the ported
+     web equivalents instead, so they are commented out here (kept for easy
+     re-enable — uncomment the block AND the imports at the top of this file).
+
+     What replaced each:
+       subscribe        -> web-youtube-subscribe-1 / -2 / -3
+       ticker-teal      -> web-rolling-text-1
+       ticker-mono      -> web-rolling-text-2
+       matchup-classic  -> web-title-fullscreen-black-gray
+       matchup-bold     -> web-title-fullscreen-dark-blue
+       matchup-pro      -> web-title-fullscreen-green-purple
+       matchup-spotlight-> web-title-fullscreen-pink-gray
+       live-in          -> NOTHING. The web has no countdown overlay of any
+                           kind, so this is the one entry disabled without a
+                           replacement. `counter-livein` (still active, below)
+                           is the nearest surviving equivalent — it is also a
+                           top-right MM:SS countdown, so the capability is not
+                           lost even though this specific badge is.
+
+     Streams saved with any of these ids keep working: LEGACY_OVERLAY_IDS in
+     catalog.js remaps them to the web overlay listed above at load time.
+     Without that they would silently vanish from the stack, because
+     OverlayStackCanvas skips a layer whose catalog item is missing.
+
+
+  // MOBILE-ONLY. A pre-roll countdown badge; the web app has no equivalent
+  // graphic at all, so there is nothing to sync it against.
   {
     id: 'live-in',
     name: 'Live-In Badge',
@@ -33,6 +82,9 @@ export const COMMON_OVERLAYS = [
       {key: 'countdownSeconds', label: 'Countdown (seconds)', type: 'number', default: 300},
     ],
   },
+  // MOBILE-ONLY. This project's own Figma subscribe CTA — NOT one of the three
+  // ported `web-youtube-subscribe-*` graphics in webCatalog.js, which are the
+  // web's. Both sets ship; changing this one does not affect those.
   {
     id: 'subscribe',
     name: 'Subscribe Pop-up',
@@ -43,10 +95,18 @@ export const COMMON_OVERLAYS = [
     fields: [{key: 'handle', label: 'Channel / handle', type: 'text', default: '@yourchannel'}],
   },
 
-  // ── Figma static graphics ─────────────────────────────────────────────────
-  // Flattened SVG exports (no editable text) — full-screen matchup intro cards
-  // shown on trigger. (The flattened lower thirds were removed; use the editable
-  // web-* lower thirds for editable Title/Subtitle.)
+  // ── Figma matchup intro cards — MOBILE-ONLY ───────────────────────────────
+  // Full-screen intro cards shown on trigger. The web has no matchup card, so
+  // these are a product decision rather than a port; the parity tests skip them.
+  //
+  // They are NOT flattened art despite coming from Figma: every field below is
+  // editable, and `labelA`/`labelB` are additionally MATCH-AWARE — bound to the
+  // live team names through LIVE_TEXT_FIELDS in catalog.js, so they follow the
+  // match instead of sitting on "TEAM A"/"TEAM B". Renaming either key breaks
+  // that binding silently, because an unbound field just renders its default.
+  //
+  // (The flattened Figma lower thirds were removed; use the editable web-*
+  // lower thirds for editable Title/Subtitle.)
   {
     id: 'matchup-classic',
     name: 'Matchup — Classic',
@@ -64,6 +124,7 @@ export const COMMON_OVERLAYS = [
       {key: 'footer', label: 'Footer', type: 'text', default: 'TOURNAMENT FINALS'},
     ],
   },
+  // MOBILE-ONLY (see the matchup header above). labelA/labelB are match-aware.
   {
     id: 'matchup-bold',
     name: 'Matchup — Bold',
@@ -82,6 +143,7 @@ export const COMMON_OVERLAYS = [
       {key: 'footer', label: 'Footer', type: 'text', default: 'TOURNAMENT FINALS'},
     ],
   },
+  // MOBILE-ONLY (see the matchup header above). labelA/labelB are match-aware.
   {
     id: 'matchup-pro',
     name: 'Matchup — Pro',
@@ -100,6 +162,8 @@ export const COMMON_OVERLAYS = [
       {key: 'footer', label: 'Footer', type: 'text', default: 'TOURNAMENT FINAL'},
     ],
   },
+  // MOBILE-ONLY (see the matchup header above). labelA/labelB are match-aware;
+  // note this one's images are `player` photos, not crests.
   {
     id: 'matchup-spotlight',
     name: 'Matchup — Spotlight',
@@ -119,8 +183,17 @@ export const COMMON_OVERLAYS = [
     ],
   },
 
-  // Scrolling tickers — full-width lower-thirds whose status line scrolls
-  // (marquee). Their own "Tickers" section in the Add-Overlay library.
+  // Scrolling tickers — MOBILE-ONLY. Full-width lower-thirds with their own
+  // "Tickers" section in the Add-Overlay library.
+  //
+  // NOT duplicates of the ported `web-rolling-text-1`/`-2` in webCatalog.js —
+  // those are the web's own crawls, and they are what replaced these.
+  //
+  // Both scroll ON AIR, which is easy to doubt given the burned frame is a
+  // still: `marquee: true` makes the compositor pass `tick` and makes
+  // stackHash re-capture each second, and anim.js's <Marquee> falls back to a
+  // tick-derived offset whenever `animated` is false. The web arts get the
+  // same behaviour through WebOverlay.setMarqueeField.
   {
     id: 'ticker-teal',
     name: 'Scrolling Ticker — Teal',
@@ -135,6 +208,7 @@ export const COMMON_OVERLAYS = [
       {key: 'message', label: 'Scrolling text', type: 'multiline', default: 'LIVE • Team A 2–1 Team B • 78’ | Team A Holding Possession Well As They Look To Close Out The Game While Team B Pushes Forward In Search Of A Late Equalizer'},
     ],
   },
+  // MOBILE-ONLY (see the Tickers header above). Mono variant of the crawl.
   {
     id: 'ticker-mono',
     name: 'Scrolling Ticker — Mono',
@@ -149,6 +223,8 @@ export const COMMON_OVERLAYS = [
       {key: 'message', label: 'Scrolling text', type: 'multiline', default: 'LIVE • Team A 2–1 Team B • 78’ | Team A Holding Possession Well As They Look To Close Out The Game While Team B Pushes Forward In Search Of A Late Equalizer'},
     ],
   },
+     ─────────────────────────────────────────────────────────────────── */
+
 
   // Countdown counters — dynamic MM:SS via the 'timed' behaviour. Their own
   // "Counters" section. Starting-Soon is full-screen; Live-In sits top-right.

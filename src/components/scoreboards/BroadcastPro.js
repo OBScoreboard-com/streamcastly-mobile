@@ -12,6 +12,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import FlagMark from './FlagMark';
+import {boardCells} from './boardModel';
 import { FONT_FAMILY } from '../../theme/fonts';
 import { AnimatedEntrance, Pulse } from '../overlays/anim';
 
@@ -75,6 +76,68 @@ function fitName(name, cap = 16) {
   return name.length > cap ? name.slice(0, cap - 1) + '…' : name;
 }
 
+/**
+ * Colour slots this board exposes to the overlay inspector. Keys are the theme's
+ * own role names rather than the generic c1/c2 the web arts get, because these
+ * roles are hand-authored and already have meaning — the editor can say
+ * "Set cell text" instead of "Colour 9".
+ *
+ * `rows` is a two-element array in the theme, so it is flattened to row1/row2.
+ */
+const COLOR_SLOT_LABELS = {
+  outer: 'Board Background',
+  row1: 'Board Row 1',
+  row2: 'Board Row 2',
+  divider: 'Board Divider',
+  leftStripe: 'Board Accent Stripe',
+  name: 'Text Team Name',
+  seed: 'Text Seed',
+  serveColor: 'Serve Mark',
+  cell: 'Sets Cell',
+  cellText: 'Sets Cell Text',
+  finalFill: 'Current Cell',
+  finalText: 'Current Cell Text',
+};
+
+const COLOR_SLOT_GROUPS = {
+  Board: ['outer', 'row1', 'row2', 'divider', 'leftStripe'],
+  Text: ['name', 'seed'],
+  Serve: ['serveColor'],
+  Sets: ['cell', 'cellText'],
+  Current: ['finalFill', 'finalText'],
+};
+
+/**
+ * Build the catalog colour metadata for one of this board's themes. Slots the
+ * theme leaves unset (bronze and teal have no accent stripe) are omitted, so
+ * the inspector never offers a colour that paints nothing.
+ */
+export function colorSlotsFor(themeName) {
+  const theme = THEMES[themeName] || THEMES.green;
+  const flat = {...theme, row1: theme.rows?.[0], row2: theme.rows?.[1]};
+  const defaultColor = {};
+  for (const key of Object.keys(COLOR_SLOT_LABELS)) {
+    if (typeof flat[key] === 'string') defaultColor[key] = flat[key];
+  }
+  const colorGroups = {};
+  for (const [group, keys] of Object.entries(COLOR_SLOT_GROUPS)) {
+    const present = keys.filter(k => defaultColor[k] !== undefined);
+    if (present.length) colorGroups[group] = present;
+  }
+  return {defaultColor, colorLabels: COLOR_SLOT_LABELS, colorGroups};
+}
+
+/** Merge the instance's colour overrides onto a theme, restoring `rows`. */
+function themeWithColors(theme, colors) {
+  if (!colors) return theme;
+  const next = {...theme, ...colors};
+  next.rows = [
+    colors.row1 ?? theme.rows?.[0],
+    colors.row2 ?? theme.rows?.[1],
+  ];
+  return next;
+}
+
 const BroadcastPro = forwardRef(function BroadcastPro(
   {
     teamA = 'PLAYER A',
@@ -89,21 +152,27 @@ const BroadcastPro = forwardRef(function BroadcastPro(
     teamBColor = null,
     logoA = null,
     logoB = null,
+    pointsA = '',
+    pointsB = '',
+    showPoints = false,
     theme = 'green',
+    colors = null,
     width = 500,
     animated = true,
   },
   ref,
 ) {
   const height = width / ASPECT;
-  const t = THEMES[theme] || THEMES.green;
+  const t = themeWithColors(THEMES[theme] || THEMES.green, colors);
 
-  const all = sets && sets.length ? sets : [{ a: '', b: '', current: true }];
-  const current = all[all.length - 1];
-  const completed = all.slice(0, -1).slice(-2);
-  // Unplayed set cells show 0-0 (not blank), and finished sets fill
-  // left-to-right — pad at the END, or set 1's result lands in the set-2 cell.
-  while (completed.length < 2) completed.push({ a: 0, b: 0 });
+  // Which sport this is decides what the three cells mean — see boardModel.
+  const {cells: completed, finalA, finalB} = boardCells({
+    columns: sets,
+    pointsA,
+    pointsB,
+    showPoints,
+  });
+  const finalFor = side => (side === 'a' ? finalA : finalB);
 
   const val = (col, side) =>
     col && col[side] != null && col[side] !== '' ? String(col[side]) : '';
@@ -175,7 +244,7 @@ const BroadcastPro = forwardRef(function BroadcastPro(
         {serving ? serveMark(i, t.serveColor) : null}
         {drawCell(GAME1_X, GAME_W, t.cellShape, t.cell, t.cellStroke, t.cellText, val(completed[0], side), i)}
         {drawCell(GAME2_X, GAME_W, t.cellShape, t.cell, t.cellStroke, t.cellText, val(completed[1], side), i)}
-        {drawCell(FINAL_X, FINAL_W, t.finalShape, t.finalFill, t.finalStroke, t.finalText, val(current, side), i)}
+        {drawCell(FINAL_X, FINAL_W, t.finalShape, t.finalFill, t.finalStroke, t.finalText, finalFor(side), i)}
       </React.Fragment>
     );
   };

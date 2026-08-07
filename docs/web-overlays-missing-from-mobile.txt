@@ -1,0 +1,90 @@
+==============================================================================
+WEB OVERLAYS NOT PRESENT IN MOBILE
+==============================================================================
+
+OBScoreboard_Frontend (web) vs Stream Castly (mobile).
+Scope: the five sports mobile supports — padel, tennis, badminton,
+pickleball, table tennis.
+
+------------------------------------------------------------------------------
+RESULT: NOTHING IS MISSING
+------------------------------------------------------------------------------
+
+  Web overlays applicable to the five sports ..... 55
+  Present in mobile ............................. 55
+  MISSING ....................................... 0
+
+  Every web overlay offered to padel, tennis, badminton, pickleball or
+  ping pong has a mobile counterpart — all 16 scoreboards, 20 titles,
+  18 lower thirds and the sponsor bug.
+
+  Verified by matching each web entry to a mobile catalog item by its
+  scoreboardKey (for the hand-ported boards) or its display name. That
+  distinction matters: searching by internal key alone WRONGLY reports
+  two lower thirds as missing, because the web lists them under a
+  different display name —
+
+      LowerThirdRTESVG               ships as "Blue Black Rect Announcement"
+      LowerThirdBlueCharcoalMatchup  ships as "Blue Black Rect"
+
+
+==============================================================================
+WHAT THE WEB HAS THAT MOBILE DOES NOT — AND WHY
+==============================================================================
+
+  The web registry holds 147 overlays. 55 apply to our five sports
+  (all present). The other 92 are for sports mobile does not have.
+
+  They are NOT gaps: adding any of them would mean adding the sport, its
+  scoring engine and its controls, not just the graphic.
+
+  Excluded overlays by sport (an overlay may serve several):
+
+      soccer                 33
+      basketball             18
+      gaa                    16
+      rugby                  14
+      (untagged)             11
+      american-football      10
+      darts                  6
+      volleyball             6
+      pool                   4
+      cricket                1
+
+
+------------------------------------------------------------------------------
+VOLLEYBALL — the closest thing to a real gap
+------------------------------------------------------------------------------
+
+  Volleyball is the one excluded sport that is a natural fit: it is a
+  rally-scoring racket-adjacent sport the existing rallyPoint engine
+  nearly supports, and the web ships 6 boards for it.
+
+  It was excluded by decision, not oversight. Adding it needs:
+    - a volleyball engine (decider set to 15, side-out serve, timeouts)
+    - the sport registered in scoring/index.js
+    - its 6 boards ported
+
+      VolleyballScoreboard1      "Cyan Rally"
+      VolleyballScoreboard2      "Midnight Court"
+      VolleyballScoreboard3      "Hex Emblem"
+      VolleyballScoreboard4      "Glass Aurora"
+      VolleyballScoreboard5      "Neon Parallax"
+      VolleyballScoreboard6      "Gold Rally"
+
+
+------------------------------------------------------------------------------
+THE REST (soccer, basketball, GAA, rugby, American football, darts,
+pool, cricket)
+------------------------------------------------------------------------------
+
+  These are counter sports — goals and points, not games and sets. Their
+  boards carry clocks, periods, fouls, cards, downs and innings, none of
+  which the mobile scoring model has. Every board in
+  components/scoreboards/ is racket-shaped (columns + point pill + serve
+  indicator), so these would need new board components as well as new
+  engines.
+
+  Count: 86 overlays.
+
+==============================================================================

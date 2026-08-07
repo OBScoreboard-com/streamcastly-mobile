@@ -20,6 +20,7 @@ const COMMON_TRIGGERS_ON = COMMON_OVERLAYS.reduce((m, o) => ({...m, [o.id]: true
 import { measureUploadBps, classifyBandwidth } from './bandwidthCheck';
 import useStreaming from './useStreaming';
 import useMatchScore from './scoring/useMatchScore';
+import { scoringOverrides } from './scoring';
 import { OverlayStackCanvas } from './overlays';
 import { DEFAULT_OVERLAY_POSITION } from './overlayPosition';
 import { ensureStreamPermissions, showStreamPermissionAlert } from './permissions';
@@ -90,11 +91,7 @@ export default function StreamPreviewScreen({ route, navigation }) {
   // scoring config the live screen will run with.
   const {board, display, state: score} = useMatchScore({
     sport: params.sport ?? 'padel',
-    goldenPoint: params.scoringConfig?.goldenPoint ?? !!params.goldenPoint,
-    setsToWin: params.scoringConfig?.setsToWin ?? params.setsToWin ?? 2,
-    ...(params.scoringConfig?.pointsToWin ? {pointsToWin: params.scoringConfig.pointsToWin} : {}),
-    ...(params.scoringConfig?.gamesToWin ? {gamesToWin: params.scoringConfig.gamesToWin} : {}),
-    ...(params.scoringConfig?.initialServer ? {initialServer: params.scoringConfig.initialServer} : {}),
+    ...scoringOverrides(params, params.sport ?? 'padel'),
   });
 
   // 1 Hz tick so timed graphics (countdown, ticker) animate in the preview

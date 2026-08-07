@@ -1,12 +1,25 @@
 import React, {useState, useMemo, useCallback, useEffect, useRef} from 'react';
 import {View, Text, Image, TouchableOpacity, Animated, PanResponder} from 'react-native';
-import {getCatalogItem} from '../../../components/overlays/catalog';
+import {
+  getCatalogItem,
+  hasLiveTextFields,
+  liveFieldSource,
+  liveFieldValue,
+} from '../../../components/overlays/catalog';
 import OverlayStackCanvas from './OverlayStackCanvas';
-import {ORIENTATION} from '../orientation';
-import {OVERLAY_POSITIONS} from '../overlayPosition';
+import OverlayColorEditor from './OverlayColorEditor';
+import {ORIENTATION, frameHeight} from '../orientation';
+import {
+  isFreePosition,
+  MAX_OVERLAY_SCALE,
+  MIN_OVERLAY_SCALE,
+  OVERLAY_POSITIONS,
+  scaleOf,
+} from '../overlayPosition';
 import MediaPickerSheet from '../../media/MediaPickerSheet';
 import {useTheme} from '../../../theme/ThemeContext';
 import {
+  HelperText,
   SectionLabel,
   TextField,
   Chip,
@@ -25,11 +38,19 @@ import styles from './OverlayManager.styles';
 // maths (row pitch = height + gap) lines up with what's on screen.
 const LIST_GAP = 8;
 
+// Singular per-layer labels (the library tabs use the plural forms from
+// OVERLAY_CATEGORIES). Old ids stay resolvable because instances persist the
+// category they were saved with.
 const CATEGORY_LABEL = {
   scoreboard: 'Scoreboard',
-  lowerThird: 'Lower Third',
-  sponsor: 'Sponsor',
+  matchup: 'Matchup',
   title: 'Title',
+  lowerThird: 'Lower Third',
+  watchAlong: 'Watch-Along',
+  ticker: 'Ticker',
+  counter: 'Timer',
+  subscribe: 'Subscribe',
+  sponsor: 'Sponsor',
 };
 
 const POSITION_LABEL = {
@@ -99,8 +120,13 @@ export default function OverlayManager({
     removeOverlay,
     updateFields,
     toggleVisible,
+    patchInstance,
     setTheme,
     setPosition,
+    setFreePosition,
+    setScale,
+    setColors,
+    resetColors,
     reorder,
     take,
     revert,
@@ -130,6 +156,97 @@ export default function OverlayManager({
   const onSelect = useCallback(
     id => setSelectedId(prev => (prev === id ? null : id)),
     [],
+  );
+
+  // ── Drag-to-place on the preview ────────────────────────────────────────
+  // Converts a touch on the preview stage into the selected layer's {x, y}
+  // fraction of the frame. The frame is the CANVAS, not the stage — the stage
+  // letterboxes it — so the canvas box is derived from previewWidth and the
+  // stage's measured height. Refs, not state: the responder is created once and
+  // must read the live selection without being rebuilt mid-gesture.
+  const previewSize = useRef({width: 0, height: 0});
+  const selectedIdRef = useRef(null);
+  selectedIdRef.current = selectedId;
+  const selectedFullRef = useRef(false);
+  selectedFullRef.current = !!selectedItem?.full;
+
+  // The layer's {x, y} when the drag began; moves apply a delta to it, so the
+  // graphic tracks the finger instead of jumping its corner under it.
+  const dragOriginRef = useRef(null);
+  const selectedPosRef = useRef(null);
+  selectedPosRef.current = selected?.position ?? null;
+  const selectedWidthFracRef = useRef(0.4);
+  selectedWidthFracRef.current =
+    (selectedItem?.layout ? selectedItem.layout.w : selectedItem?.widthFrac || 0.4) *
+    scaleOf(selected);
+
+  const canvasBox = useCallback(() => {
+    const {width: stageW, height: stageH} = previewSize.current;
+    if (!stageW || !stageH) return null;
+    // The stage letterboxes the canvas, so drag maths works in CANVAS space.
+    const canvasW = Math.min(previewWidth, stageW);
+    const canvasH = frameHeight(canvasW, previewOrientation);
+    return {canvasW, canvasH, originX: (stageW - canvasW) / 2, originY: (stageH - canvasH) / 2};
+  }, [previewWidth, previewOrientation]);
+
+  const beginDrag = useCallback(
+    e => {
+      const box = canvasBox();
+      if (!box) return;
+      const pos = selectedPosRef.current;
+      const start = isFreePosition(pos)
+        ? pos
+        : // Still on an anchor, so there is no {x, y} to move from. Seed it
+          // under the finger — centred horizontally on the known width, top
+          // edge just above the touch — and let the delta take over.
+          {
+            x: (e.nativeEvent.locationX - box.originX) / box.canvasW - selectedWidthFracRef.current / 2,
+            y: (e.nativeEvent.locationY - box.originY) / box.canvasH - 0.05,
+          };
+      dragOriginRef.current = {
+        x: start.x,
+        y: start.y,
+        touchX: e.nativeEvent.locationX,
+        touchY: e.nativeEvent.locationY,
+      };
+      if (!isFreePosition(pos)) setFreePosition(selectedIdRef.current, start);
+    },
+    [canvasBox, setFreePosition],
+  );
+
+  const moveDrag = useCallback(
+    e => {
+      const box = canvasBox();
+      const origin = dragOriginRef.current;
+      const id = selectedIdRef.current;
+      if (!box || !origin || !id) return;
+      setFreePosition(id, {
+        x: origin.x + (e.nativeEvent.locationX - origin.touchX) / box.canvasW,
+        y: origin.y + (e.nativeEvent.locationY - origin.touchY) / box.canvasH,
+      });
+    },
+    [canvasBox, setFreePosition],
+  );
+
+  const placeResponder = useMemo(
+    () =>
+      PanResponder.create({
+        // Only claim the gesture when a placeable layer is selected, so the
+        // preview stays inert (and the page keeps scrolling) otherwise.
+        onStartShouldSetPanResponder: () =>
+          !!selectedIdRef.current && !selectedFullRef.current,
+        onMoveShouldSetPanResponder: () =>
+          !!selectedIdRef.current && !selectedFullRef.current,
+        onPanResponderGrant: beginDrag,
+        onPanResponderMove: moveDrag,
+        onPanResponderRelease: () => {
+          dragOriginRef.current = null;
+        },
+        onPanResponderTerminate: () => {
+          dragOriginRef.current = null;
+        },
+      }),
+    [beginDrag, moveDrag],
   );
 
   // ── Long-press drag-to-reorder ──────────────────────────────────────────
@@ -234,10 +351,24 @@ export default function OverlayManager({
     <View>
       {previewContext ? (
         <View style={styles.previewWrap}>
-          <Text style={[styles.previewLabel, {color: t.textSubtle}]}>
-            {staged ? 'PREVIEW' : 'PREVIEW'}
-          </Text>
-          <View style={styles.previewStage}>
+          <View style={styles.previewHead}>
+            <Text style={[styles.previewLabel, {color: t.textSubtle}]}>PREVIEW</Text>
+            {selected && !selectedItem?.full ? (
+              <Text style={[styles.previewHint, {color: t.textFaint}]} numberOfLines={1}>
+                Drag to place {selectedItem?.name}
+              </Text>
+            ) : null}
+          </View>
+          {/* Dragging anywhere on the stage moves the SELECTED layer. Moving
+              whichever layer happens to be under the finger would need
+              hit-testing composited art, and would make overlapping layers a
+              lottery — the inspector selection is the unambiguous target. */}
+          <View
+            style={styles.previewStage}
+            onLayout={e => {
+              previewSize.current = e.nativeEvent.layout;
+            }}
+            {...placeResponder.panHandlers}>
             <OverlayStackCanvas
               stack={stack}
               context={previewContext}
@@ -388,7 +519,12 @@ export default function OverlayManager({
                         {item?.name || inst.catalogId}
                       </Text>
                       <Text style={[styles.layerCat, {color: t.textSubtle}]}>
-                        {CATEGORY_LABEL[inst.category] || inst.category}
+                        {/* Resolve through the CATALOG item, not the stored
+                            instance — saves predating a recategorisation
+                            carry the old id, and the label should follow the
+                            library, not history. */}
+                        {CATEGORY_LABEL[item?.category ?? inst.category] ||
+                          inst.category}
                       </Text>
                     </TouchableOpacity>
 
@@ -462,10 +598,27 @@ export default function OverlayManager({
                 </View>
               );
             }
+            // A field bound to the match ignores what is typed until the
+            // overlay is switched to Custom — show the live value as the
+            // placeholder so the inspector matches what goes on air.
+            const liveSource = liveFieldSource(selectedItem.id, f.key);
+            const liveNow = liveSource
+              ? liveFieldValue(liveSource, previewContext?.teamA, previewContext?.teamB)
+              : null;
+            if (liveSource && !selected.useCustomTeamNames) {
+              return (
+                <View key={f.key} style={styles.field}>
+                  <SectionLabel tone="sub">{f.label}</SectionLabel>
+                  <TextField value={liveNow ?? ''} editable={false} />
+                  <HelperText>From the match — set Team names to Custom to edit.</HelperText>
+                </View>
+              );
+            }
             return (
               <View key={f.key} style={styles.field}>
                 <SectionLabel tone="sub">{f.label}</SectionLabel>
                 <TextField
+                  placeholder={liveNow ?? undefined}
                   value={String(selected.fields?.[f.key] ?? '')}
                   onChangeText={v =>
                     updateFields(selected.instanceId, {
@@ -493,6 +646,106 @@ export default function OverlayManager({
                   />
                 ))}
               </ChipRow>
+            </View>
+          ) : null}
+
+          {/* Capability-gated name controls (web parity: configs.*). Only the
+              overlays that declare support get them. */}
+          {selectedItem.configs?.hasCustomTeamNames ? (
+            <View style={styles.field}>
+              <SectionLabel tone="sub">Team names</SectionLabel>
+              <ChipRow>
+                <Chip
+                  label="From match"
+                  active={!selected.useCustomTeamNames}
+                  onPress={() => patchInstance(selected.instanceId, {useCustomTeamNames: false})}
+                />
+                <Chip
+                  label="Custom"
+                  active={!!selected.useCustomTeamNames}
+                  onPress={() => patchInstance(selected.instanceId, {useCustomTeamNames: true})}
+                />
+              </ChipRow>
+              {/* A scoreboard overrides the NAMES it draws; a title card
+                  overrides its own text line instead (that is what the web
+                  gates on `useCustomTeamNames`), so it needs no inputs here —
+                  its text fields above become live. */}
+              {selected.useCustomTeamNames && !hasLiveTextFields(selectedItem.id) ? (
+                <View style={styles.nameFields}>
+                  <TextField
+                    value={String(selected.teamAName ?? '')}
+                    placeholder={previewContext?.teamA || 'Team A'}
+                    onChangeText={v => patchInstance(selected.instanceId, {teamAName: v})}
+                  />
+                  <TextField
+                    value={String(selected.teamBName ?? '')}
+                    placeholder={previewContext?.teamB || 'Team B'}
+                    onChangeText={v => patchInstance(selected.instanceId, {teamBName: v})}
+                  />
+                </View>
+              ) : null}
+              {hasLiveTextFields(selectedItem.id) ? (
+                <HelperText>
+                  {selected.useCustomTeamNames
+                    ? 'Using the text you type below.'
+                    : 'Following the match teams — switch to Custom to type your own.'}
+                </HelperText>
+              ) : null}
+            </View>
+          ) : null}
+
+          {selectedItem.configs?.hasAbbreviateTeamNames ? (
+            <View style={styles.field}>
+              <SectionLabel tone="sub">Name length</SectionLabel>
+              <ChipRow>
+                <Chip
+                  label="Full"
+                  active={!selected.abbreviateTeamNames}
+                  onPress={() => patchInstance(selected.instanceId, {abbreviateTeamNames: false})}
+                />
+                <Chip
+                  label="Short (3 letters)"
+                  active={!!selected.abbreviateTeamNames}
+                  onPress={() => patchInstance(selected.instanceId, {abbreviateTeamNames: true})}
+                />
+              </ChipRow>
+            </View>
+          ) : null}
+
+          {/* Colours — only rendered when the overlay actually exposes slots,
+              and only the slots that paint something in the current sport. */}
+          <OverlayColorEditor
+            item={selectedItem}
+            instance={selected}
+            sport={sport}
+            onChange={patch => setColors(selected.instanceId, patch)}
+            onReset={() => resetColors(selected.instanceId)}
+          />
+
+          {!selectedItem.full ? (
+            <View style={styles.field}>
+              <SectionLabel tone="sub">Size</SectionLabel>
+              <View style={[styles.scaleRow, {borderColor: t.hairline, backgroundColor: t.surfaceMuted}]}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Smaller"
+                  disabled={scaleOf(selected) <= MIN_OVERLAY_SCALE}
+                  onPress={() => setScale(selected.instanceId, scaleOf(selected) - 0.05)}
+                  style={[styles.scaleBtn, scaleOf(selected) <= MIN_OVERLAY_SCALE && styles.disabled]}>
+                  <Text style={[styles.scaleBtnText, {color: t.text}]}>−</Text>
+                </TouchableOpacity>
+                <Text style={[styles.scaleValue, {color: t.text}]}>
+                  {Math.round(scaleOf(selected) * 100)}%
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Larger"
+                  disabled={scaleOf(selected) >= MAX_OVERLAY_SCALE}
+                  onPress={() => setScale(selected.instanceId, scaleOf(selected) + 0.05)}
+                  style={[styles.scaleBtn, scaleOf(selected) >= MAX_OVERLAY_SCALE && styles.disabled]}>
+                  <Text style={[styles.scaleBtnText, {color: t.text}]}>＋</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : null}
 
@@ -524,6 +777,11 @@ export default function OverlayManager({
                   );
                 })}
               </View>
+              {isFreePosition(selected.position) ? (
+                <Text style={[styles.fixedPosNote, {color: t.textSubtle}]}>
+                  Placed by hand — pick an anchor to snap it back.
+                </Text>
+              ) : null}
             </View>
           ) : (
             <View style={styles.field}>
@@ -531,7 +789,9 @@ export default function OverlayManager({
               <Text style={[styles.fixedPosNote, {color: t.textSubtle}]}>
                 {selectedItem.full
                   ? 'Fullscreen · fills the frame'
-                  : `Fixed · ${FIXED_PLACE_LABEL[selected.position] || selected.position}`}
+                  : isFreePosition(selected.position)
+                  ? 'Placed by hand — drag it on the preview.'
+                  : `${FIXED_PLACE_LABEL[selected.position] || selected.position} · drag on the preview to move it`}
               </Text>
             </View>
           )}

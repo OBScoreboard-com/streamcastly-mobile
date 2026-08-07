@@ -15,6 +15,22 @@ import {getCatalogItem} from '../../../components/overlays/catalog';
  * scoreboard stacks return false — callers can then skip the 1 Hz tick
  * machinery entirely (no per-second re-render, no per-second re-capture).
  */
+/**
+ * Does this stack render a SCORE anywhere?
+ *
+ * A stream can be sport-typed and still carry only lower thirds, a sponsor bug
+ * or a title card. Nothing in that stack shows a score, so the live screen's
+ * point buttons, undo/redo, critical-point badge and manual notice would all
+ * drive a number the broadcast never displays.
+ *
+ * Presence, not visibility: a board toggled off for a moment is still the
+ * board this match is being scored on, and pulling the controls away mid-toggle
+ * would be worse than leaving them.
+ */
+export function stackHasScoreboard(stack = []) {
+  return Array.isArray(stack) && stack.some(o => o?.category === 'scoreboard');
+}
+
 export function stackHasDynamicLayers(stack = []) {
   return stack.some(o => {
     const item = getCatalogItem(o.catalogId);
@@ -30,16 +46,24 @@ export function stackHasDynamicLayers(stack = []) {
 }
 
 export function overlayStackHash(stack = [], ctx = {}) {
+  // `position` is either an anchor string or a dragged {x, y}, so stringify it
+  // rather than interpolating (an object would flatten to '[object Object]' and
+  // every drag would look identical to the capture cache).
   const struct = stack
     .map(
       o =>
-        `${o.instanceId}:${o.visible ? 1 : 0}:${o.position}:${o.theme || ''}:${
-          o.catalogId
-        }:${JSON.stringify(o.fields || {})}`,
+        `${o.instanceId}:${o.visible ? 1 : 0}:${JSON.stringify(o.position)}:${
+          o.scale ?? 1
+        }:${o.theme || ''}:${o.catalogId}:${JSON.stringify(o.fields || {})}:${JSON.stringify(
+          o.customColors || {},
+        )}`,
     )
     .join('|');
 
   const {display = {}, score = {}, teamA = '', teamB = '', isCourtSwapped} = ctx;
+  // The on-air banner is part of the composited frame, so a change to it has to
+  // invalidate the capture — otherwise the notice never reaches the stream.
+  const noticeStr = `${ctx.showNotice ? 1 : 0}/${ctx.notice || ''}`;
   const scoreStr = `${display.pointsA ?? ''}/${display.pointsB ?? ''}/${
     score.gamesA ?? ''
   }/${score.gamesB ?? ''}/${score.setsA ?? ''}/${score.setsB ?? ''}/${
@@ -58,5 +82,5 @@ export function overlayStackHash(stack = [], ctx = {}) {
           .join(',')
       : '';
 
-  return `${struct}#${teamA}/${teamB}#${scoreStr}#${isCourtSwapped ? 1 : 0}#${tickStr}#${trigStr}`;
+  return `${struct}#${teamA}/${teamB}#${scoreStr}#${isCourtSwapped ? 1 : 0}#${noticeStr}#${tickStr}#${trigStr}`;
 }

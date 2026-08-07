@@ -2,9 +2,16 @@ import React, {forwardRef, useMemo} from 'react';
 import {View, StyleSheet} from 'react-native';
 import SvgArt, {setLiteral} from '../overlays/SvgArt';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
-import snowBlueArt from '../../assets/overlays/web/snow-blue-tier';
-import aquaSlateArt from '../../assets/overlays/web/aqua-slate';
-import redClassicArt from '../../assets/overlays/web/red-classic';
+import rawSnowBlueArt from '../../assets/overlays/web/snow-blue-tier';
+import rawAquaSlateArt from '../../assets/overlays/web/aqua-slate';
+import rawRedClassicArt from '../../assets/overlays/web/red-classic';
+import { withOverlayFonts } from '../overlays/overlayFonts';
+import { deriveColorSlots, recolorTransform } from '../overlays/overlayColors';
+
+// These arts bypass makeWebOverlay, so they resolve their own fonts here.
+const snowBlueArt = withOverlayFonts(rawSnowBlueArt);
+const aquaSlateArt = withOverlayFonts(rawAquaSlateArt);
+const redClassicArt = withOverlayFonts(rawRedClassicArt);
 
 /**
  * WebTierBoard — drives the THREE original web "tier" scoreboards (Snow Blue
@@ -108,9 +115,29 @@ const BOARDS = {
   },
 };
 
+/**
+ * Colour slots per theme, derived from the art the way the other web-exported
+ * overlays are (this board renders the SAME exported SVG, so its palette has to
+ * be editable the same way).
+ */
+const SLOTS = Object.fromEntries(
+  Object.entries(BOARDS).map(([name, cfg]) => [name, deriveColorSlots(cfg.art)]),
+);
+
+export function colorSlotsFor(theme) {
+  const s = SLOTS[theme] || SLOTS['blue-tier'];
+  return {
+    defaultColor: s.defaultColor,
+    colorLabels: s.colorLabels,
+    colorGroups: s.colorGroups,
+    colorLiterals: s.literals,
+  };
+}
+
 const WebTierBoard = forwardRef(function WebTierBoard(
   {
     theme = 'blue-tier',
+    colors = null,
     teamA = 'Player A',
     teamB = 'Player B',
     pointsA = '0',
@@ -150,8 +177,13 @@ const WebTierBoard = forwardRef(function WebTierBoard(
     // Serve mark: original art has it on row A; move to B or remove as needed.
     if (servingTeam === 'B') ts.push(setLiteral(cfg.serve.orig, cfg.serve.b));
     else if (servingTeam !== 'A') ts.push(setLiteral(cfg.serve.orig, ''));
+    const recolor = recolorTransform(
+      {defaultColor: SLOTS[theme]?.defaultColor, colorLiterals: SLOTS[theme]?.literals},
+      colors,
+    );
+    if (recolor) ts.push(recolor);
     return ts;
-  }, [cfg, teamA, teamB, leftA, leftB, pointsA, pointsB, flagA, flagB, servingTeam]);
+  }, [cfg, theme, colors, teamA, teamB, leftA, leftB, pointsA, pointsB, flagA, flagB, servingTeam]);
 
   const sc = servingTeam === 'B' ? cfg.serve.bc : cfg.serve.a;
   const pulseColor = theme === 'red-classic' ? '#dc1e31' : '#ffffff';

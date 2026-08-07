@@ -20,6 +20,23 @@ export function seedStack(sport) {
   return inst ? [inst] : [];
 }
 
+/**
+ * Remove every instance of a catalog item from the stack — the counterpart to
+ * `addFromLibrary`, for the library's Add/Remove toggle.
+ *
+ * The library will not offer Remove on the last scoreboard, but this guards it
+ * too: `addFromLibrary` SWAPS boards rather than appending, and seeds one under
+ * the first layer added to an empty stack, so a stack with no board is a state
+ * the rest of this module assumes cannot happen.
+ */
+export function removeFromLibrary(stack, catalogId) {
+  const next = stack.filter(o => o.catalogId !== catalogId);
+  const lostLastBoard =
+    stack.some(o => o.category === 'scoreboard') &&
+    !next.some(o => o.category === 'scoreboard');
+  return lostLastBoard ? stack : next;
+}
+
 // Same rule as TemplateEditorScreen's addOverlayFromLibrary: a scoreboard add
 // SWAPS the existing board layer (or creates it at the front); anything else
 // appends — and the first layer on an empty stack seeds the scoreboard

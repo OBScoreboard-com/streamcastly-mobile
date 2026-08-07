@@ -2,6 +2,50 @@
   "migIndex": 1,
   "data": [
     {
+      "path": "assets/fonts/BarlowSemiCondensed-Bold.ttf",
+      "sha1": "d6e7dfaa6353189b32f3c221530341b7c4f5bdc2"
+    },
+    {
+      "path": "assets/fonts/BebasNeue-Regular.ttf",
+      "sha1": "ac208c2416e2ad9f6324697b98b8fc7ccb338f9e"
+    },
+    {
+      "path": "assets/fonts/DINCondensed-Bold.ttf",
+      "sha1": "ebc96a8db9fcb352f9557dbd1d0dcf2a8aae7c97"
+    },
+    {
+      "path": "assets/fonts/Dubai-Medium.ttf",
+      "sha1": "b0c7c7deb0a53dbd399b09a7019e32c3f83b4b4f"
+    },
+    {
+      "path": "assets/fonts/Exo2-Regular.ttf",
+      "sha1": "f525432a7e5fa2601f826057b00020bde27fc627"
+    },
+    {
+      "path": "assets/fonts/Exo2-SemiBold.ttf",
+      "sha1": "b2e03e39d66d07c329539e0811e8913f827fe177"
+    },
+    {
+      "path": "assets/fonts/FuturaPT-Demi.otf",
+      "sha1": "6bc10acc9957d1a5137513ef618f6d8e3f8d901d"
+    },
+    {
+      "path": "assets/fonts/FuturaPT-ExtraBold.otf",
+      "sha1": "df6f4db288d218bc048175bdf263a0fb59bb219b"
+    },
+    {
+      "path": "assets/fonts/GoogleSansFlex-Bold.ttf",
+      "sha1": "05fe980c3e42b89980edc4259a26b27295aac9a3"
+    },
+    {
+      "path": "assets/fonts/GoogleSansFlex-Medium.ttf",
+      "sha1": "1de8a62dbbff2813d66e4561f14a973781e1e154"
+    },
+    {
+      "path": "assets/fonts/GoogleSansFlex-SemiBold.ttf",
+      "sha1": "cc8aae227c70b8027f753a022b0a7ecaab3ddfd0"
+    },
+    {
       "path": "assets/fonts/Inter_18pt-Black.ttf",
       "sha1": "4dbdd9baf9a7049838cc0e472e0136c4f310cc78"
     },
@@ -32,6 +76,102 @@
     {
       "path": "assets/fonts/Inter_18pt-SemiBold.ttf",
       "sha1": "f3e44abd6661d5b861e66db22f4f79a6c466cd00"
+    },
+    {
+      "path": "assets/fonts/MIXIVA-DUSTYdemo.otf",
+      "sha1": "ad81279b54ff618e30299dd93936411381190de7"
+    },
+    {
+      "path": "assets/fonts/Montserrat-Medium.ttf",
+      "sha1": "113672d5261d8555ec48e5a822f6a61725c352ab"
+    },
+    {
+      "path": "assets/fonts/Montserrat-Regular.ttf",
+      "sha1": "9d094bb863d697fe40b271a58ad4392902df26f5"
+    },
+    {
+      "path": "assets/fonts/Montserrat-SemiBold.ttf",
+      "sha1": "55c2e5c520900680644ea63a06f60d5c4f67e0d8"
+    },
+    {
+      "path": "assets/fonts/Roboto-Black.ttf",
+      "sha1": "6762bcd3ac4ae69d070ba5d2a38a1e6e044906fd"
+    },
+    {
+      "path": "assets/fonts/Roboto-Bold.ttf",
+      "sha1": "ca12fae807b1faa7c16919ff63879e187360dec2"
+    },
+    {
+      "path": "assets/fonts/Roboto-Medium.ttf",
+      "sha1": "3b8129505fb9b95c5ea6b39e7b27a5086224fad4"
+    },
+    {
+      "path": "assets/fonts/Roboto-Regular.ttf",
+      "sha1": "e8c3ed69f489ec5c2de017b1fcbb1990535fb8f8"
+    },
+    {
+      "path": "assets/fonts/Sora-Bold.ttf",
+      "sha1": "787e5d570f504569b57aafd12df49c7dd13dcabb"
+    },
+    {
+      "path": "assets/fonts/Sora-Regular.ttf",
+      "sha1": "b785111c7659c42e169e8a8d1dba1d353a9bc401"
+    },
+    {
+      "path": "assets/fonts/Sora-SemiBold.ttf",
+      "sha1": "53743cfcb362f59c2ecd0b341a34896455678e46"
+    },
+    {
+      "path": "assets/fonts/SplineSans-SemiBold.ttf",
+      "sha1": "baa22b396262c4ebb5533d2e4c0d9b4518f72d4d"
+    },
+    {
+      "path": "assets/fonts/SplineSansMono-Bold.ttf",
+      "sha1": "2df0f62c1820facc4a30e90a030204c7c26723f0"
+    },
+    {
+      "path": "assets/fonts/Tomorrow-ExtraBold.ttf",
+      "sha1": "54209be6d00c2ac37606adf005fb268a28436878"
+    },
+    {
+      "path": "assets/fonts/Tomorrow-Regular.ttf",
+      "sha1": "856556d8df69fe29b2d5360dc71468a90e942d99"
+    },
+    {
+      "path": "assets/fonts/Tomorrow-SemiBold.ttf",
+      "sha1": "5095cf3d1084fbabdc5fce9ed65e9df4bf87142a"
+    },
+    {
+      "path": "assets/fonts/Unbounded-Bold.ttf",
+      "sha1": "6f2411f6d401179b399235e8da719045e56a6dce"
+    },
+    {
+      "path": "assets/fonts/Unbounded-Medium.ttf",
+      "sha1": "665d2deffa432d1f93aaa86e92f5d983b8e50931"
+    },
+    {
+      "path": "assets/fonts/Unbounded-Regular.ttf",
+      "sha1": "b9dd481ad09e145070b1cea623eb8e3ed504f4a6"
+    },
+    {
+      "path": "assets/fonts/Unbounded-SemiBold.ttf",
+      "sha1": "5d49d18c4d4987236c8b766b04db8cf9212b9056"
+    },
+    {
+      "path": "assets/fonts/Urbanist-Bold.ttf",
+      "sha1": "41dd99831db8c987d33ce7f6f5f2544bd467e0ec"
+    },
+    {
+      "path": "assets/fonts/Urbanist-ExtraBold.ttf",
+      "sha1": "0d2d313f6ad42a24b15bda980a750f542173f5ed"
+    },
+    {
+      "path": "assets/fonts/Urbanist-Medium.ttf",
+      "sha1": "602c5a88ff20cc34e73f71fec63f94163e449761"
+    },
+    {
+      "path": "assets/fonts/Urbanist-SemiBold.ttf",
+      "sha1": "4b4da8ea38681b4df44617cc492b262c79bd7efc"
     }
   ]
 }

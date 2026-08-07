@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Image, ActivityIndicator, InteractionManager, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Image, ActivityIndicator, InteractionManager, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import LiquidTabBar from './LiquidTabBar';
 import TemplatesScreen from '../features/templates/TemplatesScreen';
 import TemplateEditorScreen from '../features/templates/TemplateEditorScreen';
 import StreamDetailScreen from '../features/templates/StreamDetailScreen';
@@ -31,80 +31,67 @@ import { ensureOnboardingStream, consumeFunnelHandoff } from '../features/onboar
 import { orientationOf, screenOrientation } from '../features/streaming/orientation';
 import { useAuth } from '../features/auth/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
-import { VideoIcon, TeamsIcon, SettingsIcon, ImageIcon, LiveIcon } from '../components/ui';
+// The TAB BAR alone uses HugeIcons (the rest of the app stays on lucide via
+// components/ui/icons.js). Deep imports, not the package barrel — the barrel
+// is a single 6MB module carrying all ~4500 free icons, and Metro would ship
+// every one of them for these five.
+// NOTE: per-icon modules DEFAULT-export their glyph (module.exports = ...);
+// a braced import here silently yields undefined and the bar renders blank.
+import { HugeiconsIcon } from '@hugeicons/react-native';
+import Video01Icon from '@hugeicons/core-free-icons/Video01Icon';
+import UserMultiple02Icon from '@hugeicons/core-free-icons/UserMultiple02Icon';
+import Image02Icon from '@hugeicons/core-free-icons/Image02Icon';
+import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon';
+import LiveStreaming02Icon from '@hugeicons/core-free-icons/LiveStreaming02Icon';
 import { ONBOARDING_DONE_KEY } from '../utils/preferences';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
+
 const ONBOARDING_KEY = ONBOARDING_DONE_KEY;
 
-// Tab glyphs are drawn larger and lighter than the app's default icon weight —
-// a bigger glyph on a thinner stroke, which is what gives HugeIcons-style sets
-// their airier feel. At tab-bar scale a 2px stroke reads as heavy and closes up
-// the counters in Teams/Settings.
-function tabIcon(routeName, color, size) {
-  const props = { color, size: size ?? 25, strokeWidth: 1.7 };
-  switch (routeName) {
-    case 'Templates':
-      // A stream, not a home screen. The house was left over from when this tab
-      // was called Home; it now lists saved broadcasts, and VideoIcon is the
-      // same glyph the GO LIVE screen uses for the button that comes here.
-      return <VideoIcon {...props} />;
-    case 'Teams':
-      return <TeamsIcon {...props} />;
-    case 'Media':
-      return <ImageIcon {...props} />;
-    case 'Settings':
-      return <SettingsIcon {...props} />;
-    default:
-      return null;
-  }
-}
+// The bar's five glyphs come from HugeIcons' stroke-rounded set — softer
+// joins and more generous counters than lucide at this size, which is what
+// gives the bar its airier feel. The set is drawn on a 1.5 stroke, so focus
+// steps to 2 (not lucide's 2.2 — that clogs these rounder forms).
+//
+// FOCUS is a weight change, not just a colour change: the active glyph takes a
+// heavier stroke, the outline set's honest version of the outline→filled swap
+// filled icon sets do. Colour alone left the active tab reading exactly like
+// its neighbours at a glance — the eye finds weight before hue.
+const TAB_GLYPHS = {
+  // A stream, not a home screen: this tab lists saved broadcasts.
+  Templates: Video01Icon,
+  Teams: UserMultiple02Icon,
+  Media: Image02Icon,
+  Settings: Settings01Icon,
+  // The raised centre action — live-streaming waves, same verb as GO LIVE.
+  GoLive: LiveStreaming02Icon,
+};
 
-// The raised centre action. Rendered as the tab's button so it keeps real tab
-// semantics — focus effects, accessibility, the active state — while looking
-// like the primary control it is. Lifted above the bar because a flat fifth
-// icon would read as another destination rather than the thing the app is for.
-function GoLiveTabButton({ onPress, accessibilityState, children }) {
-  const { palette: t } = useTheme();
-  const focused = accessibilityState?.selected;
+function tabIcon(routeName, color, size, focused) {
+  const glyph = TAB_GLYPHS[routeName];
+  if (!glyph) return null;
   return (
-    <View style={styles.goLiveSlot} pointerEvents="box-none">
-      <TouchableOpacity
-        onPress={onPress}
-        activeOpacity={0.88}
-        accessibilityRole="button"
-        accessibilityState={accessibilityState}
-        accessibilityLabel="Go live"
-        // Accent, never danger. Red is this app's "you are live" signal and
-        // CLAUDE.md keeps it unmistakable — a tab that merely opens the
-        // viewfinder must not wear it, or the one control that actually starts
-        // a broadcast (the GO LIVE button on the screen itself) stops being the
-        // only red thing. Focus is shown by deepening, not by changing hue.
-        style={[
-          styles.goLiveBtn,
-          {
-            backgroundColor: focused ? t.accentDeep : t.accent,
-            borderColor: t.elevated,
-            shadowColor: t.shadow,
-          },
-        ]}>
-        {/* Icon only — rendering the default tab children here gave the
-            circle unbounded content and stretched it into a tall blob. */}
-        <LiveIcon size={24} color="#FFFFFF" strokeWidth={2} />
-      </TouchableOpacity>
-    </View>
+    <HugeiconsIcon
+      icon={glyph}
+      color={color}
+      size={size ?? 24}
+      strokeWidth={focused ? 2 : 1.5}
+    />
   );
 }
+
+const renderTabBar = props => (
+  <LiquidTabBar {...props} renderIcon={tabIcon} centreRoute="GoLive" />
+);
 
 // Bottom tabs: Streams, Teams, [GO LIVE], Media, Settings. History moved into
 // Settings — it is a place you visit after a match, not one of the four things
 // you do. The streaming flow and the editors live on the root stack so they
 // push over the tab bar.
 function MainTabs({ navigation }) {
-  const { palette: t } = useTheme();
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
   // Post-funnel handoff, fired at the TAB level so it works no matter which
@@ -142,36 +129,12 @@ function MainTabs({ navigation }) {
       // landing on a list of saved streams puts a screen between the user and
       // that. Streams is one tap away.
       initialRouteName="GoLive"
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: t.accent,
-        tabBarInactiveTintColor: t.textSubtle,
-        // Elevated tone + a soft upward shadow so the bar lifts off the
-        // content instead of blending into the screen. Extra top padding +
-        // height give the icons room to breathe.
-        tabBarStyle: {
-          backgroundColor: t.elevated,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: t.hairline,
-          // Taller than a stock bar: the centre action overhangs the top edge,
-          // so the row needs headroom or the circle crowds the icons either
-          // side of it.
-          height: 72 + insets.bottom,
-          paddingTop: 10,
-          paddingBottom: insets.bottom + 6,
-          shadowColor: t.shadow,
-          shadowOffset: { width: 0, height: -4 },
-          shadowOpacity: 0.22,
-          shadowRadius: 14,
-          elevation: 20,
-        },
-        tabBarItemStyle: { paddingTop: 4 },
-        // Fixed gap under the glyph so all four labels share one baseline —
-        // without it the label rides directly under whatever height the icon
-        // happened to render at.
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 3 },
-        tabBarIcon: ({ color, size }) => tabIcon(route.name, color, size),
-      })}>
+      // The bar is a custom view: the navigator's own height + safe-area maths
+      // cannot express a detached pill, and overriding it piecemeal is what put
+      // the pill's bottom corners off the edge of the screen. Defined at module
+      // scope so the bar is not remounted on every render.
+      tabBar={renderTabBar}
+      screenOptions={{ headerShown: false }}>
       <Tab.Screen name="Templates" component={TemplatesScreen} options={{ title: 'Streams' }} />
       <Tab.Screen name="Teams" component={TeamsScreen} options={{ title: 'Teams' }} />
       {/* Centre slot. Its own tab so the OS back stack and focus effects work
@@ -181,11 +144,7 @@ function MainTabs({ navigation }) {
       <Tab.Screen
         name="GoLive"
         component={GoLiveScreen}
-        options={{
-          title: 'Go Live',
-          tabBarLabel: () => null,
-          tabBarButton: GoLiveTabButton,
-        }}
+        options={{ title: 'Go Live' }}
       />
       <Tab.Screen name="Media" component={MediaScreen} options={{ title: 'Media' }} />
       <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
@@ -311,23 +270,4 @@ const styles = StyleSheet.create({
   splash: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   splashLogo: { width: 120, height: 120, borderRadius: 28 },
   splashSpinner: { marginTop: 28 },
-  goLiveSlot: { flex: 1 },
-  // A fixed 56px circle, risen just above the bar edge. Explicit size matters:
-  // without it the button sized itself from its content and rendered as a
-  // stretched capsule that collided with the viewfinder's GO LIVE row.
-  goLiveBtn: {
-    position: 'absolute',
-    alignSelf: 'center',
-    top: -22,
-    width: 56,
-    height: 56,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 4,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 12,
-  },
 });

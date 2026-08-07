@@ -24,9 +24,14 @@
  * Config (defaultConfig):
  *   pointsToWin   race target per game (21 / 11)
  *   winBy         winning margin (2)
- *   cap           hard ceiling that ends a game regardless of margin (30 for
- *                 badminton; null = no cap)
- *   gamesToWin    games needed to win the match (best-of-3 → 2, best-of-7 → 4)
+ *   capOffset     how far past `pointsToWin` the hard ceiling sits (BWF: 9, so
+ *                 a 21-point game caps at 30 and an 11-point one at 20). null =
+ *                 no cap. Derived rather than fixed so changing pointsToWin in
+ *                 the config editor moves the cap with it — matching the web's
+ *                 `winCap = firstToPoints + 9`.
+ *   cap           explicit ceiling that overrides capOffset when set (pass null
+ *                 to force "no cap" for a sport that has none).
+ *   gamesToWin    games needed to win the match (best-of-3 → 2, best-of-5 → 3)
  *   serveMode     'rally'     server = winner of the last rally (badminton,
  *                             pickleball singles)
  *                 'alternate' serve switches every `serveEvery` points, then
@@ -51,6 +56,8 @@ export function createInitialState(config = {}) {
     inTiebreak: false,
     servingTeam: initialServer,
     initialServer,
+    // Web-parity flag behind the alternate opening serve (see finalizeGame).
+    openingServeFlag: false,
     matchOver: false,
     winner: null,
   };
@@ -60,13 +67,26 @@ export function defaultConfig(overrides = {}) {
   return {
     pointsToWin: 21,
     winBy: 2,
-    cap: 30,
+    // No fixed `cap` here — it is derived from capOffset so it tracks
+    // pointsToWin. An explicit `cap` in overrides still wins (see resolveCap).
+    capOffset: 9,
     gamesToWin: 2,
     serveMode: 'rally',
     serveEvery: 2,
     initialServer: TEAM.A,
     ...overrides,
   };
+}
+
+/**
+ * The hard ceiling for the current config. An explicit `cap` always wins —
+ * including an explicit `null`, which is how a sport declares it has no cap —
+ * otherwise it is derived from `capOffset`.
+ */
+export function resolveCap(config) {
+  if (config.cap !== undefined) return config.cap;
+  if (config.capOffset == null) return null;
+  return config.pointsToWin + config.capOffset;
 }
 
 export function displayPoints(state) {
@@ -81,7 +101,8 @@ function otherTeam(team) {
 }
 
 function gameWon(winnerPts, loserPts, config) {
-  if (config.cap && winnerPts >= config.cap) return true;
+  const cap = resolveCap(config);
+  if (cap && winnerPts >= cap) return true;
   return winnerPts >= config.pointsToWin && winnerPts - loserPts >= config.winBy;
 }
 
@@ -135,20 +156,61 @@ function finalizeGame(state, winningTeam, finalA, finalB, config) {
   const setHistory = [...state.setHistory, {gamesA: finalA, gamesB: finalB}];
 
   if (setsA >= config.gamesToWin || setsB >= config.gamesToWin) {
+    // `countDecidingGame: false` — WEB PARITY, pickleball only.
+    //
+    // The web does not add the match-winning game to the games-won tally: its
+    // guard is `legs[side] + 2 < bestOfGames - legs[side]`, which is already
+    // false by the deciding game, so it ends the match with the count one short
+    // (a 2-0 win reads 1-0). Its own source calls this "store parity".
+    //
+    // Reproduced deliberately so mobile and the web show the same number during
+    // a broadcast. The match still ENDS on the same point and with the same
+    // winner — only the tally differs — so this cannot strand a match the way
+    // the equivalent padel quirk would.
+    const counts = config.countDecidingGame !== false;
+    // The web flips the opening serve BEFORE its match-over check, so even the
+    // match-winning game advances it. Mobile left it on the old side, which
+    // showed a different serve indicator on the final point.
+    const endFlag = !(state.openingServeFlag ?? false);
+    const endBase = config.initialServer ?? TEAM.A;
+    const alternates = config.serveMode === 'alternate';
     return {
       ...state,
       pointsA: finalA,
       pointsB: finalB,
-      setsA,
-      setsB,
+      setsA: counts ? setsA : state.setsA,
+      setsB: counts ? setsB : state.setsB,
       setHistory,
+      ...(alternates
+        ? {
+            openingServeFlag: endFlag,
+            servingTeam: endFlag ? endBase : otherTeam(endBase),
+          }
+        : null),
       matchOver: true,
-      winner: setsA >= config.gamesToWin ? TEAM.A : TEAM.B,
+      // Taken from the winner of the point, not from the tally, because the
+      // tally is deliberately short in the not-counted case.
+      winner: winningTeam,
     };
   }
 
-  // Next game: winner of the game serves first; alternate mode falls back to
-  // the new server below.
+  // Who opens the next game depends on the serve model, not on who won:
+  //  - 'rally' (badminton, pickleball): the winner of the game serves first.
+  //  - 'alternate' (table tennis): the opening serve alternates game to game.
+  //
+  // WEB PARITY on the alternate model: the web flips a flag that starts FALSE
+  // while the actual first server is player 1, so its first flip lands back on
+  // the same side — games 1 and 2 share an opener and only then does it
+  // alternate (A, A, B, A, B …). Mirrored here with the same flag rather than
+  // by flipping `initialServer`, which alternated from game 2 (A, B, A, B …)
+  // and put the serve indicator on the wrong side for the rest of the match.
+  const flag = !(state.openingServeFlag ?? false);
+  const base = config.initialServer ?? TEAM.A;
+  const nextInitialServer =
+    config.serveMode === 'alternate'
+      ? (flag ? base : otherTeam(base))
+      : winningTeam;
+
   const next = {
     ...state,
     pointsA: 0,
@@ -156,8 +218,9 @@ function finalizeGame(state, winningTeam, finalA, finalB, config) {
     setsA,
     setsB,
     setHistory,
-    initialServer: winningTeam,
-    servingTeam: winningTeam,
+    openingServeFlag: flag,
+    initialServer: nextInitialServer,
+    servingTeam: nextInitialServer,
   };
   if (config.serveMode === 'alternate') {
     next.servingTeam = alternateServer(next, config);

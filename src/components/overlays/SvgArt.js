@@ -48,7 +48,14 @@ const SvgArt = React.memo(function SvgArt({xml, width, transforms, style}) {
     return s;
   }, [xml, transforms]);
 
-  const m = xml.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+  // A viewBox may start anywhere, and several of these arts deliberately use a
+  // NEGATIVE origin to pad themselves (`viewBox="-142.5 -85 1425 850"`). Only
+  // the width and height matter for the aspect, so the origin has to be parsed
+  // and discarded rather than assumed to be "0 0" — assuming it silently sent
+  // seven arts to the fallback ratio below, which rendered the fullscreen title
+  // cards at half height (the art then shrank to fit and floated in dead space)
+  // and two lower thirds at 3-5x too tall.
+  const m = xml.match(/viewBox="\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)/);
   const ratio = m ? Number(m[2]) / Number(m[1]) : 0.3;
   const height = Math.round(width * ratio);
 

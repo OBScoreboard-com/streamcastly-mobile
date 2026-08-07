@@ -11,6 +11,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import FlagMark from './FlagMark';
+import {boardCells} from './boardModel';
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
 
@@ -29,7 +30,51 @@ const VIEWBOX_H = 150;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
 const FONT = FONT_FAMILY;
 
-const BG = '#1B1B1B';
+// Colour slots exposed to the overlay inspector. Named for their role (rather
+// than the generic c1/c2 the auto-derived web arts get) because this art is
+// hand-authored, so the editor can label them meaningfully.
+const DEFAULT_COLORS = {
+  bg: '#1B1B1B',
+  cellTop: '#414141',
+  cellBottom: '#000000',
+  divider: '#000000',
+  name: '#ffffff',
+  seed: '#bdbdbd',
+  serve: '#ffffff',
+  setText: '#ffffff',
+  finalFill: '#ffffff',
+  finalStroke: '#000000',
+  finalText: '#000000',
+};
+
+const COLOR_LABELS = {
+  bg: 'Board Background',
+  cellTop: 'Sets Cell Top',
+  cellBottom: 'Sets Cell Bottom',
+  divider: 'Board Divider',
+  name: 'Text Team Name',
+  seed: 'Text Seed',
+  serve: 'Serve Mark',
+  setText: 'Sets Text',
+  finalFill: 'Current Cell',
+  finalStroke: 'Current Cell Border',
+  finalText: 'Current Cell Text',
+};
+
+const COLOR_GROUPS = {
+  Board: ['bg', 'divider'],
+  Text: ['name', 'seed'],
+  Serve: ['serve'],
+  Sets: ['cellTop', 'cellBottom', 'setText'],
+  Current: ['finalFill', 'finalStroke', 'finalText'],
+};
+
+export const colorSlots = {
+  defaultColor: DEFAULT_COLORS,
+  colorLabels: COLOR_LABELS,
+  colorGroups: COLOR_GROUPS,
+};
+
 // Cell x-centres and row baselines pulled from the source art.
 const CELL1_CX = 420.5;
 const CELL2_CX = 498.5;
@@ -56,19 +101,26 @@ const BroadcastDark = forwardRef(function BroadcastDark(
     teamBColor = null,
     logoA = null,
     logoB = null,
+    pointsA = '',
+    pointsB = '',
+    showPoints = false,
+    colors = null,
     width = 480,
     animated = true,
   },
   ref,
 ) {
   const height = width / ASPECT;
+  const c = colors ? {...DEFAULT_COLORS, ...colors} : DEFAULT_COLORS;
 
-  const all = sets && sets.length ? sets : [{a: '', b: '', current: true}];
-  const current = all[all.length - 1];
-  const completed = all.slice(0, -1).slice(-2);
-  // Unplayed set cells show 0-0 (not blank), and finished sets fill
-  // left-to-right — pad at the END, or set 1's result lands in the set-2 cell.
-  while (completed.length < 2) completed.push({a: 0, b: 0});
+  // Which sport this is decides what the three cells mean — see boardModel.
+  const {cells: completed, finalA, finalB} = boardCells({
+    columns: sets,
+    pointsA,
+    pointsB,
+    showPoints,
+  });
+  const finalFor = side => (side === 'a' ? finalA : finalB);
 
   const val = (col, side) =>
     col && col[side] != null && col[side] !== '' ? String(col[side]) : '';
@@ -85,9 +137,9 @@ const BroadcastDark = forwardRef(function BroadcastDark(
     const y = scoreY(i);
     return (
       <React.Fragment>
-        <SvgText x={CELL1_CX} y={y} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="34" textAnchor="middle">{val(completed[0], side)}</SvgText>
-        <SvgText x={CELL2_CX} y={y} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="34" textAnchor="middle">{val(completed[1], side)}</SvgText>
-        <SvgText x={FINAL_CX} y={y} fill="#000" fontFamily={FONT} fontWeight="800" fontSize="34" textAnchor="middle">{val(current, side)}</SvgText>
+        <SvgText x={CELL1_CX} y={y} fill={c.setText} fontFamily={FONT} fontWeight="800" fontSize="34" textAnchor="middle">{val(completed[0], side)}</SvgText>
+        <SvgText x={CELL2_CX} y={y} fill={c.setText} fontFamily={FONT} fontWeight="800" fontSize="34" textAnchor="middle">{val(completed[1], side)}</SvgText>
+        <SvgText x={FINAL_CX} y={y} fill={c.finalText} fontFamily={FONT} fontWeight="800" fontSize="34" textAnchor="middle">{finalFor(side)}</SvgText>
       </React.Fragment>
     );
   };
@@ -103,14 +155,14 @@ const BroadcastDark = forwardRef(function BroadcastDark(
       {mark ? (
         <FlagMark flag={mark} square={!flag} x={color ? 26 : 24} y={nameY(i)} fontSize={34} />
       ) : null}
-      <SvgText x={mark ? NAME_X : color ? 30 : 30} y={nameY(i)} fill="#fff" fontFamily={FONT} fontWeight="800" fontSize="30">
+      <SvgText x={mark ? NAME_X : color ? 30 : 30} y={nameY(i)} fill={c.name} fontFamily={FONT} fontWeight="800" fontSize="30">
         {fitName(name)}
-        {seed ? <TSpan fill="#bdbdbd" fontWeight="700" fontSize="26">{`  (${seed})`}</TSpan> : null}
+        {seed ? <TSpan fill={c.seed} fontWeight="700" fontSize="26">{`  (${seed})`}</TSpan> : null}
       </SvgText>
       {serving ? (
         <React.Fragment>
-          <Circle cx={SERVE_CX} cy={serveCY(i)} r="6" fill="#fff" />
-          <Circle cx={SERVE_CX} cy={serveCY(i)} r="2" fill={BG} />
+          <Circle cx={SERVE_CX} cy={serveCY(i)} r="6" fill={c.serve} />
+          <Circle cx={SERVE_CX} cy={serveCY(i)} r="2" fill={c.bg} />
         </React.Fragment>
       ) : null}
       {renderScores(i)}
@@ -124,18 +176,18 @@ const BroadcastDark = forwardRef(function BroadcastDark(
         <Svg width={width} height={height} viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}>
           <Defs>
             <LinearGradient id="bd-top" x1="0" y1="14" x2="0" y2="69" gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor="#414141" />
-              <Stop offset="1" stopColor="#000000" />
+              <Stop offset="0" stopColor={c.cellTop} />
+              <Stop offset="1" stopColor={c.cellBottom} />
             </LinearGradient>
             <LinearGradient id="bd-bot" x1="0" y1="80" x2="0" y2="135" gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor="#000000" />
-              <Stop offset="1" stopColor="#414141" />
+              <Stop offset="0" stopColor={c.cellBottom} />
+              <Stop offset="1" stopColor={c.cellTop} />
             </LinearGradient>
           </Defs>
 
           {/* Rounded black panels (top: round top-left, bottom: round bottom-left). */}
-          <Path fill={BG} d="M9 34C9 20.193 20.193 9 34 9h506v66H9V34Z" />
-          <Path fill={BG} d="M9 75h531v66H34c-13.807 0-25-11.193-25-25V75Z" />
+          <Path fill={c.bg} d="M9 34C9 20.193 20.193 9 34 9h506v66H9V34Z" />
+          <Path fill={c.bg} d="M9 75h531v66H34c-13.807 0-25-11.193-25-25V75Z" />
 
           {/* Score cells (two per row), vertical gradient flipped per row. */}
           <Path fill={cellGrad(0)} d="M384 14h73v55h-73z" />
@@ -144,11 +196,11 @@ const BroadcastDark = forwardRef(function BroadcastDark(
           <Path fill={cellGrad(1)} d="M462 80h73v55h-73z" />
 
           {/* Centre divider. */}
-          <Path stroke="#000" strokeWidth="3" d="M540 74.5H8.999" />
+          <Path stroke={c.divider} strokeWidth="3" d="M540 74.5H8.999" />
 
           {/* Stadium "final" cells (white, rounded outer corners). */}
-          <Path fill="#fff" stroke="#000" strokeWidth="4" d="M575 11c12.703 0 23 10.297 23 23v39h-56V11h33Z" />
-          <Path fill="#fff" stroke="#000" strokeWidth="4" d="M598 77v39c0 12.703-10.297 23-23 23h-33V77h56Z" />
+          <Path fill={c.finalFill} stroke={c.finalStroke} strokeWidth="4" d="M575 11c12.703 0 23 10.297 23 23v39h-56V11h33Z" />
+          <Path fill={c.finalFill} stroke={c.finalStroke} strokeWidth="4" d="M598 77v39c0 12.703-10.297 23-23 23h-33V77h56Z" />
 
           {renderRow(teamA, seedA, flagA, 0, servingTeam === 'A', teamAColor, logoA)}
           {renderRow(teamB, seedB, flagB, 1, servingTeam === 'B', teamBColor, logoB)}

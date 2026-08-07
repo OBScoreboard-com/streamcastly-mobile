@@ -17,13 +17,18 @@ export default function useMatchScore({sport = DEFAULT_SPORT, ...configOverrides
   const meta = getSport(sport);
   const engine = meta.engine;
 
+  // Overrides go THROUGH defaultConfig rather than being spread over its
+  // result, so the engine can normalise them (e.g. deriving the point mode
+  // from a legacy `goldenPoint` boolean, or the BWF cap from pointsToWin).
   const config = useMemo(
-    () => ({...engine.defaultConfig(meta.config), ...configOverrides}),
+    () => engine.defaultConfig({...meta.config, ...configOverrides}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       sport,
+      configOverrides.pointMode,
       configOverrides.goldenPoint,
       configOverrides.setsToWin,
+      configOverrides.firstToGames,
       configOverrides.gamesToWin,
       configOverrides.pointsToWin,
       configOverrides.initialServer,

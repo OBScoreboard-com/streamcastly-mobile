@@ -10,7 +10,7 @@ import {
 import CameraPreviewView from '../streaming/CameraPreviewView';
 import useStreaming from '../streaming/useStreaming';
 import {ensureStreamPermissions} from '../streaming/permissions';
-import {addFromLibrary} from './studioStack';
+import {addFromLibrary, removeFromLibrary} from './studioStack';
 import grassBg from '../../assets/images/padel-court-grass.jpg';
 import styles from './StudioStep.styles';
 
@@ -137,6 +137,7 @@ export default function StudioStep({answers, overlay, onDragActiveChange}) {
           overlay.setStack(addFromLibrary(overlay.stack, id, fallbackBoardId));
           setLibraryOpen(false);
         }}
+        onRemove={id => overlay.setStack(removeFromLibrary(overlay.stack, id))}
       />
     </View>
   );

@@ -70,9 +70,9 @@ export default StyleSheet.create({
     bottom: 0,
     paddingHorizontal: 16,
     paddingTop: 8,
-    // Clears the raised GO LIVE tab circle (22px above the bar edge) so the
-    // CTA never collides with it.
-    paddingBottom: 32,
+    // paddingBottom is applied at render — it depends on the safe-area inset
+    // and on the floating tab bar's height (see TAB_BAR_SPACE). It used to be a
+    // flat 32 here, which only worked while the tab bar occupied layout space.
     gap: 10,
     backgroundColor: 'rgba(8,11,15,0.88)',
     borderTopLeftRadius: 20,

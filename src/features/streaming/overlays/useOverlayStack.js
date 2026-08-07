@@ -1,5 +1,6 @@
 import {useCallback, useState} from 'react';
 import {createOverlayInstance} from '../../../components/overlays/catalog';
+import {clampFreePosition, clampScale} from '../overlayPosition';
 
 /**
  * Overlay-stack store — the Program / Preview model from the streams redesign
@@ -21,7 +22,11 @@ import {createOverlayInstance} from '../../../components/overlays/catalog';
  * `pgm !== pvw` is exactly "preview has un-taken changes".
  *
  * Overlay instance shape (see catalog.createOverlayInstance):
- *   { instanceId, catalogId, category, position, theme, visible, fields }
+ *   { instanceId, catalogId, category, position, scale, theme, visible,
+ *     fields, customColors }
+ * `position` is either a named anchor or a dragged {x, y} fraction of the
+ * frame; `scale` multiplies the catalog width; `customColors` holds only the
+ * colour slots the user changed (see components/overlays/overlayColors.js).
  */
 export default function useOverlayStack({initialStack = [], staged = false} = {}) {
   const [pgm, setPgm] = useState(initialStack);
@@ -49,6 +54,18 @@ export default function useOverlayStack({initialStack = [], staged = false} = {}
 
   const removeOverlay = useCallback(
     instanceId => edit(prev => prev.filter(o => o.instanceId !== instanceId)),
+    [edit],
+  );
+
+  /**
+   * Remove EVERY instance of a catalog item. The overlay library shows one tile
+   * per catalog id with a binary added/not-added state, so "remove" there has
+   * to clear all of them — removing just one would leave the tile still marked
+   * as added, which reads as the tap having failed. Per-instance removal is the
+   * layer list's job (removeOverlay).
+   */
+  const removeByCatalogId = useCallback(
+    catalogId => edit(prev => prev.filter(o => o.catalogId !== catalogId)),
     [edit],
   );
 
@@ -89,6 +106,38 @@ export default function useOverlayStack({initialStack = [], staged = false} = {}
 
   const setPosition = useCallback(
     (instanceId, position) => patchInstance(instanceId, {position}),
+    [patchInstance],
+  );
+
+  // Drop the layer at a fractional {x, y} of the frame — switches it out of
+  // anchor mode. `setPosition` with an anchor name puts it back.
+  const setFreePosition = useCallback(
+    (instanceId, xy) => patchInstance(instanceId, {position: clampFreePosition(xy)}),
+    [patchInstance],
+  );
+
+  const setScale = useCallback(
+    (instanceId, scale) => patchInstance(instanceId, {scale: clampScale(scale)}),
+    [patchInstance],
+  );
+
+  // Per-instance colour overrides. Only the slots the user actually moved are
+  // stored; everything else falls back to the catalog item's defaults at render
+  // time (see overlayColors.resolveOverlayColors).
+  const setColors = useCallback(
+    (instanceId, colorsPatch) =>
+      edit(prev =>
+        prev.map(o =>
+          o.instanceId === instanceId
+            ? {...o, customColors: {...o.customColors, ...colorsPatch}}
+            : o,
+        ),
+      ),
+    [edit],
+  );
+
+  const resetColors = useCallback(
+    instanceId => patchInstance(instanceId, {customColors: {}}),
     [patchInstance],
   );
 
@@ -138,11 +187,16 @@ export default function useOverlayStack({initialStack = [], staged = false} = {}
     // Mutations
     addOverlay,
     removeOverlay,
+    removeByCatalogId,
     patchInstance,
     updateFields,
     toggleVisible,
     setTheme,
     setPosition,
+    setFreePosition,
+    setScale,
+    setColors,
+    resetColors,
     reorder,
     setStack,
     // Program control

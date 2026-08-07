@@ -1,6 +1,8 @@
 import React, {useEffect, useState} from 'react';
 import {View, Text, Modal, ScrollView, TouchableOpacity, StyleSheet} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {pointModeOf} from './scoring/padel';
+import {resolveCap} from './scoring/rallyPoint';
 
 // Manual score correction + quick-set states for the live console. Fixed dark
 // styling on purpose — this only ever appears over the live StreamScreen.
@@ -10,9 +12,14 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 const TENNIS_SPORTS = ['padel', 'tennis'];
 const POINT_LABELS = ['0', '15', '30', '40', 'Ad'];
 
+/** Games needed to take a set — configurable (4/6/8/9), so never hardcode 6. */
+const setLength = config => config?.firstToGames ?? 6;
+
 function synthSet(winner, tennis, config) {
   if (tennis) {
-    return winner === 'A' ? {gamesA: 6, gamesB: 4} : {gamesA: 4, gamesB: 6};
+    const to = setLength(config);
+    const lo = Math.max(0, to - 2);
+    return winner === 'A' ? {gamesA: to, gamesB: lo} : {gamesA: lo, gamesB: to};
   }
   const to = config?.pointsToWin ?? 21;
   const lo = Math.max(0, to - 2);
@@ -118,8 +125,13 @@ export default function ManualScoreSheet({
 
   const setsToWin = config?.setsToWin ?? 2;
   const gamesToWin = config?.gamesToWin ?? 2;
-  const golden = !!config?.goldenPoint;
+  const firstToGames = setLength(config);
+  // Golden point has no advantage, so 40 is the top of the ladder. Star point
+  // still plays advantage on the first two deuces.
+  const golden = pointModeOf(config) === 'golden';
   const maxPointIdx = golden ? 3 : 4;
+  // Rally sports: the points stepper stops at the game's hard ceiling.
+  const maxRallyPoints = resolveCap(config) ?? (config?.pointsToWin ?? 21) + 9;
   const patch = p => setDraft(d => ({...d, ...p}));
 
   const setMatchPoint = team => {
@@ -127,10 +139,11 @@ export default function ManualScoreSheet({
     patch({
       [`sets${team}`]: setsToWin - 1,
       [`sets${opp}`]: Math.min(draft[`sets${opp}`], setsToWin - 1),
-      [`games${team}`]: 5,
-      [`games${opp}`]: Math.min(draft[`games${opp}`], 4),
+      [`games${team}`]: firstToGames - 1,
+      [`games${opp}`]: Math.min(draft[`games${opp}`], firstToGames - 2),
       [`points${team}`]: 3,
       [`points${opp}`]: 0,
+      deuceCount: 0,
       inTiebreak: false,
       tiebreakA: 0,
       tiebreakB: 0,
@@ -139,10 +152,11 @@ export default function ManualScoreSheet({
 
   const startTiebreak = () =>
     patch({
-      gamesA: 6,
-      gamesB: 6,
+      gamesA: firstToGames,
+      gamesB: firstToGames,
       pointsA: 0,
       pointsB: 0,
+      deuceCount: 0,
       inTiebreak: true,
       tiebreakA: 0,
       tiebreakB: 0,
@@ -219,7 +233,7 @@ export default function ManualScoreSheet({
                       label="Games"
                       value={draft[`games${key}`]}
                       min={0}
-                      max={7}
+                      max={firstToGames + 1}
                       onChange={v => patch({[`games${key}`]: v})}
                     />
                   ) : null}
@@ -237,7 +251,7 @@ export default function ManualScoreSheet({
                       value={draft[`points${key}`]}
                       display={tennis ? POINT_LABELS[draft[`points${key}`]] : undefined}
                       min={0}
-                      max={tennis ? maxPointIdx : config?.cap ?? 30}
+                      max={tennis ? maxPointIdx : maxRallyPoints}
                       onChange={v => patch({[`points${key}`]: v})}
                     />
                   )}

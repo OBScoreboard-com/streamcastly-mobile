@@ -1,9 +1,15 @@
 import React, {forwardRef, useMemo} from 'react';
 import {View, StyleSheet} from 'react-native';
 import SvgArt, {setLiteral} from './SvgArt';
-import textured from '../../assets/overlays/common/subscribeBtn';
-import pill from '../../assets/overlays/common/subscribeBtn2';
-import flat from '../../assets/overlays/common/subscribeBtn3';
+import rawTextured from '../../assets/overlays/common/subscribeBtn';
+import rawPill from '../../assets/overlays/common/subscribeBtn2';
+import rawFlat from '../../assets/overlays/common/subscribeBtn3';
+import {withOverlayFonts} from './overlayFonts';
+
+// Figma exports carry CSS font stacks; resolve them to bundled faces once.
+const textured = withOverlayFonts(rawTextured);
+const pill = withOverlayFonts(rawPill);
+const flat = withOverlayFonts(rawFlat);
 import {AnimatedEntrance, Pulse} from './anim';
 
 // Three exported Figma subscribe styles the user can choose between.

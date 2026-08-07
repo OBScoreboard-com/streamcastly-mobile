@@ -1,4 +1,6 @@
 import {supabase} from '../auth/supabase';
+import {DEFAULT_TEMPLATE_ID, migrateScoreboardId} from '../../components/scoreboards';
+import {migrateOverlayStack} from '../../components/overlays/catalog';
 
 // Row shape (camelCase, what the app sees):
 //   { id, name, status, description, overlays, scoringConfig,
@@ -26,12 +28,17 @@ function rowToTemplate(r) {
     commonConfig: r.common_config ?? {},
     // Overlay STACK (0007). Falls back to a one-element stack synthesised from
     // the legacy single-scoreboard columns if the row predates the backfill.
-    overlays: Array.isArray(r.overlays) && r.overlays.length
+    // Both branches go through migrateOverlayStack: ids retired when the
+    // library moved to the web's graphics are rewritten to their replacement,
+    // because a layer whose catalog item is missing is skipped silently by the
+    // compositor rather than reported.
+    overlays: migrateOverlayStack(
+      Array.isArray(r.overlays) && r.overlays.length
       ? r.overlays
       : r.scoreboard_id
       ? [{
           instanceId: `${r.scoreboard_id}-legacy`,
-          catalogId: r.scoreboard_id,
+          catalogId: migrateScoreboardId(r.scoreboard_id, r.sport),
           category: 'scoreboard',
           position: r.overlay_position ?? 'bottom-left',
           theme: null,
@@ -39,6 +46,7 @@ function rowToTemplate(r) {
           fields: {},
         }]
       : [],
+    ),
     scoringConfig: r.scoring_config ?? {
       goldenPoint: !!r.golden_point,
       setsToWin: r.sets_to_win ?? 2,
@@ -50,7 +58,11 @@ function rowToTemplate(r) {
     seedB: r.seed_b ?? null,
     teamA: r.team_a ?? '',
     teamB: r.team_b ?? '',
-    scoreboardId: r.scoreboard_id,
+    // Legacy path (pre-stack rows and the mirrored column) — remapped for the
+    // same reason as the stack above.
+    scoreboardId: r.scoreboard_id
+      ? migrateScoreboardId(r.scoreboard_id, r.sport)
+      : r.scoreboard_id,
     overlayPosition: r.overlay_position ?? 'bottom-left',
     goldenPoint: !!r.golden_point,
     setsToWin: r.sets_to_win ?? 2,
@@ -91,7 +103,7 @@ const PATCH_COLUMNS = {
   seedB: v => ({seed_b: v ?? null}),
   teamA: v => ({team_a: v ?? ''}),
   teamB: v => ({team_b: v ?? ''}),
-  scoreboardId: v => ({scoreboard_id: v ?? 'broadcast-pro-dark'}),
+  scoreboardId: v => ({scoreboard_id: v ?? DEFAULT_TEMPLATE_ID}),
   overlayPosition: v => ({overlay_position: v ?? 'bottom-left'}),
   goldenPoint: v => ({golden_point: !!v}),
   setsToWin: v => ({sets_to_win: v ?? 2}),
@@ -135,7 +147,7 @@ function templateToRow(t) {
     seed_b: t.seedB ?? null,
     team_a: t.teamA ?? '',
     team_b: t.teamB ?? '',
-    scoreboard_id: t.scoreboardId ?? 'broadcast-pro-dark',
+    scoreboard_id: t.scoreboardId ?? DEFAULT_TEMPLATE_ID,
     overlay_position: t.overlayPosition ?? 'bottom-left',
     golden_point: !!t.goldenPoint,
     sets_to_win: t.setsToWin ?? 2,

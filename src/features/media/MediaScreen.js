@@ -26,6 +26,7 @@ import {
   MEDIA_CATEGORIES,
 } from './data';
 import styles from './MediaScreen.styles';
+import useTabBarSpace from '../../navigation/useTabBarSpace';
 
 const TABS = [{id: 'all', label: 'All'}, ...MEDIA_CATEGORIES];
 const COLS = 2;
@@ -45,6 +46,8 @@ const CATEGORY_HINTS = {
 // the header and asks for the category in a focused sheet.
 // One FlatList (header as ListHeaderComponent) so the grid is windowed.
 export default function MediaScreen() {
+  // Room at the end of the list so the last row clears the floating tab bar.
+  const tabBarSpace = useTabBarSpace();
   const {palette: t} = useTheme();
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -263,7 +266,7 @@ export default function MediaScreen() {
         renderItem={renderItem}
         numColumns={COLS}
         columnWrapperStyle={styles.column}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, {paddingBottom: tabBarSpace}]}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         showsVerticalScrollIndicator={false}

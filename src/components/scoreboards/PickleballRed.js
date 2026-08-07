@@ -1,0 +1,162 @@
+import React, {forwardRef} from 'react';
+import {View} from 'react-native';
+import Svg, {Path, Rect, Text as SvgText} from 'react-native-svg';
+import {AnimatedEntrance} from '../overlays/anim';
+import {resolveFontFamily} from '../overlays/overlayFonts';
+import {Crest, mergeColors} from './webBoardKit';
+
+/**
+ * PickleballRed — port of the web overlay of the same name
+ * (OBScoreboard_Frontend/lib/_svgs/pickleball-red-svg.tsx).
+ *
+ * Near-black board with a red accent bar, a triangular serve marker and a set
+ * box per game to the right. See PickleballBlue for why these three are
+ * hand-drawn rather than rendered from the exported art.
+ */
+const VIEWBOX_W = 501.85;
+const VIEWBOX_H = 91.44;
+const ASPECT = VIEWBOX_W / VIEWBOX_H;
+
+const FONT = resolveFontFamily('Roboto-Bold');
+const NAME_SIZE = 19.23;
+const NOTICE_SIZE = 18.15;
+
+const BOX_X0 = 387.45;
+const BOX_STEP = 40.9;
+const BOX_W = 41.1;
+
+/** Colour slots lifted from the web registry entry (lib/games.ts). */
+const DEFAULT_COLORS = {
+  c1: '#231f20',
+  c2: '#ffffff',
+  c4: '#ffffff',
+  c5: '#ffffff',
+  c6: '#ed1c24',
+  c7: '#dc1e31',
+  c8: '#231f20',
+  c9: '#ffffff',
+  c10: '#231f20',
+  c12: '#231f20',
+  c13: '#231f20',
+};
+
+const COLOR_LABELS = {
+  c1: 'Notice Background',
+  c2: 'Notice Text',
+  c4: 'Player A Text',
+  c5: 'Player B Text',
+  c6: 'Background',
+  c7: 'Server Indicator',
+  c8: 'Set Box Background',
+  c9: 'Set Box Text',
+  c10: 'Score Text',
+  c12: 'Player A Background',
+  c13: 'Player B Background',
+};
+
+const COLOR_GROUPS = {
+  Notice: ['c1', 'c2'],
+  'Player A': ['c4', 'c12'],
+  'Player B': ['c5', 'c13'],
+  Score: ['c8', 'c9', 'c10', 'c6'],
+  Accent: ['c7'],
+};
+
+export const colorSlots = {
+  defaultColor: DEFAULT_COLORS,
+  colorLabels: COLOR_LABELS,
+  colorGroups: COLOR_GROUPS,
+};
+
+const PickleballRed = forwardRef(function PickleballRed(
+  {
+    teamA = 'Player A',
+    teamB = 'Player B',
+    sets = [],
+    servingTeam = null,
+    flagA = null,
+    flagB = null,
+    logoA = null,
+    logoB = null,
+    notice = '',
+    showNotice = false,
+    colors = null,
+    width = 480,
+    animated = true,
+  },
+  ref,
+) {
+  const height = width / ASPECT;
+  const c = mergeColors(DEFAULT_COLORS, colors);
+
+  // The web's fallback chain — these default to the board's own near-black.
+  const boardBackground = '#231f20';
+  const playerABackground = c.c12 ?? boardBackground;
+  const playerBBackground = c.c13 ?? boardBackground;
+  const setBoxBackground = c.c8 ?? boardBackground;
+  const scoreText = c.c10 ?? boardBackground;
+
+  const cells = sets && sets.length ? sets : [{a: 0, b: 0, current: true}];
+  const noticeVisible = showNotice && !!notice;
+
+  const text = (x, y, fill, value, size = NAME_SIZE, anchor) => (
+    <SvgText x={x} y={y} fill={fill} fontFamily={FONT} fontSize={size} textAnchor={anchor}>
+      {String(value ?? '')}
+    </SvgText>
+  );
+
+  return (
+    <AnimatedEntrance enabled={animated} from="left" style={{width, height}}>
+      <View ref={ref} style={{width, height}} collapsable={false}>
+        <Svg width={width} height={height} viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}>
+          {noticeVisible ? (
+            <>
+              <Path d="M0 1h189.08v22.78H0z" fill={c.c1} />
+              {text(93, 19.53, c.c2, notice, NOTICE_SIZE, 'middle')}
+            </>
+          ) : null}
+
+          {/* Board plate, name rows, red accent block */}
+          <Path d="M0 22.63h346.35v68.8H0z" fill={boardBackground} />
+          <Rect x={0} y={22.63} width={346.35} height={34.4} fill={playerABackground} />
+          <Rect x={0} y={57.03} width={346.35} height={34.4} fill={playerBBackground} />
+          <Path d="M0 57.04h287.5" stroke={c.c6} strokeWidth={0.5} fill="none" />
+          <Path d="M346.35 22.63h41.1v68.8h-41.1z" fill={c.c6} />
+
+          <Crest mark={flagA || logoA} x={3} y={27} size={28} />
+          <Crest mark={flagB || logoB} x={3} y={61} size={28} />
+
+          {text(54, 46.41, c.c4, teamA)}
+          {text(54, 81, c.c5, teamB)}
+
+          {/* Serve triangle */}
+          {servingTeam ? (
+            <Path
+              d={
+                servingTeam === 'A'
+                  ? 'm332.62 47.31-7.4-7.4 7.4-7.41v14.81z'
+                  : 'm332.62 81.57-7.4-7.4 7.4-7.41v14.81z'
+              }
+              fill={c.c7}
+            />
+          ) : null}
+
+          {/* Live rally, in the red block */}
+          {text(366, 47.31, scoreText, cells[cells.length - 1]?.a, NAME_SIZE, 'middle')}
+          {text(366, 81.18, scoreText, cells[cells.length - 1]?.b, NAME_SIZE, 'middle')}
+
+          {/* One set box per finished game */}
+          {cells.slice(0, -1).map((col, i) => (
+            <React.Fragment key={i}>
+              <Rect x={BOX_X0 + BOX_STEP * i} y={22.63} width={BOX_W} height={68.8} fill={setBoxBackground} />
+              {text(407.14 + BOX_STEP * i, 47.31, c.c9, col.a, NAME_SIZE, 'middle')}
+              {text(407.14 + BOX_STEP * i, 81.76, c.c9, col.b, NAME_SIZE, 'middle')}
+            </React.Fragment>
+          ))}
+        </Svg>
+      </View>
+    </AnimatedEntrance>
+  );
+});
+
+export default PickleballRed;

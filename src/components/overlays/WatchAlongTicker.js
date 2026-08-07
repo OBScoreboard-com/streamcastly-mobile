@@ -1,10 +1,16 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import SvgArt from './SvgArt';
 import { setField } from './WebOverlay';
 import { Marquee } from './anim';
-import a_watch_along_ticker_blue from '../../assets/overlays/web/watch-along-ticker-blue';
-import a_watch_along_ticker_teal from '../../assets/overlays/web/watch-along-ticker-teal';
+import raw_ticker_blue from '../../assets/overlays/web/watch-along-ticker-blue';
+import raw_ticker_teal from '../../assets/overlays/web/watch-along-ticker-teal';
+import { withOverlayFonts } from './overlayFonts';
+
+// These arts bypass makeWebOverlay, so they resolve their own fonts. Module
+// scope = one pass, at import.
+const a_watch_along_ticker_blue = withOverlayFonts(raw_ticker_blue);
+const a_watch_along_ticker_teal = withOverlayFonts(raw_ticker_teal);
 
 export const WatchAlongTicker = forwardRef(function WatchAlongTicker(
   { variant = 'teal', f1 = '', f2 = 'LATEST', width = 760, animated = true, tick = 0 },
@@ -25,12 +31,16 @@ export const WatchAlongTicker = forwardRef(function WatchAlongTicker(
   const msgFs = Math.round(30 * s);
 
   const xml = variant === 'blue' ? a_watch_along_ticker_blue : a_watch_along_ticker_teal;
-  // Strip the static f1 text nodes from the SVG XML so they don't draw under the marquee
-  const cleanXml = xml.replace(/<text[^>]*data-f="f1"[\s\S]*?<\/text>/g, '');
+  // Strip the static f1 text nodes from the SVG XML so they don't draw under the
+  // marquee. Memoised: this ticker re-renders on every 1 Hz tick, and both the
+  // strip and the transform below would otherwise re-run the art through a
+  // regex each time and hand SvgXml a new string to re-parse.
+  const cleanXml = useMemo(
+    () => xml.replace(/<text[^>]*data-f="f1"[\s\S]*?<\/text>/g, ''),
+    [xml],
+  );
 
-  const transforms = [
-    setField('f2', f2)
-  ];
+  const transforms = useMemo(() => [setField('f2', f2)], [f2]);
 
   return (
     <View ref={ref} collapsable={false} style={{ width, height }}>

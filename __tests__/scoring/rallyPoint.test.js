@@ -5,6 +5,7 @@ import {
   displayPoints,
   getMatchEvent,
   getCriticalPoint,
+  resolveCap,
   TEAM,
 } from '../../src/features/streaming/scoring/rallyPoint';
 
@@ -159,5 +160,78 @@ describe('rallyPoint — events & critical points', () => {
     s = run(s, TEAM.A, 21, cfg2); // game 1 to A
     s = run(s, TEAM.A, 20, cfg2); // 20-0 in game 2
     expect(getCriticalPoint(s, cfg2)).toEqual({type: 'matchPoint', team: TEAM.A});
+  });
+});
+
+// ── Web-parity rules (OBScoreboard_Frontend packages/scoreboard-core) ────────
+
+describe('rallyPoint — cap tracks pointsToWin', () => {
+  // The web derives the BWF ceiling as firstToPoints + 9, so shortening the
+  // game must shorten the cap with it (an 11-point game caps at 20, not 30).
+  test('an 11-point badminton game caps at 20', () => {
+    const cfg = defaultConfig({pointsToWin: 11}); // capOffset 9 → cap 20
+    expect(resolveCap(cfg)).toBe(20);
+    let s = createInitialState(cfg);
+    s = run(s, TEAM.A, 10, cfg);
+    s = run(s, TEAM.B, 10, cfg); // 10-10
+    for (let i = 0; i < 9; i++) {
+      s = awardPoint(s, TEAM.A, cfg);
+      s = awardPoint(s, TEAM.B, cfg); // alternate to 19-19, margin never 2
+    }
+    expect(s.setsA).toBe(0);
+    s = awardPoint(s, TEAM.A, cfg); // 20-19 → cap
+    expect(s.setsA).toBe(1);
+    expect(s.setHistory[0]).toEqual({gamesA: 20, gamesB: 19});
+  });
+
+  test('the default 21-point game still caps at 30', () => {
+    expect(resolveCap(defaultConfig())).toBe(30);
+  });
+
+  test('an explicit cap overrides the derived one, and null means no cap', () => {
+    expect(resolveCap(defaultConfig({pointsToWin: 11, cap: 15}))).toBe(15);
+    expect(resolveCap(defaultConfig({pointsToWin: 11, cap: null}))).toBe(null);
+  });
+
+  test('capOffset: null removes the ceiling entirely', () => {
+    expect(resolveCap(defaultConfig({capOffset: null}))).toBe(null);
+  });
+});
+
+describe('rallyPoint — serve at the start of a new game', () => {
+  test('rally mode (badminton): the winner of the game serves first', () => {
+    const cfg = defaultConfig({serveMode: 'rally', initialServer: TEAM.A});
+    let s = createInitialState(cfg);
+    s = run(s, TEAM.B, 21, cfg); // B takes game 1
+    expect(s.initialServer).toBe(TEAM.B);
+    expect(s.servingTeam).toBe(TEAM.B);
+  });
+
+  test('alternate mode (table tennis): games 1 and 2 share an opener, then it alternates', () => {
+    // WEB PARITY, deliberately not the ITTF rule. The web flips a flag that
+    // starts FALSE while player 1 is already serving, so its first flip lands
+    // back on the same side: openers run A, A, B, A, B … rather than A, B, A.
+    // Matched so the serve indicator agrees with the web mid-broadcast — see
+    // rallyPoint.finalizeGame. Changing this to strict alternation will make
+    // __tests__/scoring/webBehaviourParity.test.js fail, which is the point.
+    const cfg = defaultConfig({
+      pointsToWin: 11,
+      cap: null,
+      gamesToWin: 3,
+      serveMode: 'alternate',
+      initialServer: TEAM.A,
+    });
+    let s = createInitialState(cfg);
+    expect(s.initialServer).toBe(TEAM.A);
+
+    // A wins game 1 outright — game 2 still opens with A.
+    s = run(s, TEAM.A, 11, cfg);
+    expect(s.initialServer).toBe(TEAM.A);
+    expect(s.servingTeam).toBe(TEAM.A);
+
+    // Only from game 3 does the opener move across.
+    s = run(s, TEAM.A, 11, cfg);
+    expect(s.initialServer).toBe(TEAM.B);
+    expect(s.servingTeam).toBe(TEAM.B);
   });
 });

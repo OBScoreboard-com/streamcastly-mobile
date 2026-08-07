@@ -4,7 +4,24 @@ import {StyleSheet} from 'react-native';
 export default StyleSheet.create({
   // Composited preview of the editable stack (what TAKE will push).
   previewWrap: {marginBottom: 12, gap: 6},
+  previewHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8},
   previewLabel: {fontSize: 11, fontWeight: '700', letterSpacing: 0.3},
+  previewHint: {flexShrink: 1, fontSize: 11, fontWeight: '500'},
+
+  // Size stepper (per-instance scale).
+  scaleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    alignSelf: 'flex-start',
+    minWidth: 150,
+  },
+  scaleBtn: {width: 42, height: 40, alignItems: 'center', justifyContent: 'center'},
+  scaleBtnText: {fontSize: 18, fontWeight: '700'},
+  scaleValue: {flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '600'},
+  disabled: {opacity: 0.35},
+  nameFields: {gap: 8, marginTop: 8},
   previewStage: {
     alignSelf: 'stretch',
     alignItems: 'center',

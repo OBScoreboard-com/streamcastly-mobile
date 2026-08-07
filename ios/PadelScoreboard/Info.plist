@@ -76,15 +76,49 @@
 	<true/>
 	<key>UIAppFonts</key>
 	<array>
-		<string>Inter_18pt-ExtraBold.ttf</string>
-		<string>Inter_18pt-BoldItalic.ttf</string>
-		<string>Inter_18pt-Bold.ttf</string>
-		<string>Inter_18pt-Medium.ttf</string>
-		<string>Inter_18pt-Black.ttf</string>
-		<string>Inter_18pt-Italic.ttf</string>
-		<string>Inter_18pt-SemiBold.ttf</string>
-		<string>Inter_18pt-Regular.ttf</string>
 		<string>BarlowSemiCondensed-Bold.ttf</string>
+		<string>BebasNeue-Regular.ttf</string>
+		<string>DINCondensed-Bold.ttf</string>
+		<string>Dubai-Medium.ttf</string>
+		<string>Exo2-Regular.ttf</string>
+		<string>Exo2-SemiBold.ttf</string>
+		<string>FuturaPT-Demi.otf</string>
+		<string>FuturaPT-ExtraBold.otf</string>
+		<string>GoogleSansFlex-Bold.ttf</string>
+		<string>GoogleSansFlex-Medium.ttf</string>
+		<string>GoogleSansFlex-SemiBold.ttf</string>
+		<string>Inter_18pt-Black.ttf</string>
+		<string>Inter_18pt-Bold.ttf</string>
+		<string>Inter_18pt-BoldItalic.ttf</string>
+		<string>Inter_18pt-ExtraBold.ttf</string>
+		<string>Inter_18pt-Italic.ttf</string>
+		<string>Inter_18pt-Medium.ttf</string>
+		<string>Inter_18pt-Regular.ttf</string>
+		<string>Inter_18pt-SemiBold.ttf</string>
+		<string>MIXIVA-DUSTYdemo.otf</string>
+		<string>Montserrat-Medium.ttf</string>
+		<string>Montserrat-Regular.ttf</string>
+		<string>Montserrat-SemiBold.ttf</string>
+		<string>Roboto-Black.ttf</string>
+		<string>Roboto-Bold.ttf</string>
+		<string>Roboto-Medium.ttf</string>
+		<string>Roboto-Regular.ttf</string>
+		<string>Sora-Bold.ttf</string>
+		<string>Sora-Regular.ttf</string>
+		<string>Sora-SemiBold.ttf</string>
+		<string>SplineSans-SemiBold.ttf</string>
+		<string>SplineSansMono-Bold.ttf</string>
+		<string>Tomorrow-ExtraBold.ttf</string>
+		<string>Tomorrow-Regular.ttf</string>
+		<string>Tomorrow-SemiBold.ttf</string>
+		<string>Unbounded-Bold.ttf</string>
+		<string>Unbounded-Medium.ttf</string>
+		<string>Unbounded-Regular.ttf</string>
+		<string>Unbounded-SemiBold.ttf</string>
+		<string>Urbanist-Bold.ttf</string>
+		<string>Urbanist-ExtraBold.ttf</string>
+		<string>Urbanist-Medium.ttf</string>
+		<string>Urbanist-SemiBold.ttf</string>
 	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>

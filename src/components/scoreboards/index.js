@@ -30,18 +30,39 @@
 // import ClubMinimal from './ClubMinimal';
 // import RacketBug from './RacketBug';
 // import BadmintonBoard from './BadmintonBoard';
-import BroadcastDark from './BroadcastDark';
-import BroadcastViolet from './BroadcastViolet';
-import BroadcastPro from './BroadcastPro';
-// import WebTierBoard from './WebTierBoard';
+// Disabled with the five Broadcast boards (see the MOBILE-ONLY block below).
+// import BroadcastDark, {colorSlots as darkColorSlots} from './BroadcastDark';
+// import BroadcastViolet, {colorSlots as violetColorSlots} from './BroadcastViolet';
+// import BroadcastPro, {colorSlotsFor} from './BroadcastPro';
+import PickleballBlue, {colorSlots as pickleballBlueColorSlots} from './PickleballBlue';
+import PickleballGreen, {colorSlots as pickleballGreenColorSlots} from './PickleballGreen';
+import PickleballRed, {colorSlots as pickleballRedColorSlots} from './PickleballRed';
+import TennisBlueScoreboard, {colorSlots as tennisBlueColorSlots} from './TennisBlueScoreboard';
+import TennisPurple, {colorSlots as tennisPurpleColorSlots} from './TennisPurple';
+import TennisRadialBlue, {colorSlots as tennisRadialBlueColorSlots} from './TennisRadialBlue';
+import TennisDGreenScoreboard, {colorSlots as tennisDGreenColorSlots} from './TennisDGreenScoreboard';
+import TennisBlueWhiteScoreboard, {colorSlots as tennisBlueWhiteColorSlots} from './TennisBlueWhiteScoreboard';
+import BadmintonScoreboard1, {colorSlots as badminton1ColorSlots} from './BadmintonScoreboard1';
+import BadmintonScoreboard2, {colorSlots as badminton2ColorSlots} from './BadmintonScoreboard2';
+import BadmintonScoreboard3, {colorSlots as badminton3ColorSlots} from './BadmintonScoreboard3';
+import BadmintonScoreboard4, {colorSlots as badminton4ColorSlots} from './BadmintonScoreboard4';
+import BadmintonScoreboard5, {colorSlots as badminton5ColorSlots} from './BadmintonScoreboard5';
+import BadmintonScoreboard6, {colorSlots as badminton6ColorSlots} from './BadmintonScoreboard6';
+import TennisRadialColorsBlack, {colorSlots as tennisRadialColorsColorSlots} from './TennisRadialColorsBlack';
 
 // RacketBug has no point pill (its live score is the last column), so it suits
 // the rally sports only. Tennis keeps the point pill → it uses the tennis-style
 // boards.
 const RACKET_SPORTS = ['badminton', 'pickleball', 'tabletennis'];
 const TENNIS_STYLE = ['padel', 'tennis'];
-// Boards that read the generic columns model and suit every sport.
+// Boards that read the generic columns model and suit every sport. Only the
+// disabled Broadcast boards used this — every web board is sport-specific.
+// eslint-disable-next-line no-unused-vars
 const ALL_SPORTS = [...TENNIS_STYLE, ...RACKET_SPORTS];
+// The web offers its three Pickleball boards to padel, pickleball and ping
+// pong only (lib/games.ts) — they are not generic, so they must not appear
+// for tennis or badminton the way an ALL_SPORTS board would.
+const PICKLEBALL_FAMILY = ['padel', 'pickleball', 'tabletennis'];
 
 // The six rebuilt "Badminton Scoreboard" looks — DISABLED for now (see top note).
 // const BADMINTON_BOARDS = [
@@ -163,6 +184,27 @@ export const TEMPLATES = [
   },
   ...BADMINTON_BOARDS,
   ──────────────────────────────────────────────────────────────────────────── */
+
+  /* ── MOBILE-ONLY boards — DISABLED, replaced by the web's real boards ─────
+     The five Broadcast boards have NO counterpart in the web app: they were
+     designed for this app and exist nowhere in OBScoreboard_Frontend. The
+     library now offers the ported web boards instead, so they are commented
+     out below — kept for easy re-enable: uncomment the entries AND their
+     imports at the top of this file.
+
+     They were load-bearing, so switching away from them moved three things:
+      - They were the only ALL_SPORTS boards. Every web board is sport-specific
+        (the web tags each overlay with `games: [...]`), so no single board
+        suits every sport any more. DEFAULT_TEMPLATE_ID is now only a
+        last-resort fallback; the real defaults are each sport's
+        `defaultScoreboardId` in features/streaming/scoring/index.js.
+      - Streams saved against a `broadcast-pro-*` id still open, because
+        getTemplate() falls back. LEGACY_SCOREBOARD_IDS (below) remaps them to
+        the closest web board first, so such a stream keeps a sensible look
+        instead of jumping to an unrelated default.
+      - They were the only boards without a notice band, so the on-air banner
+        (scoring/notice.js) now appears on every active board.
+
   {
     id: 'broadcast-pro-dark',
     name: 'Broadcast Pro',
@@ -171,6 +213,7 @@ export const TEMPLATES = [
     accent: '#1B1B1B',
     sports: ALL_SPORTS,
     component: BroadcastDark,
+    ...darkColorSlots,
   },
   {
     id: 'broadcast-pro-violet',
@@ -180,6 +223,7 @@ export const TEMPLATES = [
     accent: '#7360DF',
     sports: ALL_SPORTS,
     component: BroadcastViolet,
+    ...violetColorSlots,
   },
   {
     id: 'broadcast-pro-green',
@@ -190,6 +234,7 @@ export const TEMPLATES = [
     sports: ALL_SPORTS,
     component: BroadcastPro,
     props: {theme: 'green'},
+    ...colorSlotsFor('green'),
   },
   {
     id: 'broadcast-pro-bronze',
@@ -200,6 +245,7 @@ export const TEMPLATES = [
     sports: ALL_SPORTS,
     component: BroadcastPro,
     props: {theme: 'bronze'},
+    ...colorSlotsFor('bronze'),
   },
   {
     id: 'broadcast-pro-teal',
@@ -210,19 +256,23 @@ export const TEMPLATES = [
     sports: ALL_SPORTS,
     component: BroadcastPro,
     props: {theme: 'teal'},
+    ...colorSlotsFor('teal'),
   },
+     ──────────────────────────────────────────────────────────────────────── */
 
-  /* ── Disabled for now — the three live web "tier" boards. Re-enable by
-     uncommenting these AND the WebTierBoard import at the top. ───────────────
+  /* ── The web's three Pickleball boards, hand-drawn so each of the web's
+     twelve colour ROLES is independently editable. Rendering the exported art
+     instead (as this used to) could only expose the handful of distinct
+     colours present in the SVG, so recolouring one role moved the others. ─── */
   {
     id: 'snow-blue-tier',
     name: 'Snow Blue Tier',
     description: 'Blue bug, white score cells, serve dot.',
     columns: 2,
     accent: '#0062a2',
-    sports: ALL_SPORTS,
-    component: WebTierBoard,
-    props: {theme: 'blue-tier'},
+    sports: PICKLEBALL_FAMILY,
+    component: PickleballBlue,
+    ...pickleballBlueColorSlots,
   },
   {
     id: 'aqua-slate',
@@ -230,9 +280,9 @@ export const TEMPLATES = [
     description: 'Solid teal bug, lime serve accent.',
     columns: 2,
     accent: '#117980',
-    sports: ALL_SPORTS,
-    component: WebTierBoard,
-    props: {theme: 'aqua-slate'},
+    sports: PICKLEBALL_FAMILY,
+    component: PickleballGreen,
+    ...pickleballGreenColorSlots,
   },
   {
     id: 'red-classic',
@@ -240,15 +290,195 @@ export const TEMPLATES = [
     description: 'Black bug with red points cell and arrow serve.',
     columns: 2,
     accent: '#ed1c24',
-    sports: ALL_SPORTS,
-    component: WebTierBoard,
-    props: {theme: 'red-classic'},
+    sports: PICKLEBALL_FAMILY,
+    component: PickleballRed,
+    ...pickleballRedColorSlots,
   },
-  ──────────────────────────────────────────────────────────────────────────── */
+  /* ── Ports of the web's own sport scoreboards. Geometry and colour slots are
+     lifted from lib/_svgs + lib/games.ts so mobile matches the web output. ── */
+  {
+    id: 'tennis-blue',
+    name: 'Blue Whale',
+    description: 'Navy rail, white name rows, sets/games/points columns.',
+    columns: 3,
+    accent: '#3065c1',
+    // The web tags this one tennis-only.
+    sports: ['tennis'],
+    component: TennisBlueScoreboard,
+    ...tennisBlueColorSlots,
+  },
+  {
+    id: 'tennis-purple',
+    name: 'Velvet Grid',
+    description: 'Purple gradient rows, red games column, arrow serve.',
+    columns: 3,
+    accent: '#772675',
+    sports: ['tennis'],
+    component: TennisPurple,
+    ...tennisPurpleColorSlots,
+  },
+  {
+    id: 'tennis-radial-blue',
+    name: 'Radial Skyfall',
+    description: 'Teal-to-indigo gradient rows, aqua games column, arrow serve.',
+    columns: 3,
+    accent: '#3fcdd5',
+    sports: ['tennis'],
+    component: TennisRadialBlue,
+    ...tennisRadialBlueColorSlots,
+  },
+  {
+    id: 'tennis-d-green',
+    name: 'Aqua Slate',
+    description: 'Deep teal rows, lime points, wide broadcast bar.',
+    columns: 3,
+    accent: '#0c7880',
+    sports: ['tennis'],
+    component: TennisDGreenScoreboard,
+    ...tennisDGreenColorSlots,
+  },
+  {
+    id: 'tennis-blue-white',
+    name: 'Snow Blue Tier',
+    description: 'Light plate with rounded blue cells and a notice pill.',
+    columns: 3,
+    accent: '#0062a2',
+    sports: ['tennis'],
+    component: TennisBlueWhiteScoreboard,
+    ...tennisBlueWhiteColorSlots,
+  },
+  {
+    id: 'badminton-1',
+    name: 'Carbon Capsule',
+    description: 'Dark two-row panel, per-game columns, rounded rally capsule.',
+    columns: 3,
+    accent: '#1B1B1B',
+    sports: ['badminton'],
+    component: BadmintonScoreboard1,
+    ...badminton1ColorSlots,
+  },
+  {
+    id: 'badminton-2',
+    name: 'Orchid Court',
+    description: 'Violet rows, per-game boxes, right rally panel.',
+    columns: 3,
+    accent: '#7360df',
+    sports: ['badminton'],
+    component: BadmintonScoreboard2,
+    ...badminton2ColorSlots,
+  },
+  {
+    id: 'badminton-3',
+    name: 'Sapphire Flight',
+    description: 'Navy gradient rows, blue boxes, shuttlecock serve mark.',
+    columns: 3,
+    accent: '#3a9aff',
+    sports: ['badminton'],
+    component: BadmintonScoreboard3,
+    ...badminton3ColorSlots,
+  },
+  {
+    id: 'badminton-4',
+    name: 'Pavilion Arrow',
+    description: 'Light plate, white rows, green boxes and accent bar.',
+    columns: 3,
+    accent: '#005e00',
+    sports: ['badminton'],
+    component: BadmintonScoreboard4,
+    ...badminton4ColorSlots,
+  },
+  {
+    id: 'badminton-6',
+    name: 'Laurel Medal',
+    description: 'Rounded teal pill, cream score pills, circular rally badge.',
+    columns: 3,
+    accent: '#fff4b7',
+    sports: ['badminton'],
+    component: BadmintonScoreboard6,
+    ...badminton6ColorSlots,
+  },
+  {
+    id: 'badminton-5',
+    name: 'Bronze Heritage',
+    description: 'Copper and green gradient rows with hexagonal score cells.',
+    columns: 3,
+    accent: '#d5b67d',
+    sports: ['badminton'],
+    component: BadmintonScoreboard5,
+    ...badminton5ColorSlots,
+  },
+  {
+    id: 'tennis-radial-colors-black',
+    name: 'Radial Black',
+    description: 'Black bar lit by colour blobs, circular set badges.',
+    columns: 3,
+    accent: '#ff0099',
+    sports: ['tennis'],
+    component: TennisRadialColorsBlack,
+    ...tennisRadialColorsColorSlots,
+  },
 ];
 
-// Default points at a kept board (court-blue is disabled for now).
-export const DEFAULT_TEMPLATE_ID = 'broadcast-pro-dark';
+/**
+ * Last-resort board, used only when a lookup fails and the sport is unknown.
+ *
+ * This is NOT the board a new stream gets — every web board is sport-specific,
+ * so there is no one board that suits all five sports. The real defaults are
+ * each sport's `defaultScoreboardId` in features/streaming/scoring/index.js.
+ * Snow Blue Tier is the pick here because it covers the padel family, which is
+ * this app's primary sport.
+ */
+export const DEFAULT_TEMPLATE_ID = 'snow-blue-tier';
+
+/**
+ * Boards that existed before the library moved to the web's real scoreboards.
+ * A stream saved against one of these still loads; without the remap it would
+ * fall through to DEFAULT_TEMPLATE_ID regardless of sport, so a tennis stream
+ * saved on Broadcast Violet would silently open on a padel-family board.
+ *
+ * Mapped to the closest ACTIVE web board by look, per sport where it matters.
+ * Kept indefinitely — these ids are persisted in `templates.scoreboard_id` and
+ * inside `templates.overlays`, so there is no point at which they stop
+ * appearing in real data.
+ */
+export const LEGACY_SCOREBOARD_IDS = {
+  'broadcast-pro-dark': {
+    tennis: 'tennis-radial-colors-black',
+    badminton: 'badminton-1',
+    default: 'snow-blue-tier',
+  },
+  'broadcast-pro-violet': {
+    tennis: 'tennis-purple',
+    badminton: 'badminton-2',
+    default: 'snow-blue-tier',
+  },
+  'broadcast-pro-green': {
+    tennis: 'tennis-d-green',
+    badminton: 'badminton-6',
+    default: 'aqua-slate',
+  },
+  'broadcast-pro-bronze': {
+    tennis: 'tennis-purple',
+    badminton: 'badminton-5',
+    default: 'red-classic',
+  },
+  'broadcast-pro-teal': {
+    tennis: 'tennis-d-green',
+    badminton: 'badminton-3',
+    default: 'aqua-slate',
+  },
+};
+
+/**
+ * Resolve a possibly-legacy scoreboard id to one that still exists.
+ * Returns the id unchanged when it is already active, so it is safe to call on
+ * every load.
+ */
+export function migrateScoreboardId(id, sport) {
+  const legacy = LEGACY_SCOREBOARD_IDS[id];
+  if (!legacy) return id;
+  return legacy[sport] || legacy.default;
+}
 
 export function getTemplate(id) {
   return (

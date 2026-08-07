@@ -1,0 +1,166 @@
+==============================================================================
+OVERLAYS PRESENT IN MOBILE BUT NOT IN THE WEB
+==============================================================================
+
+Stream Castly (mobile) vs OBScoreboard_Frontend (web).
+
+  17 of 75 overlays in the mobile catalog have NO web counterpart.
+  The other 58 are ports and carry the web's own names, geometry and
+  colour slots.
+
+Why this list matters:
+
+  * There is no web source to diff these against, so the parity tests
+    (__tests__/overlays/webBoardPorts.test.js, catalog.test.js) skip them.
+  * Changing one is a PRODUCT decision, not a sync. You are not "fixing
+    drift" — there is nothing to drift from.
+  * Deleting one loses it outright; it cannot be re-ported from the web.
+
+
+------------------------------------------------------------------------------
+SCOREBOARD  (5)
+------------------------------------------------------------------------------
+
+  Broadcast Pro
+      id .......... broadcast-pro-dark
+      sports ...... padel, tennis, badminton, pickleball, tabletennis
+      colours ..... 11 editable slots
+      The five Broadcast boards are this app's own designs. They are the ONLY
+      boards offered to all five sports, so every stream has a fallback.
+
+  Broadcast Violet
+      id .......... broadcast-pro-violet
+      sports ...... padel, tennis, badminton, pickleball, tabletennis
+      colours ..... 6 editable slots
+
+  Broadcast Green
+      id .......... broadcast-pro-green
+      sports ...... padel, tennis, badminton, pickleball, tabletennis
+      colours ..... 12 editable slots
+
+  Broadcast Bronze
+      id .......... broadcast-pro-bronze
+      sports ...... padel, tennis, badminton, pickleball, tabletennis
+      colours ..... 11 editable slots
+
+  Broadcast Teal
+      id .......... broadcast-pro-teal
+      sports ...... padel, tennis, badminton, pickleball, tabletennis
+      colours ..... 11 editable slots
+      No notice band by design — the on-air banner (scoring/notice.js) never
+      appears on these five.
+
+
+------------------------------------------------------------------------------
+TITLE  (5)
+------------------------------------------------------------------------------
+
+  Live-In Badge
+      id .......... live-in
+      sports ...... all sports
+      text fields . label, countdownSeconds
+      Countdown badge shown before going live.
+
+  Matchup — Classic
+      id .......... matchup-classic
+      sports ...... all sports
+      text fields . header, imageA, labelA, imageB, labelB, footer
+      Intro card. Its team names ARE match-aware — they follow the live
+      match via the catalog's LIVE_TEXT_FIELDS binding.
+
+  Matchup — Bold
+      id .......... matchup-bold
+      sports ...... all sports
+      text fields . header, subtitle, imageA, labelA, imageB, labelB, footer
+      Intro card, match-aware names.
+
+  Matchup — Pro
+      id .......... matchup-pro
+      sports ...... all sports
+      text fields . header, subtitle, imageA, labelA, imageB, labelB, footer
+      Intro card, match-aware names.
+
+  Matchup — Spotlight
+      id .......... matchup-spotlight
+      sports ...... all sports
+      text fields . header, subtitle, imageA, labelA, imageB, labelB, footer
+      Intro card, match-aware names.
+
+
+------------------------------------------------------------------------------
+LOWERTHIRD  (1)
+------------------------------------------------------------------------------
+
+  Subscribe Pop-up
+      id .......... subscribe
+      sports ...... all sports
+      text fields . handle
+      Figma subscribe CTA. NOT a duplicate of the three ported
+      web-youtube-subscribe-* overlays, which are the web's own.
+
+
+------------------------------------------------------------------------------
+TICKER  (2)
+------------------------------------------------------------------------------
+
+  Scrolling Ticker — Teal
+      id .......... ticker-teal
+      sports ...... all sports
+      text fields . badge, message
+      Scrolling news crawl. NOT a duplicate of the ported
+      web-rolling-text-1/2, which are the web's own crawls.
+
+  Scrolling Ticker — Mono
+      id .......... ticker-mono
+      sports ...... all sports
+      text fields . badge, message
+      Scrolling news crawl.
+
+
+------------------------------------------------------------------------------
+COUNTER  (4)
+------------------------------------------------------------------------------
+
+  Stream Starting
+      id .......... counter-starting
+      sports ...... all sports
+      text fields . title, countdownSeconds
+      Full-frame "starting soon" countdown.
+
+  Live In (top-right)
+      id .......... counter-livein
+      sports ...... all sports
+      text fields . label, countdownSeconds
+      Small top-right countdown badge.
+
+  Clock (local time)
+      id .......... clock-wall
+      sports ...... all sports
+      text fields . label
+      Local wall clock. The web has no clock overlay for these sports.
+
+  Match Timer
+      id .......... clock-match
+      sports ...... all sports
+      text fields . label
+      Elapsed match timer. The web has no equivalent.
+
+
+==============================================================================
+NOT IN THIS LIST
+==============================================================================
+
+  Everything else in the mobile catalog is a port and exists in the web.
+  A few are easy to mistake for mobile-only because the web lists them
+  under a DISPLAY name rather than their internal key:
+
+      "Blue Black Rect Announcement"  is  LowerThirdRTESVG
+      "Blue Black Rect"               is  LowerThirdBlueCharcoalMatchup
+      "Snow Blue Tier" / "Aqua Slate" each name TWO web boards — one
+          tennis, one pickleball. Never offered to the same sport.
+
+  The web overlays deliberately NOT ported are the 6 volleyball boards
+  (volleyball is a sixth sport mobile does not have) and the 2
+  substitution overlays (a team-sport feature).
+
+==============================================================================

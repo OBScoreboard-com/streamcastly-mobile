@@ -54,6 +54,7 @@ import appJson from '../../../app.json';
 // package slug ("padelscoreboard") is a build identifier, not a brand.
 const appDisplayName = appJson.displayName;
 import styles from './SettingsScreen.styles';
+import useTabBarSpace from '../../navigation/useTabBarSpace';
 
 const APPEARANCE_OPTIONS = [
   {value: THEME_MODES.SYSTEM, label: 'System'},
@@ -125,6 +126,8 @@ function ProfileHeader({user, t}) {
 }
 
 export default function SettingsScreen({navigation}) {
+  // Room at the end of the list so the last row clears the floating tab bar.
+  const tabBarSpace = useTabBarSpace();
   const {user, signOut, deleteAccount} = useAuth();
   const {plan} = useSubscription();
   const {palette: t, mode: themeMode, setMode: setThemeMode} = useTheme();
@@ -261,7 +264,7 @@ export default function SettingsScreen({navigation}) {
       />
 
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, {paddingBottom: tabBarSpace}]}
         showsVerticalScrollIndicator={false}>
         {/* ── Profile ────────────────────────────────────────────── */}
         <Reveal delay={0}>

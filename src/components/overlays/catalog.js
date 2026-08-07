@@ -33,7 +33,9 @@ import {TEMPLATES as SCOREBOARDS} from '../scoreboards';
 import {COMMON_OVERLAYS} from './index';
 import {WEB_OVERLAYS} from './webCatalog';
 import PadelFullScreen from './PadelFullScreen';
-import WebTierBoard from '../scoreboards/WebTierBoard';
+import PickleballBlue, {colorSlots as pickleballBlueColorSlots} from '../scoreboards/PickleballBlue';
+import PickleballGreen, {colorSlots as pickleballGreenColorSlots} from '../scoreboards/PickleballGreen';
+import PickleballRed, {colorSlots as pickleballRedColorSlots} from '../scoreboards/PickleballRed';
 import { WatchAlongDate, WatchAlongTime } from './WatchAlongDateTime';
 import { WatchAlongTickerBlue, WatchAlongTickerTeal } from './WatchAlongTicker';
 
@@ -46,7 +48,7 @@ import { WatchAlongTickerBlue, WatchAlongTickerTeal } from './WatchAlongTicker';
 const FULLSCREEN_BOARDS = [
   {
     id: 'padel-fullscreen',
-    name: 'Padel Full Screen',
+    name: 'Padel Fullscreen',
     category: 'scoreboard',
     kind: 'common',
     sports: ['padel'],
@@ -71,25 +73,112 @@ const FULLSCREEN_BOARDS = [
   },
 ];
 
+/**
+ * Library taxonomy, in display order. Grouped by WHAT THE GRAPHIC IS FOR, not
+ * where it sits on screen: the old scheme filed Subscribe CTAs and the ten
+ * Watch-Along widgets under "Lower Third" and the scrolling news crawls under
+ * "Titles", purely because of their placement — which made both tabs dumping
+ * grounds nobody could scan.
+ *
+ *   scoreboard   live match boards (sport-driven)
+ *   matchup      full-screen pre-match cards: players, venue, date ("A vs B")
+ *   title        full-screen announcement cards and header/footer frames
+ *   lowerThird   announcement bars that ride over the action
+ *   watchAlong   the co-streaming widget family (channel, date/time, poll…)
+ *   counter      countdowns and clock badges
+ *   subscribe    follow/subscribe CTAs
+ *
+ * 'ticker' and 'sponsor' are RETIRED categories, removed from the library by
+ * request: their overlays carry `hidden:true` rather than being deleted, so a
+ * saved stream that already uses one keeps rendering — the library just stops
+ * offering them. Their ids still appear in persisted instances.
+ *
+ * `category` is persisted inside `templates.overlays` instances, so consumers
+ * that DISPLAY a category must resolve it from the catalog item (via
+ * catalogId), never trust the stored string — old saves carry the old ids.
+ * Only 'scoreboard' is load-bearing in logic; it kept its id for exactly that
+ * reason.
+ */
 export const OVERLAY_CATEGORIES = [
-  {id: 'scoreboard', label: 'Scoreboard'},
-  {id: 'lowerThird', label: 'Lower Third'},
-  {id: 'ticker', label: 'Tickers'},
-  {id: 'counter', label: 'Counters'},
-  {id: 'sponsor', label: 'Sponsor'},
+  {id: 'scoreboard', label: 'Scoreboards'},
+  {id: 'matchup', label: 'Matchups'},
   {id: 'title', label: 'Titles'},
+  {id: 'lowerThird', label: 'Lower Thirds'},
+  {id: 'watchAlong', label: 'Watch-Along'},
+  {id: 'counter', label: 'Timers'},
+  {id: 'subscribe', label: 'Subscribe'},
 ];
 
+/**
+ * Overlays retired when the library moved to the web's real graphics, mapped to
+ * the web overlay that replaced each.
+ *
+ * This matters because a missing catalog item FAILS SILENTLY: OverlayStackCanvas
+ * does `if (!item) return null`, so a saved stream carrying one of these ids
+ * would simply lose that layer with nothing to explain where it went. Remapping
+ * at load keeps the layer, in the graphic the web would have used.
+ *
+ * `live-in` has no entry because the web has no countdown overlay at all. It
+ * maps to `counter-livein`, the surviving mobile countdown, which is the same
+ * top-right MM:SS badge in a different design — the honest nearest thing.
+ *
+ * Keep indefinitely: these ids are persisted inside `templates.overlays`, so
+ * they never stop turning up in real data.
+ */
+export const LEGACY_OVERLAY_IDS = {
+  subscribe: 'web-youtube-subscribe-1',
+  'ticker-teal': 'web-rolling-text-1',
+  'ticker-mono': 'web-rolling-text-2',
+  'matchup-classic': 'web-title-fullscreen-black-gray',
+  'matchup-bold': 'web-title-fullscreen-dark-blue',
+  'matchup-pro': 'web-title-fullscreen-green-purple',
+  'matchup-spotlight': 'web-title-fullscreen-pink-gray',
+  'live-in': 'counter-livein',
+};
+
+/**
+ * Rewrite a saved overlay stack onto ids that still exist.
+ *
+ * Fields are dropped for a remapped layer: the replacement is a different
+ * graphic with different field keys, so carrying them over would leave stale
+ * values keyed to nothing. Position, scale and visibility survive, because
+ * those are the user's placement decisions and mean the same on any overlay.
+ * A layer whose id is neither active nor legacy is dropped rather than kept as
+ * a phantom the editor cannot render.
+ */
+export function migrateOverlayStack(stack) {
+  if (!Array.isArray(stack)) return [];
+  return stack
+    .map(inst => {
+      if (!inst?.catalogId) return null;
+      if (getCatalogItem(inst.catalogId)) return inst;
+      const replacement = LEGACY_OVERLAY_IDS[inst.catalogId];
+      const item = replacement ? getCatalogItem(replacement) : null;
+      if (!item) return null;
+      return {
+        ...inst,
+        catalogId: replacement,
+        category: item.category,
+        theme: item.themes.length ? item.themes[0] : null,
+        fields: defaultFieldsFor(item),
+        customColors: {},
+      };
+    })
+    .filter(Boolean);
+}
+
 // Which library category each common (non-sport) overlay belongs to.
+// NOTE: entries here for a DISABLED overlay are inert (nothing looks them up)
+// and are kept so re-enabling one needs no change in this file.
 const COMMON_CATEGORY = {
   'stream-starting': 'title',
   'live-in': 'title',
-  subscribe: 'lowerThird',
+  subscribe: 'subscribe',
   // Figma static graphics
-  'matchup-classic': 'title',
-  'matchup-bold': 'title',
-  'matchup-pro': 'title',
-  'matchup-spotlight': 'title',
+  'matchup-classic': 'matchup',
+  'matchup-bold': 'matchup',
+  'matchup-pro': 'matchup',
+  'matchup-spotlight': 'matchup',
   // Scrolling tickers — their own section
   'ticker-teal': 'ticker',
   'ticker-mono': 'ticker',
@@ -150,8 +239,129 @@ function fromScoreboard(s) {
     props: s.props ?? null,
     behaviour: null,
     full: false,
+    // Colour slots are hand-authored for the built boards — their roles already
+    // have names (see components/scoreboards/index.js).
+    defaultColor: s.defaultColor ?? null,
+    colorLabels: s.colorLabels ?? null,
+    colorGroups: s.colorGroups ?? null,
+    colorHiddenByGame: s.colorHiddenByGame ?? null,
+    colorLiterals: null,
+    // Capability descriptor (web parity: OverlayConfig.configs). It says what an
+    // overlay SUPPORTS, and the inspector renders exactly those controls — so a
+    // graphic never offers a switch that changes nothing. Every scoreboard draws
+    // team names, hence both name capabilities by default.
+    configs: {hasCustomTeamNames: true, hasAbbreviateTeamNames: true, ...(s.configs || {})},
     description: s.description ?? '',
   };
+}
+
+/**
+ * Text fields that follow the LIVE match instead of holding a fixed string.
+ *
+ * On the web these overlays render `customMainText ?? `${teamA} VS ${teamB}``
+ * (hooks/use-title-overlay.ts) — the names come from the match, and the typed
+ * text is an override that only applies when the overlay's `useCustomTeamNames`
+ * is on. The mobile arts were extracted with the PLACEHOLDER baked in as a
+ * plain field, so a title card said "PLAYER A VS PLAYER B" forever no matter
+ * who was playing. This table restores the binding.
+ *
+ * Sources: 'matchup' = "A VS B", 'teamA' / 'teamB' = one side's name.
+ */
+const LIVE_TEXT_FIELDS = {
+  // Matchup lower thirds — one combined title line.
+  'web-black-gray': {f1: 'matchup'},
+  'web-dark-blue': {f1: 'matchup'},
+  'web-green-purple': {f1: 'matchup'},
+  'web-pink-gray': {f1: 'matchup'},
+  'web-blue-black-rect': {f2: 'matchup'},
+  // Fullscreen title cards — a field per side.
+  'web-title-fullscreen-black-gray': {f1: 'teamA', f2: 'teamB'},
+  'web-title-fullscreen-dark-blue': {f1: 'teamA', f2: 'teamB'},
+  'web-title-fullscreen-green-purple': {f1: 'teamA', f2: 'teamB'},
+  'web-title-fullscreen-pink-gray': {f1: 'teamA', f2: 'teamB'},
+  'web-title-fullscreen-blue-gray': {f2: 'teamA', f3: 'teamB'},
+  // The bundled Figma matchup cards had the same problem from the other
+  // direction — their own labels were plain fields stuck on "TEAM A"/"TEAM B".
+  'matchup-classic': {labelA: 'teamA', labelB: 'teamB'},
+  'matchup-bold': {labelA: 'teamA', labelB: 'teamB'},
+  'matchup-pro': {labelA: 'teamA', labelB: 'teamB'},
+  'matchup-spotlight': {labelA: 'teamA', labelB: 'teamB'},
+};
+
+/** The live string for a bound field, given the match's team names. */
+export function liveFieldValue(source, teamA, teamB) {
+  const a = teamA || 'Team A';
+  const b = teamB || 'Team B';
+  if (source === 'matchup') return `${a} VS ${b}`;
+  if (source === 'teamA') return a;
+  if (source === 'teamB') return b;
+  return null;
+}
+
+/**
+ * Resolve an overlay instance's text fields for rendering.
+ *
+ * Web parity: a live-bound field shows the match value UNLESS the instance has
+ * `useCustomTeamNames` set AND the user actually typed something — the same
+ * `overlay?.useCustomTeamNames ? textField : undefined` gate the web applies.
+ * Everything else is a plain field and keeps its stored value.
+ */
+export function resolveOverlayFields(item, instance, {teamA, teamB} = {}) {
+  const live = LIVE_TEXT_FIELDS[item?.id];
+  const out = {};
+  for (const f of item?.fields || []) {
+    const stored = instance?.fields?.[f.key];
+    const source = live?.[f.key];
+    if (source) {
+      const typed = instance?.useCustomTeamNames ? String(stored ?? '').trim() : '';
+      out[f.key] = typed || liveFieldValue(source, teamA, teamB);
+      continue;
+    }
+    out[f.key] = stored !== undefined ? stored : f.default;
+  }
+  return out;
+}
+
+/** Whether an overlay has any field that tracks the live match. */
+export function hasLiveTextFields(itemId) {
+  return !!LIVE_TEXT_FIELDS[itemId];
+}
+
+/** Which live source (if any) drives a given field — used by the inspector. */
+export function liveFieldSource(itemId, key) {
+  return LIVE_TEXT_FIELDS[itemId]?.[key] ?? null;
+}
+
+/** Web parity: a 3-character acronym, e.g. "Ravens United" -> "RAV". */
+export function abbreviateTeamName(name) {
+  const clean = String(name ?? '').trim();
+  if (!clean) return clean;
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 3) return words.slice(0, 3).map(w => w[0]).join('').toUpperCase();
+  if (words.length === 2) return (words[0].slice(0, 2) + words[1][0]).toUpperCase();
+  return clean.slice(0, 3).toUpperCase();
+}
+
+/**
+ * The names a scoreboard instance should draw. An overlay with
+ * `hasCustomTeamNames` can pin its own names (a lower third naming the
+ * commentators, say, while the board above shows the teams); one with
+ * `hasAbbreviateTeamNames` can shorten them to fit a narrow bug. Both are
+ * per-instance, so two boards in the same stack can differ.
+ */
+export function overlayTeamNames(item, instance, teamA, teamB) {
+  const configs = item?.configs || {};
+  let a = teamA;
+  let b = teamB;
+  if (configs.hasCustomTeamNames && instance?.useCustomTeamNames) {
+    a = instance.teamAName || a;
+    b = instance.teamBName || b;
+  }
+  if (configs.hasAbbreviateTeamNames && instance?.abbreviateTeamNames) {
+    a = abbreviateTeamName(a);
+    b = abbreviateTeamName(b);
+  }
+  return {teamA: a, teamB: b};
 }
 
 function fromCommon(o) {
@@ -174,8 +384,40 @@ function fromCommon(o) {
     marquee: !!o.marquee,
     // Live-clock overlays re-capture each tick so the burned time stays true.
     liveClock: !!o.liveClock,
+    configs: withLiveConfigs(o.id, o.configs),
+    defaultColor: o.defaultColor ?? null,
+    colorLabels: o.colorLabels ?? null,
+    colorGroups: o.colorGroups ?? null,
+    colorHiddenByGame: o.colorHiddenByGame ?? null,
+    colorLiterals: null,
     description: '',
   };
+}
+
+/**
+ * Fold a web art's derived colour slots (attached to the component by
+ * makeWebOverlay) onto its catalog item, so the inspector can offer them.
+ * Skipped when the item already declares slots by hand.
+ */
+/**
+ * An overlay whose text tracks the match needs the custom-names toggle, because
+ * that switch is exactly what the web gates its custom text on.
+ */
+function withLiveConfigs(id, configs) {
+  if (!hasLiveTextFields(id)) return configs ?? null;
+  return {hasCustomTeamNames: true, ...(configs || {})};
+}
+
+/** Advertise the art's crest slots so the compositor knows to fill them. */
+function withCrestSupport(o) {
+  return o.component?.hasCrests ? {...o, hasCrests: true} : o;
+}
+
+function withDerivedColors(o) {
+  if (o.defaultColor || !o.component?.colorSlots) return o;
+  const {defaultColor, colorLabels, colorGroups, literals} = o.component.colorSlots;
+  if (!Object.keys(defaultColor).length) return o;
+  return {...o, defaultColor, colorLabels, colorGroups, colorLiterals: literals};
 }
 
 // Human-curated size/position fixes for specific web overlays. webCatalog.js is
@@ -268,52 +510,101 @@ const WEB_LAYOUT_OVERRIDES = {
 
 // Web overlays hidden from the library PICKER but kept in the catalog so any
 // already-saved stream referencing them still renders (unlike WEB_EXCLUDE,
-// which removes them entirely). The sponsor-display and title/VS web cards stay
-// hidden for now (their live replacements — SponsorPanel / PlayerIntro /
-// MatchCard — were removed; re-add or un-hide if those graphics are needed).
+// which removes them entirely).
+//
+// The title cards, header/footers, lower thirds and sponsor bug used to sit
+// here too, parked when their live replacements were removed. The web offers
+// all of them, so they are back in the picker — only genuine duplicates stay
+// hidden.
 const LIBRARY_HIDDEN = new Set([
-  // Baked web scoreboards now driven live by WebTierBoard (same original art)
-  // — see WEB_SCOREBOARD_REBUILD below; hidden so the clean registry ids show.
+  // The ONLY things hidden are the three baked tier boards, because the SAME
+  // art is now offered live under the clean registry ids (snow-blue-tier /
+  // aqua-slate / red-classic). They stay in the catalog
+  // so streams saved against the old ids keep resolving.
   'web-snow-blue-tier',
   'web-aqua-slate',
   'web-red-classic',
-  'web-sponsor-display',
-  'web-title-fullscreen-black-gray',
-  'web-title-fullscreen-dark-blue',
-  'web-title-fullscreen-green-purple',
-  'web-title-fullscreen-pink-gray',
-  'web-title-fullscreen-blue-gray',
-  'web-black-gray',
-  'web-dark-blue',
-  'web-green-purple',
-  'web-pink-gray',
-  'web-blue-black-rect',
-  'web-header-footer-dark-blue',
-  'web-header-footer-green-purple',
-  'web-header-footer-pink-gray',
+
+  // Rolling Text 1 / 2 — the web's news crawls. Removed from the picker by
+  // request. HIDDEN rather than excluded, deliberately: they are the migration
+  // target for the retired `ticker-teal` / `ticker-mono` (see
+  // LEGACY_OVERLAY_IDS), so dropping them from the catalog outright would make
+  // migrateOverlayStack resolve nothing and silently delete that layer from
+  // every stream saved with the old tickers — the exact failure the migration
+  // exists to prevent. Hidden keeps those streams rendering while taking the
+  // overlays out of the library.
+  //
+  // The library still offers a scrolling crawl: the two Watch-Along Tickers
+  // are marquees too, drawn by the hand-written WatchAlongTicker component
+  // rather than from art. What is gone is the standalone full-width news
+  // crawl — the Watch-Along pair carry a fixed `layout` and are meant to be
+  // used together as a set, so they are not a drop-in for it.
+  //
+  // The marquee machinery (WebOverlay.setMarqueeField, WEB_MARQUEE_FIELDS)
+  // stays wired to these two and works — un-hiding either id brings a working
+  // crawl straight back.
+  'web-rolling-text-1',
+  'web-rolling-text-2',
 ]);
 
 // The three web "tier" scoreboards shipped as baked SVG (static art that
-// ignores live score/name props). They're now backed by the live WebTierBoard
-// (which drives the SAME original art with live data), so ANY reference to the
-// old web-* id — including saved templates and overlay stacks created before the
-// rebuild — renders live, like court-blue. (New picks use the registry ids
+// ignores live score/name props). They're now backed by the hand-drawn
+// Pickleball boards, so ANY reference to the old web-* id — including saved
+// templates and overlay stacks created before the rebuild — renders live AND
+// gets the same twelve editable colour roles as a freshly added board. (New picks use the registry ids
 // snow-blue-tier / aqua-slate / red-classic; these web-* entries stay hidden
 // from the library but resolve via getCatalogItem.)
 const WEB_SCOREBOARD_REBUILD = {
-  'web-snow-blue-tier': {theme: 'blue-tier'},
-  'web-aqua-slate': {theme: 'aqua-slate'},
-  'web-red-classic': {theme: 'red-classic'},
+  'web-snow-blue-tier': {component: PickleballBlue, slots: pickleballBlueColorSlots},
+  'web-aqua-slate': {component: PickleballGreen, slots: pickleballGreenColorSlots},
+  'web-red-classic': {component: PickleballRed, slots: pickleballRedColorSlots},
 };
+
+/**
+ * Web arts whose text slots are NEWS CRAWLS, and therefore scroll.
+ *
+ * webCatalog.js is generated from the web export and shipped these as ordinary
+ * static text, which made a crawl the one thing it must never be: fixed. Worse,
+ * setField condenses anything too wide to fit, so the arts' own 149-character
+ * default rendered at 59% width — squashed instead of scrolling, and degrading
+ * the more text you type.
+ *
+ * The override lives here rather than in webCatalog.js because that file is
+ * generated and says not to edit it by hand; regenerating would silently drop
+ * the fix.
+ *
+ * `marquee: true` is what makes it reach the broadcast: OverlayStackCanvas
+ * passes `tick` for a marquee item, and stackHash folds `marquee` in so the
+ * stack actually re-captures each second. Without the flag the offset would
+ * never advance in the burned frame.
+ */
+const WEB_MARQUEE_FIELDS = {
+  'web-rolling-text-1': ['f1'],
+  'web-rolling-text-2': ['f1'],
+};
+
+function withMarquee(o) {
+  const marqueeFields = WEB_MARQUEE_FIELDS[o.id];
+  if (!marqueeFields) return o;
+  return {...o, marquee: true, marqueeFields};
+}
 
 function withLayoutOverride(o) {
   const ov = WEB_LAYOUT_OVERRIDES[o.id];
   let merged = ov ? {...o, ...ov} : o;
   const rebuild = WEB_SCOREBOARD_REBUILD[o.id];
   if (rebuild) {
-    // Swap the static art component for the live one; keep category 'scoreboard'
-    // so the compositor feeds it live data via buildScoreboardProps.
-    merged = {...merged, component: WebTierBoard, props: {theme: rebuild.theme}, themes: [], fields: []};
+    // Swap the baked art for the hand-drawn board, so a stream saved against
+    // the old id gets the same twelve editable colour roles as a new one.
+    merged = {
+      ...merged,
+      component: rebuild.component,
+      props: null,
+      themes: [],
+      fields: [],
+      ...rebuild.slots,
+      colorLiterals: null,
+    };
   }
   return LIBRARY_HIDDEN.has(o.id) ? {...merged, hidden: true} : merged;
 }
@@ -331,7 +622,12 @@ export const CATALOG = [
   ...FULLSCREEN_BOARDS,
   ...COMMON_OVERLAYS.map(fromCommon),
   // 43 web-exported overlays (already in unified item shape — see webCatalog.js).
-  ...WEB_OVERLAYS.filter(o => !WEB_EXCLUDE.has(o.id)).map(withLayoutOverride),
+  ...WEB_OVERLAYS.filter(o => !WEB_EXCLUDE.has(o.id))
+    .map(withMarquee)
+    .map(withLayoutOverride)
+    .map(withDerivedColors)
+    .map(withCrestSupport)
+    .map(o => ({...o, configs: withLiveConfigs(o.id, o.configs)})),
 ];
 
 export function getCatalogItem(id) {
@@ -382,7 +678,12 @@ function makeInstanceId(catalogId) {
 /**
  * Create a fresh overlay-stack instance for a catalog item. This is the shape
  * persisted in templates.overlays (jsonb) and held in useOverlayStack:
- *   { instanceId, catalogId, category, position, theme, visible, fields }
+ *   { instanceId, catalogId, category, position, scale, theme, visible,
+ *     fields, customColors }
+ *
+ * `customColors` starts empty on purpose: an instance stores only the colour
+ * slots the user actually changed, so re-theming an overlay in the catalog
+ * still reaches streams that were saved before the change.
  */
 export function createOverlayInstance(catalogId, overrides = {}) {
   const item = getCatalogItem(catalogId);
@@ -392,9 +693,11 @@ export function createOverlayInstance(catalogId, overrides = {}) {
     catalogId,
     category: item.category,
     position: item.defaultPosition,
+    scale: 1,
     theme: item.themes.length ? item.themes[0] : null,
     visible: true,
     fields: defaultFieldsFor(item),
+    customColors: {},
     ...overrides,
   };
 }

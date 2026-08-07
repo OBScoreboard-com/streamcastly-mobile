@@ -1,7 +1,11 @@
 import React, {forwardRef, useMemo} from 'react';
 import {View, Text, Image, StyleSheet} from 'react-native';
 import SvgArt, {setTspan} from './SvgArt';
-import art from '../../assets/overlays/common/padelFullScreenLite';
+import rawArt from '../../assets/overlays/common/padelFullScreenLite';
+import {withOverlayFonts} from './overlayFonts';
+
+// Figma export carries CSS font stacks; resolve them to bundled faces once.
+const art = withOverlayFonts(rawArt);
 import {FONT_FAMILY} from '../../theme/fonts';
 import {AnimatedEntrance} from './anim';
 

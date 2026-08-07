@@ -34,7 +34,9 @@ import { COMMON_OVERLAYS } from '../../components/overlays';
 import useStreaming, { STREAM_STATUS } from './useStreaming';
 import useCameraGestures from './useCameraGestures';
 import useMatchScore from './scoring/useMatchScore';
-import { getSport } from './scoring';
+import { getSport, scoringOverrides } from './scoring';
+import { deriveNotice, resolveNotice, MANUAL_NOTICES } from './scoring/notice';
+import { starDeuceOrdinal } from './scoring/padel';
 import { saveMatch } from '../history/data';
 import { setTemplateStatus, setTemplateFlags, setTemplateTeams } from '../templates/data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
@@ -45,6 +47,7 @@ import {
   useStackCapture,
   overlayStackHash,
   stackHasDynamicLayers,
+  stackHasScoreboard,
   OverlayStackCanvas,
   OverlayManager,
   OverlayLibrarySheet,
@@ -60,7 +63,7 @@ import { endYouTubeBroadcast, videoIdFromWatchUrl } from './youtubeLive';
 import { deriveLensStops, formatLens } from './cameraLenses';
 import { readDeviceStatus } from './preflight';
 import { scorePointHaptic } from './haptics';
-import {SAMPLE_FLAG_A, SAMPLE_FLAG_B} from '../../assets/sample';
+import {getPlaceholderCrest} from '../../assets/placeholder-crests';
 import {
   BackIcon,
   SwitchCameraIcon,
@@ -308,27 +311,53 @@ export default function StreamScreen({ route, navigation }) {
     criticalPoint,
   } = useMatchScore({
     sport: sport ?? 'padel',
-    goldenPoint: scoringConfig?.goldenPoint ?? !!goldenPoint,
-    setsToWin: scoringConfig?.setsToWin ?? setsToWin ?? 2,
-    // Rally sports (badminton/pickleball/table tennis) carry their config here.
-    ...(scoringConfig?.pointsToWin ? {pointsToWin: scoringConfig.pointsToWin} : {}),
-    ...(scoringConfig?.gamesToWin ? {gamesToWin: scoringConfig.gamesToWin} : {}),
-    ...(scoringConfig?.initialServer ? {initialServer: scoringConfig.initialServer} : {}),
-    ...(scoringConfig?.tiebreak !== undefined ? {tiebreak: scoringConfig.tiebreak} : {}),
-    ...(scoringConfig?.tiebreakTo ? {tiebreakTo: scoringConfig.tiebreakTo} : {}),
+    ...scoringOverrides({scoringConfig, goldenPoint, setsToWin}, sport ?? 'padel'),
   });
 
-  // Effective config for the manual score editor (mirrors the hook's inputs).
+  // Effective config for the manual score editor. Runs through the engine's
+  // own defaultConfig so the editor sees exactly the normalised rules the
+  // scoring engine is running (derived cap, point mode, set length).
   const manualConfig = useMemo(
-    () => ({
-      ...sportMeta.config,
-      goldenPoint: scoringConfig?.goldenPoint ?? !!goldenPoint,
-      setsToWin: scoringConfig?.setsToWin ?? setsToWin ?? 2,
-      ...(scoringConfig || {}),
-    }),
-    [sportMeta, scoringConfig, goldenPoint, setsToWin],
+    () =>
+      sportMeta.engine.defaultConfig({
+        ...sportMeta.config,
+        ...scoringOverrides({scoringConfig, goldenPoint, setsToWin}, sport ?? 'padel'),
+      }),
+    [sportMeta, scoringConfig, goldenPoint, setsToWin, sport],
   );
   const [editScoreOpen, setEditScoreOpen] = useState(false);
+
+  // ── On-air notice banner ────────────────────────────────────────────────
+  // The engines already look a point ahead (criticalPoint) and know when the
+  // match is done; `deriveNotice` turns that into the web's own wording. A
+  // manual pick latches over the automatic one until cleared, mirroring the
+  // web remotes' Tiebreak / Match Point buttons, and `noticeMuted` is the
+  // "keep it off air" switch.
+  // Star-point mode announces "Deuce 1" / "Deuce 2" before the deciding
+  // "Star Point"; null for every other mode and sport.
+  // `manualConfig` (not the raw route param) is the NORMALISED config, so this
+  // reads the same point mode the engine is actually scoring with.
+  const starDeuce = useMemo(
+    () => (sport === 'padel' ? starDeuceOrdinal(score, manualConfig) : null),
+    [sport, score, manualConfig],
+  );
+  const [manualNotice, setManualNotice] = useState(null);
+  const [noticeMuted, setNoticeMuted] = useState(false);
+  const autoNotice = useMemo(
+    () =>
+      deriveNotice({
+        matchOver: score.matchOver,
+        criticalPoint,
+        inTiebreak: score.inTiebreak,
+        isRally,
+        starDeuce,
+      }),
+    [score.matchOver, score.inTiebreak, criticalPoint, isRally, starDeuce],
+  );
+  const {notice: onAirNotice, showNotice} = useMemo(
+    () => resolveNotice({manual: manualNotice, auto: autoNotice, muted: noticeMuted}),
+    [manualNotice, autoNotice, noticeMuted],
+  );
   const switchServer = useCallback(
     () => applyState(s => ({...s, servingTeam: s.servingTeam === 'A' ? 'B' : 'A'})),
     [applyState],
@@ -346,6 +375,24 @@ export default function StreamScreen({ route, navigation }) {
   // air starts the clock, and removing the last one stops it.
   const needsTick =
     isCommon || (hasStack && stackHasDynamicLayers(overlayStore.program));
+
+  // Scoring UI is only worth showing when a scoreboard is actually in the
+  // stack. A stream can be sport-typed and still carry only lower thirds or a
+  // title card — nothing that renders a score — and in that case the point
+  // buttons, undo/redo, critical-point badge and manual notice all drive a
+  // number that never reaches the broadcast.
+  //
+  // Checked against PROGRAM *and* PREVIEW: the controls should appear as soon
+  // as a board is added, not only after TAKE, or you would be unable to score
+  // the very layer you just staged. Presence is what counts, not `visible` —
+  // hiding a board briefly should not pull the controls out from under you.
+  const hasScoreboardLayer = useMemo(() => {
+    if (!hasStack) return true; // legacy single-scoreboard path always has one
+    return (
+      stackHasScoreboard(overlayStore.program) || stackHasScoreboard(overlayStore.stack)
+    );
+  }, [hasStack, overlayStore.program, overlayStore.stack]);
+  const showScoring = !isCommon && hasScoreboardLayer;
   useEffect(() => {
     if (!needsTick) return undefined;
     const id = setInterval(() => setCommonTick(t => t + 1), 1000);
@@ -904,9 +951,10 @@ export default function StreamScreen({ route, navigation }) {
     const cols = isCourtSwapped
       ? board.columns.map(c => ({a: c.b, b: c.a, current: c.current}))
       : board.columns;
-    // Never-empty rule: fall back to sample nation flags when none set.
-    const effFlagA = flagA || SAMPLE_FLAG_A;
-    const effFlagB = flagB || SAMPLE_FLAG_B;
+    // Never-empty rule, matching the web: fall back to the sport's placeholder
+    // crest when none is set (Brazil / Spain for every sport this app has).
+    const effFlagA = flagA || getPlaceholderCrest(sport, 0);
+    const effFlagB = flagB || getPlaceholderCrest(sport, 1);
     return {
       ...scoreboardProps,
       sets: cols,
@@ -920,9 +968,11 @@ export default function StreamScreen({ route, navigation }) {
       logoA: isCourtSwapped ? teamBLogoUrl : teamALogoUrl,
       logoB: isCourtSwapped ? teamALogoUrl : teamBLogoUrl,
       sponsors,
+      notice: onAirNotice,
+      showNotice,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board, isCourtSwapped, flagA, flagB, seedA, seedB, teamAColor, teamBColor, teamALogoUrl, teamBLogoUrl, sponsors]);
+  }, [board, isCourtSwapped, flagA, flagB, seedA, seedB, teamAColor, teamBColor, teamALogoUrl, teamBLogoUrl, sponsors, onAirNotice, showNotice]);
 
   // Live match clock (MM:SS) — counts from the first point (matchStartRef) and
   // is re-derived every commonTick (1 Hz). Boards that show a clock (e.g. the
@@ -969,6 +1019,7 @@ export default function StreamScreen({ route, navigation }) {
 
   const stackContext = useMemo(
     () => ({
+      sport,
       board,
       display,
       score,
@@ -987,8 +1038,10 @@ export default function StreamScreen({ route, navigation }) {
       tick: commonTick,
       triggers: commonTriggers,
       clock: matchClock,
+      notice: onAirNotice,
+      showNotice,
     }),
-    [board, display, score, teamA, teamB, flagA, flagB, seedA, seedB, teamAColor, teamBColor, teamALogoUrl, teamBLogoUrl, sponsors, isCourtSwapped, commonTick, commonTriggers, matchClock],
+    [sport, board, display, score, teamA, teamB, flagA, flagB, seedA, seedB, teamAColor, teamBColor, teamALogoUrl, teamBLogoUrl, sponsors, isCourtSwapped, commonTick, commonTriggers, matchClock, onAirNotice, showNotice],
   );
 
   // Throttle window. Padel scoring is sparse but undo/reset can fire fast, and
@@ -1363,7 +1416,7 @@ export default function StreamScreen({ route, navigation }) {
       </View>
 
       {/* Critical-point / match-over badge — floats at the foot of the stage. */}
-      {!isCommon && (criticalPoint && !score.matchOver ? (
+      {showScoring && (criticalPoint && !score.matchOver ? (
         <View style={styles.criticalFloat} pointerEvents="none">
           <View style={[styles.criticalBadge, criticalStyle(criticalPoint.type)]}>
             <Text style={styles.criticalBadgeText} numberOfLines={1}>
@@ -1445,7 +1498,8 @@ export default function StreamScreen({ route, navigation }) {
           style={styles.panelScroll}
           contentContainerStyle={styles.panelScrollContent}
           showsVerticalScrollIndicator={false}>
-          {/* Scoring */}
+          {/* Scoring, graphics triggers, or neither. A sport stream carrying no
+              scoreboard gets no section at all rather than an empty heading. */}
           {isCommon ? (
             <View style={styles.panelSection}>
               <Text style={styles.panelLabel}>GRAPHICS</Text>
@@ -1466,7 +1520,7 @@ export default function StreamScreen({ route, navigation }) {
               })}
               <Text style={styles.panelHint}>Timed graphics run automatically</Text>
             </View>
-          ) : (
+          ) : showScoring ? (
             <View style={styles.panelSection}>
               <Text style={styles.panelLabel}>SCORE</Text>
               <HUDTeamControl {...teamHUDProps(leftTeam)} />
@@ -1492,7 +1546,7 @@ export default function StreamScreen({ route, navigation }) {
                 </TouchableOpacity>
               </View>
             </View>
-          )}
+          ) : null}
 
           {/* Camera */}
           <View style={styles.panelSection}>
@@ -1673,7 +1727,7 @@ export default function StreamScreen({ route, navigation }) {
           setMoreOpen(false);
           handleResetScore();
         }}
-        showScoring={!isCommon}
+        showScoring={showScoring}
         servingName={(score.servingTeam === 'B' ? teamB : teamA) || `Team ${score.servingTeam}`}
         onSwitchServer={() => {
           switchServer();
@@ -1708,6 +1762,12 @@ export default function StreamScreen({ route, navigation }) {
           setChatOpen(v => !v);
           setMoreOpen(false);
         }}
+        notice={onAirNotice}
+        showNotice={showNotice}
+        manualNotice={manualNotice}
+        onPickNotice={setManualNotice}
+        noticeMuted={noticeMuted}
+        onToggleNoticeMute={() => setNoticeMuted(v => !v)}
       />
 
       {/* Rename players mid-broadcast — updates the burned-in overlay, the
@@ -1813,6 +1873,7 @@ export default function StreamScreen({ route, navigation }) {
               // one go; they dismiss it themselves via Done. The per-tile
               // "Added" pill confirms each add.
               onAdd={id => overlayStore.addOverlay(id)}
+              onRemove={id => overlayStore.removeByCatalogId(id)}
             />
           </View>
         </Modal>
@@ -2109,7 +2170,7 @@ function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, on
 // the host screen allows — and StreamScreen is NO LONGER landscape-only: it
 // locks to the stream's own orientation, so portrait must be listed too or the
 // sheet silently fails to present in a portrait broadcast.
-function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore, onEditPlayers, showChat, chatOpen, onToggleChat }) {
+function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore, onEditPlayers, showChat, chatOpen, onToggleChat, notice, showNotice, manualNotice, onPickNotice, noticeMuted, onToggleNoticeMute }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -2186,6 +2247,44 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
                 sub={`Serving now: ${servingName}`}
                 onPress={onSwitchServer}
               />
+              {/* On-air banner. The match drives it automatically; these push a
+                  fixed one instead, the way the web remotes' Tiebreak and
+                  Match Point buttons do. */}
+              <SheetRow
+                icon={<EyeIcon size={18} color="#fff" />}
+                label={noticeMuted ? 'Banner off air' : 'Banner on air'}
+                sub={
+                  noticeMuted
+                    ? 'Nothing is shown to viewers'
+                    : showNotice
+                      ? `Showing: ${notice}`
+                      : 'Nothing to announce right now'
+                }
+                onPress={onToggleNoticeMute}
+              />
+              {!noticeMuted ? (
+                <View style={sheetStyles.noticeRow}>
+                  {MANUAL_NOTICES.map(text => (
+                    <TouchableOpacity
+                      key={text}
+                      accessibilityRole="button"
+                      accessibilityState={{selected: manualNotice === text}}
+                      onPress={() => onPickNotice(manualNotice === text ? null : text)}
+                      style={[
+                        sheetStyles.noticeChip,
+                        manualNotice === text && sheetStyles.noticeChipOn,
+                      ]}>
+                      <Text
+                        style={[
+                          sheetStyles.noticeChipText,
+                          manualNotice === text && sheetStyles.noticeChipTextOn,
+                        ]}>
+                        {text}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
             </>
           ) : null}
 
@@ -2215,13 +2314,17 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
             />
           ) : null}
 
-          <SheetRow
-            icon={<ResetIcon size={18} color="#EF5350" />}
-            label="Reset score"
-            sub="Zeros the score, keeps team names"
-            danger
-            onPress={onResetScore}
-          />
+          {/* Reset belongs with the other scoring rows — there is nothing to
+              zero on a stream that carries no scoreboard. */}
+          {showScoring ? (
+            <SheetRow
+              icon={<ResetIcon size={18} color="#EF5350" />}
+              label="Reset score"
+              sub="Zeros the score, keeps team names"
+              danger
+              onPress={onResetScore}
+            />
+          ) : null}
           </ScrollView>
 
           <TouchableOpacity style={sheetStyles.cancel} onPress={onClose}>
@@ -2379,6 +2482,18 @@ const hudStyles = StyleSheet.create({
 });
 
 const sheetStyles = StyleSheet.create({
+  // Manual notice chips (live screen keeps its own fixed dark palette).
+  noticeRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8},
+  noticeChip: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 13,
+  },
+  noticeChipOn: {backgroundColor: '#1C7ED6', borderColor: '#1C7ED6'},
+  noticeChipText: {color: '#C5CFD9', fontSize: 13, fontWeight: '600'},
+  noticeChipTextOn: {color: '#fff'},
   // Backdrop covers the camera so the dimmed look reads as "modal".
   backdrop: {
     flex: 1,
@@ -2525,6 +2640,10 @@ const overlayPanelStyles = StyleSheet.create({
 // stakes), set point orange, break point grey-blue. Rally-point sports have
 // no sets — the engine's 'setPoint' means "one point from winning the game".
 function criticalLabel(cp, teamA, teamB, isRally) {
+  // Golden/star points are two-sided (either team wins the game on it), so
+  // they carry no team and read as a bare banner.
+  if (cp.type === 'goldenPoint') return 'GOLDEN POINT';
+  if (cp.type === 'starPoint') return 'STAR POINT';
   const name = (cp.team === 'A' ? teamA : teamB) || `Team ${cp.team}`;
   const label =
     cp.type === 'matchPoint' ? 'MATCH POINT' :
@@ -2536,6 +2655,7 @@ function criticalLabel(cp, teamA, teamB, isRally) {
 function criticalStyle(type) {
   if (type === 'matchPoint') return { backgroundColor: '#EF4444' }; // danger — highest stakes
   if (type === 'setPoint') return { backgroundColor: '#F59E0B' }; // amber
+  if (type === 'goldenPoint' || type === 'starPoint') return { backgroundColor: '#C79A2E' }; // gold
   return { backgroundColor: '#1565B0' };                            // steel — break point
 }
 

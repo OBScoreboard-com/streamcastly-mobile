@@ -1,16 +1,34 @@
 import React from 'react';
 import {View} from 'react-native';
-import {Chip, ChipRow, SectionLabel} from '../../../components/ui';
+import {Chip, ChipRow, HelperText, SectionLabel} from '../../../components/ui';
 import {getSport} from './index';
 import styles from './ScoringConfigEditor.styles';
 
-// Padel/tennis share tennis-style scoring (golden point + best-of-sets); the
-// rally sports are configured by their engine defaults.
+// Padel/tennis share tennis-style scoring (games/sets + deuce); the rally
+// sports are configured by their engine defaults.
 export const TENNIS_STYLE_SPORTS = ['padel', 'tennis'];
 
-const SETS_OPTIONS = [1, 2, 3];
-const POINTS_OPTIONS = [11, 15, 21];
-const GAMES_OPTIONS = [1, 2, 3, 4];
+// Option sets mirror the web control panel (lib/_settings/<sport>.tsx) so a
+// format that can be configured on the web can be configured here too.
+const SETS_OPTIONS = [1, 2, 3, 4];
+const FIRST_TO_GAMES_OPTIONS = [4, 6, 8, 9];
+const TIEBREAK_TO_OPTIONS = [5, 7, 10];
+// Badminton tops out at best-of-5 on the web; pickleball/table tennis go to 9.
+const POINTS_OPTIONS_BY_SPORT = {
+  badminton: [11, 15, 21, 25],
+  pickleball: [11, 15, 19, 21, 25],
+  tabletennis: [11, 15, 19, 21, 25],
+};
+const GAMES_OPTIONS_BY_SPORT = {
+  badminton: [1, 2, 3],
+  pickleball: [1, 2, 3, 4, 5],
+  tabletennis: [1, 2, 3, 4, 5],
+};
+const POINT_MODES = [
+  {value: 'standard', label: 'Standard'},
+  {value: 'golden', label: 'Golden'},
+  {value: 'star', label: 'Star'},
+];
 
 /**
  * Sport-driven scoring configuration fields — the single editor shared by the
@@ -31,23 +49,51 @@ export default function ScoringConfigEditor({
   const isTennisStyle = TENNIS_STYLE_SPORTS.includes(sport);
   const patch = p => onChange({...scoring, ...p});
 
+  // Legacy streams persisted only the `goldenPoint` boolean; read through it so
+  // an old config lands on the right chip (the engine does the same).
+  const pointMode = scoring.pointMode ?? (scoring.goldenPoint ? 'golden' : 'standard');
+  const firstToGames = scoring.firstToGames ?? sportMeta.config?.firstToGames ?? 6;
+  const pointsOptions = POINTS_OPTIONS_BY_SPORT[sport] ?? [11, 15, 21];
+  const gamesOptions = GAMES_OPTIONS_BY_SPORT[sport] ?? [1, 2, 3, 4];
+
   return (
     <>
       {isTennisStyle ? (
         <>
+          {/* Golden/Star are padel formats; tennis always plays advantage. */}
+          {sport === 'padel' ? (
+            <View style={styles.field}>
+              <SectionLabel tone="sub">Point mode</SectionLabel>
+              <ChipRow>
+                {POINT_MODES.map(m => (
+                  <Chip
+                    key={m.value}
+                    label={m.label}
+                    active={pointMode === m.value}
+                    onPress={() => patch({pointMode: m.value, goldenPoint: m.value === 'golden'})}
+                  />
+                ))}
+              </ChipRow>
+              <HelperText>
+                {pointMode === 'golden'
+                  ? 'Deuce is sudden death — the next point takes the game.'
+                  : pointMode === 'star'
+                    ? 'The third deuce becomes a deciding Star Point.'
+                    : 'Advantage play — a game needs a two-point lead.'}
+              </HelperText>
+            </View>
+          ) : null}
           <View style={styles.field}>
-            <SectionLabel tone="sub">Golden point</SectionLabel>
+            <SectionLabel tone="sub">Games to win a set</SectionLabel>
             <ChipRow>
-              <Chip
-                label="Off (Advantage)"
-                active={!scoring.goldenPoint}
-                onPress={() => patch({goldenPoint: false})}
-              />
-              <Chip
-                label="On (Sudden death)"
-                active={!!scoring.goldenPoint}
-                onPress={() => patch({goldenPoint: true})}
-              />
+              {FIRST_TO_GAMES_OPTIONS.map(n => (
+                <Chip
+                  key={n}
+                  label={String(n)}
+                  active={firstToGames === n}
+                  onPress={() => patch({firstToGames: n})}
+                />
+              ))}
             </ChipRow>
           </View>
           <View style={styles.field}>
@@ -64,7 +110,7 @@ export default function ScoringConfigEditor({
             </ChipRow>
           </View>
           <View style={styles.field}>
-            <SectionLabel tone="sub">Tiebreak at 6-6</SectionLabel>
+            <SectionLabel tone="sub">{`Tiebreak at ${firstToGames}-${firstToGames}`}</SectionLabel>
             <ChipRow>
               <Chip
                 label="Tiebreak"
@@ -82,7 +128,7 @@ export default function ScoringConfigEditor({
             <View style={styles.field}>
               <SectionLabel tone="sub">Tiebreak points</SectionLabel>
               <ChipRow>
-                {[7, 10].map(n => (
+                {TIEBREAK_TO_OPTIONS.map(n => (
                   <Chip
                     key={n}
                     label={`To ${n}`}
@@ -99,7 +145,7 @@ export default function ScoringConfigEditor({
           <View style={styles.field}>
             <SectionLabel tone="sub">Points to win a game</SectionLabel>
             <ChipRow>
-              {POINTS_OPTIONS.map(n => (
+              {pointsOptions.map(n => (
                 <Chip
                   key={n}
                   label={String(n)}
@@ -108,11 +154,16 @@ export default function ScoringConfigEditor({
                 />
               ))}
             </ChipRow>
+            {sport === 'badminton' ? (
+              <HelperText>
+                {`Win by two, hard cap at ${(scoring.pointsToWin ?? sportMeta.config?.pointsToWin ?? 21) + 9}.`}
+              </HelperText>
+            ) : null}
           </View>
           <View style={styles.field}>
             <SectionLabel tone="sub">Match length</SectionLabel>
             <ChipRow>
-              {GAMES_OPTIONS.map(n => (
+              {gamesOptions.map(n => (
                 <Chip
                   key={n}
                   label={`Best of ${n * 2 - 1}`}

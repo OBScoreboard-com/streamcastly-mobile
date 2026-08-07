@@ -72,7 +72,7 @@ export default function StreamDetailScreen({ route, navigation }) {
   const [layersDragging, setLayersDragging] = useState(false);
 
   const overlay = useOverlayStack({ initialStack: [], staged: false });
-  const { setStack, stack, addOverlay } = overlay;
+  const { setStack, stack, addOverlay, removeByCatalogId } = overlay;
 
   // Live camera behind the overlay stack — the preview reads like the real
   // broadcast frame instead of a stock court photo. Falls back to the court
@@ -152,6 +152,7 @@ export default function StreamDetailScreen({ route, navigation }) {
   const previewH = Math.round(previewW * 9 / 16);
   const previewContext = useMemo(
     () => ({
+      sport,
       board: {
         columns: [{ a: 6, b: 4 }, { a: 3, b: 2, current: true }],
         points: { pointsA: '40', pointsB: '30' },
@@ -168,7 +169,7 @@ export default function StreamDetailScreen({ route, navigation }) {
       logoB,
       sponsors: template?.sponsorLogos || [],
     }),
-    [template, teamA, teamB, flagA, flagB, logoA, logoB, colorA, colorB],
+    [sport, template, teamA, teamB, flagA, flagB, logoA, logoB, colorA, colorB],
   );
 
   const onPickFlag = useCallback(
@@ -433,6 +434,7 @@ export default function StreamDetailScreen({ route, navigation }) {
         // they dismiss it themselves via Done. The per-tile "Added" pill
         // confirms each add.
         onAdd={id => addOverlay(id)}
+        onRemove={id => removeByCatalogId(id)}
       />
 
       <MediaPickerSheet

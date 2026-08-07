@@ -42,6 +42,22 @@ export default StyleSheet.create({
   gridContent: {paddingHorizontal: 16, paddingBottom: 28, gap: 12},
   row: {flexDirection: 'row', gap: 12},
 
+  // Category section headers on the All tab. The grid's own `gap` provides the
+  // bottom spacing; the top margin separates a section from the tiles above.
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 8,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  sectionCount: {fontSize: 12, fontWeight: '600'},
+
   tile: {
     flex: 1,
     borderRadius: 14,
@@ -65,7 +81,7 @@ export default StyleSheet.create({
     paddingVertical: 9,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  tileName: {flex: 1, fontSize: 13, fontWeight: '700'},
+  tileName: {flex: 1, fontSize: 13, fontWeight: '700', lineHeight: 16},
   addPill: {
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -78,4 +94,8 @@ export default StyleSheet.create({
 
   empty: {paddingVertical: 40, alignItems: 'center'},
   emptyText: {fontSize: 13},
+
+  // Matches a real tile's box (96 preview + ~36 footer) so the skeleton→grid
+  // swap doesn't shift layout.
+  skeletonTile: {flex: 1, height: 132, borderRadius: 14},
 });

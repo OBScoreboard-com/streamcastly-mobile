@@ -65,6 +65,52 @@ const DARK = {
   elevated: '#1B232E',
   hairline: 'rgba(255,255,255,0.07)',
   shadow: '#000000',
+  // ── Glass (the floating tab bar) ──────────────────────────────────────
+  // A translucent panel that lets the content behind tint it. React Native has
+  // no backdrop-filter and this app ships no native blur module, so the depth
+  // comes from alpha + a sheen + a rim highlight rather than a real blur.
+  // `glassRim` is the bright line along the TOP edge only — the light a curved
+  // pane catches, and the detail that sells glass more than the tint does.
+  // True when this palette is the dark one. Needed where a native view has to
+  // be told which appearance to use — the blur material behind the tab bar —
+  // because `mode` may be 'system' and only the resolved palette knows.
+  isDark: true,
+  // Glass over a NEAR-BLACK background has to LIFT, not darken. A translucent
+  // dark panel on #0C1116 is invisible — which is exactly how the first attempt
+  // rendered. Apple's dark materials are lighter than what sits behind them,
+  // and that is what makes the panel read as a surface at all.
+  //
+  // ONE tint, used with or without a native blur underneath. Splitting it into
+  // "with blur" and "without blur" values meant the bar's visibility depended on
+  // correctly detecting the native module — and that detection was wrong under
+  // the New Architecture, so the bar rendered with a 7% wash and disappeared.
+  // At 62% the panel reads on its own and the blur adds depth through the
+  // remaining 38% instead of being load-bearing.
+  glassBase: 'rgba(46,56,72,0.62)',
+  // The tint used when a REAL blur sits underneath (iOS). Far lighter than
+  // glassBase — the material does the work and the content is supposed to
+  // bleed through; 62% on top of a blur read as a painted panel. Kept as a
+  // separate token (not a runtime detection — that failed once) because the
+  // platforms genuinely need different densities.
+  // Whisper-light: the tint's only job over a real blur is a hint of the
+  // app's blue — every extra point of alpha here converts "glass" into
+  // "painted panel". The pane's structure comes from the EDGE, not the body.
+  glassTint: 'rgba(40,50,66,0.12)',
+  glassRim: 'rgba(255,255,255,0.5)',
+  glassEdge: 'rgba(255,255,255,0.28)',
+  glassSheen: '#FFFFFF',
+  glassSheenOpacity: 0.1,
+  // Bottom-edge interior shade. Kept barely-there: at 0.28 it gave the pane
+  // MASS, and mass is what made the bar read as a hard plate instead of
+  // glass. Just enough for the light to have a direction.
+  glassDepth: '#000000',
+  glassDepthOpacity: 0.1,
+  // The sliding "droplet" that marks the focused tab — glass on glass, so it
+  // lifts (white) in dark mode the same way the panel itself does. The edge
+  // is deliberately near-invisible: a drawn outline made the lens read as a
+  // chip; a soft body with only a top rim reads as curvature.
+  glassActive: 'rgba(255,255,255,0.11)',
+  glassActiveEdge: 'rgba(255,255,255,0.08)',
 };
 
 const LIGHT = {
@@ -102,6 +148,24 @@ const LIGHT = {
   elevated: '#FFFFFF',
   hairline: 'rgba(15,23,42,0.06)',
   shadow: '#0F172A',
+  // Glass — see the dark palette for what each token does. On light surfaces
+  // the sheen has to be far stronger to register at all, and the rim becomes
+  // near-white rather than a low-alpha wash.
+  isDark: false,
+  // Light mode is the mirror image: the background is already white, so the
+  // panel reads by being slightly RECESSED and edged, not by lifting.
+  glassBase: 'rgba(250,252,255,0.72)',
+  glassTint: 'rgba(250,252,255,0.26)',
+  glassRim: 'rgba(255,255,255,0.98)',
+  glassEdge: 'rgba(15,23,42,0.12)',
+  glassSheen: '#FFFFFF',
+  glassSheenOpacity: 0.5,
+  glassDepth: '#0F172A',
+  glassDepthOpacity: 0.05,
+  // On the light panel a white droplet is invisible, so it tints accent-ward
+  // instead — same role, opposite direction, like the recessed panel itself.
+  glassActive: 'rgba(28,126,214,0.09)',
+  glassActiveEdge: 'rgba(28,126,214,0.08)',
 };
 
 function resolvePalette(mode, systemScheme) {

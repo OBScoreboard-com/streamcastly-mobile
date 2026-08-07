@@ -14,7 +14,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {Switch} from 'react-native';
 import {templatesForSport} from '../../components/scoreboards';
 import {isImageFlag} from '../../components/scoreboards/FlagMark';
-import {SPORT_LIST, getSport} from '../streaming/scoring';
+import {SPORT_LIST, getSport, formatControls, formatValue} from '../streaming/scoring';
 import {COMMON_OVERLAYS, defaultCommonConfig} from '../../components/overlays';
 import {createTemplate, updateTemplate, getTemplate} from './data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
@@ -78,10 +78,9 @@ const BITRATE_OPTIONS = [
 ];
 
 // Picker option lists (label + value) for the list-row sheets.
-const SCORING_OPTIONS = [
-  {label: 'Advantage', value: false, sublabel: 'Win by two at deuce'},
-  {label: 'Golden Point', value: true, sublabel: 'Sudden death at deuce'},
-];
+// (The old two-way Advantage/Golden list is gone — point mode is now one of the
+// sport-driven controls from scoring/index.formatControls, which also offers
+// padel's Star mode.)
 const SETS_OPTIONS = [1, 2, 3].map(n => ({label: `Best of ${n * 2 - 1}`, value: n}));
 const PLATFORM_PICKER = [
   {label: 'None', value: null},
@@ -280,6 +279,29 @@ export default function TemplateEditorScreen({route, navigation}) {
   // replacing it.
   const [scoringConfigBase, setScoringConfigBase] = useState({});
 
+  // Sport-driven match-format controls (see scoring/index.formatControls).
+  const formatRows = useMemo(
+    () =>
+      isCommon
+        ? []
+        : formatControls(sport).map(c => ({
+            ...c,
+            value: formatValue(sport, scoringConfigBase, c.key),
+          })),
+    [isCommon, sport, scoringConfigBase],
+  );
+  const setFormatValue = useCallback((key, value) => {
+    setScoringConfigBase(prev => {
+      const next = {...prev, [key]: value};
+      // Keep the legacy boolean in step: `golden_point` is still a column and
+      // still what an older stream reads, so a pointMode change has to mirror.
+      if (key === 'pointMode') next.goldenPoint = value === 'golden';
+      return next;
+    });
+    if (key === 'pointMode') setGoldenPoint(value === 'golden');
+  }, []);
+
+
   useEffect(() => {
     if (!isEdit) return;
     let cancelled = false;
@@ -359,6 +381,14 @@ export default function TemplateEditorScreen({route, navigation}) {
   // Adding from the library: scoreboards swap the board; everything else
   // appends a layer. The first non-board add materialises the stack with the
   // current scoreboard so the board always renders on stream.
+  // Counterpart to addOverlayFromLibrary, for the library's Add/Remove toggle.
+  // The library withholds Remove on the last scoreboard, so this only ever
+  // clears non-board layers or a board that has a sibling.
+  const removeOverlayFromLibrary = useCallback(
+    id => setOverlays(prev => prev.filter(o => o.catalogId !== id)),
+    [setOverlays],
+  );
+
   const addOverlayFromLibrary = useCallback(
     id => {
       const item = getCatalogItem(id);
@@ -603,17 +633,20 @@ export default function TemplateEditorScreen({route, navigation}) {
         }}
         onClose={() => setEditorPicker(null)}
       />
-      <OptionPickerSheet
-        visible={editorPicker === 'scoring'}
-        title="Scoring"
-        options={SCORING_OPTIONS}
-        selectedValue={!!goldenPoint}
-        onSelect={v => {
-          setGoldenPoint(v);
-          setEditorPicker(null);
-        }}
-        onClose={() => setEditorPicker(null)}
-      />
+      {formatRows.map(c => (
+        <OptionPickerSheet
+          key={c.key}
+          visible={editorPicker === `fmt:${c.key}`}
+          title={c.label}
+          options={c.options}
+          selectedValue={c.value}
+          onSelect={v => {
+            setFormatValue(c.key, v);
+            setEditorPicker(null);
+          }}
+          onClose={() => setEditorPicker(null)}
+        />
+      ))}
       <OptionPickerSheet
         visible={editorPicker === 'sets'}
         title="Match length"
@@ -740,6 +773,7 @@ export default function TemplateEditorScreen({route, navigation}) {
         // library look like everything was already in.
         addedIds={overlays.map(o => o.catalogId)}
         onAdd={addOverlayFromLibrary}
+        onRemove={removeOverlayFromLibrary}
       />
     </>
   );
@@ -917,17 +951,25 @@ export default function TemplateEditorScreen({route, navigation}) {
                   <Card>
                     <SectionLabel>MATCH FORMAT</SectionLabel>
                     <ListRow
-                      icon={<TrophyIcon size={19} color={t.accent} />}
-                      label="Scoring"
-                      value={pickerLabel(SCORING_OPTIONS, goldenPoint, 'Advantage')}
-                      onPress={() => setEditorPicker('scoring')}
-                    />
-                    <ListRow
                       icon={<LayersIcon size={19} color={t.accent} />}
                       label="Match length"
                       value={pickerLabel(SETS_OPTIONS, setsToWin, 'Best of 3')}
                       onPress={() => setEditorPicker('sets')}
                     />
+                    {/* The rest come from the sport, mirroring the web's
+                        per-sport settings panel: padel gets its three point
+                        modes and a tiebreak length, tennis chooses between a
+                        tiebreak and an advantage set, the rally sports set
+                        their points per game. */}
+                    {formatRows.map(c => (
+                      <ListRow
+                        key={c.key}
+                        icon={<TrophyIcon size={19} color={t.accent} />}
+                        label={c.label}
+                        value={pickerLabel(c.options, c.value, String(c.value ?? ''))}
+                        onPress={() => setEditorPicker(`fmt:${c.key}`)}
+                      />
+                    ))}
                   </Card>
                 </Reveal>
               ) : null}

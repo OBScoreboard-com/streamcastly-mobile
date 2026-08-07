@@ -29,8 +29,11 @@ import {
   dialog,
 } from '../../components/ui';
 import styles from './TeamsScreen.styles';
+import useTabBarSpace from '../../navigation/useTabBarSpace';
 
 export default function TeamsScreen({navigation}) {
+  // Room at the end of the list so the last row clears the floating tab bar.
+  const tabBarSpace = useTabBarSpace();
   const {palette: t} = useTheme();
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -141,7 +144,7 @@ export default function TeamsScreen({navigation}) {
             />
           </View>
           <ScrollView
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, {paddingBottom: tabBarSpace}]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             refreshControl={

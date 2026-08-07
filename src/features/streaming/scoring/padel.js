@@ -4,18 +4,24 @@
  * Rules encoded:
  *   • Game points: 0 → 15 → 30 → 40 → game (internal counts 0, 1, 2, 3, 4+).
  *   • Deuce at 40-40, then advantage / back to deuce until 2-point lead.
- *   • Optional golden point: at 40-40 the very next point wins the game.
- *   • Set: first to 6 games by 2 (so 6-0..6-4); 7-5 if 5-5; tiebreak at 6-6.
- *   • Tiebreak: first to 7 by 2; winner takes the set 7-6.
+ *   • Point mode at 40-40 (mirrors the web's padelPointMode):
+ *       'standard' advantage play — deuce repeats until a 2-point lead.
+ *       'golden'   the very next point after the first deuce wins the game.
+ *       'star'     the THIRD deuce becomes a deciding "Star Point"; the first
+ *                  two play advantage as normal.
+ *   • Set: first to `firstToGames` by 2 (6-0..6-4, 7-5); tiebreak at N-all.
+ *   • Tiebreak: first to `tiebreakTo` by 2; winner takes the set N+1 - N.
  *   • Match: best-of-N sets (default 2, i.e. best-of-3).
  *   • Server alternates every game; tiebreak follows 1-2-2-2 pattern.
  *
  * State shape (do not mutate — always return new objects):
  *   {
  *     pointsA, pointsB              integers, 0..3 normally, 4 when "Ad"
- *     gamesA, gamesB                games won in the current set, 0..7
+ *     gamesA, gamesB                games won in the current set
  *     setsA, setsB                  sets won in the match
  *     setHistory                    [{ gamesA, gamesB }] for finished sets
+ *     deuceCount                    how many times THIS game has reached deuce
+ *                                   (star-point mode; 0 until the first deuce)
  *     inTiebreak, tiebreakA, tiebreakB
  *     servingTeam                   'A' | 'B'
  *     initialServer                 'A' | 'B'  (who served the first game of the match)
@@ -27,6 +33,9 @@ export const TEAM = {A: 'A', B: 'B'};
 
 const POINT_LABELS = ['0', '15', '30', '40'];
 
+/** Deuces played before the star point decides the game (web parity). */
+const STAR_POINT_DEUCE = 3;
+
 export function createInitialState(config = {}) {
   const initialServer = config.initialServer || TEAM.A;
   return {
@@ -37,9 +46,11 @@ export function createInitialState(config = {}) {
     setsA: 0,
     setsB: 0,
     setHistory: [],
+    deuceCount: 0,
     inTiebreak: false,
     tiebreakA: 0,
     tiebreakB: 0,
+    tiebreakServerStart: null,
     servingTeam: initialServer,
     initialServer,
     matchOver: false,
@@ -48,16 +59,68 @@ export function createInitialState(config = {}) {
 }
 
 export function defaultConfig(overrides = {}) {
-  return {
+  const config = {
+    // 'standard' | 'golden' | 'star' — see the module header. `goldenPoint`
+    // stays supported as the legacy boolean form (persisted scoring configs and
+    // the legacy `golden_point` column still use it).
+    pointMode: 'standard',
     goldenPoint: false,
     setsToWin: 2,
     initialServer: TEAM.A,
-    // Tiebreak at 6-6 (off = advantage set, play on until a 2-game lead) and
-    // the points needed to take it (win by 2 always applies).
+    // Games needed to take a set (web: firstToGames). 6 is the standard set;
+    // 4 is the common short/express format.
+    firstToGames: 6,
+    // Tiebreak at firstToGames-all (off = advantage set, play on until a
+    // 2-game lead) and the points needed to take it (win by 2 always applies).
     tiebreak: true,
     tiebreakTo: 7,
     ...overrides,
   };
+  // Legacy boolean wins only when no explicit mode was given, so an old stream
+  // saved with {goldenPoint: true} still scores golden points.
+  if (overrides.pointMode === undefined && config.goldenPoint) {
+    config.pointMode = 'golden';
+  }
+  config.goldenPoint = config.pointMode === 'golden';
+  return config;
+}
+
+/**
+ * The active point mode, tolerant of a config that was assembled by hand
+ * rather than through {@link defaultConfig} (persisted scoring configs carry
+ * only the legacy `goldenPoint` boolean).
+ */
+export function pointModeOf(config = {}) {
+  if (config.pointMode) return config.pointMode;
+  return config.goldenPoint ? 'golden' : 'standard';
+}
+
+/** True when the point about to be played at deuce decides the game outright. */
+export function isSuddenDeathDeuce(state, config) {
+  const mode = pointModeOf(config);
+  if (mode === 'golden') return true;
+  return mode === 'star' && (state.deuceCount ?? 0) >= STAR_POINT_DEUCE;
+}
+
+/**
+ * Which deuce this game is on in STAR-POINT mode — 1 or 2 — or null.
+ *
+ * The web announces every deuce of a star game, not just the deciding one:
+ * "Deuce 1" at 40-40, "Deuce 2" when advantage is pulled back, then
+ * "Star Point" on the third. Mobile tracked `deuceCount` for the Star Point but
+ * never surfaced the first two, so two of the web's notices never went to air.
+ *
+ * Returns null on the deciding deuce — that is `isSuddenDeathDeuce`'s job and
+ * announces as "Star Point" — and null in every other mode, because a standard
+ * deuce is deliberately silent on the web (`showNotice = false` at 40-40) and a
+ * golden-point deuce announces "Golden Point".
+ */
+export function starDeuceOrdinal(state, config) {
+  if (pointModeOf(config) !== 'star') return null;
+  if (state.inTiebreak) return null;
+  if (state.pointsA !== 3 || state.pointsB !== 3) return null;
+  const n = state.deuceCount ?? 0;
+  return n >= 1 && n < STAR_POINT_DEUCE ? n : null;
 }
 
 /**
@@ -72,7 +135,7 @@ export function displayPoints(state, config = defaultConfig()) {
     };
   }
   const {pointsA, pointsB} = state;
-  if (!config.goldenPoint) {
+  if (pointModeOf(config) !== 'golden') {
     if (pointsA === 3 && pointsB === 3) {
       return {pointsA: 'Deuce', pointsB: 'Deuce'};
     }
@@ -105,9 +168,10 @@ export function awardPoint(state, team, config = defaultConfig()) {
 function awardGamePoint(state, team, config) {
   const isA = team === TEAM.A;
   let {pointsA, pointsB} = state;
+  const atDeuce = pointsA === 3 && pointsB === 3;
 
-  // Golden point: at 3-3, next point wins the game outright.
-  if (config.goldenPoint && pointsA === 3 && pointsB === 3) {
+  // Sudden death at deuce: golden point every time, star point on the third.
+  if (atDeuce && isSuddenDeathDeuce(state, config)) {
     return finalizeGame(state, team, config);
   }
 
@@ -122,39 +186,52 @@ function awardGamePoint(state, team, config) {
     return finalizeGame(state, team, config);
   }
 
-  // Advantage lost: trailing player wins from 3-4 / 4-3 → back to deuce (3-3).
+  // Reaching 40-40 opens a deuce; coming back from advantage opens the next
+  // one. Counted for every mode (cheap, and it is what drives star point).
+  let deuceCount = state.deuceCount ?? 0;
   if (pointsA === 4 && pointsB === 4) {
+    // Advantage lost: trailing side wins from 3-4 / 4-3 → back to deuce (3-3).
     pointsA = 3;
     pointsB = 3;
+    deuceCount += 1;
+  } else if (pointsA === 3 && pointsB === 3) {
+    deuceCount = 1;
   }
 
-  return {...state, pointsA, pointsB};
+  return {...state, pointsA, pointsB, deuceCount};
 }
 
 function finalizeGame(state, winningTeam, config) {
   const gamesA = state.gamesA + (winningTeam === TEAM.A ? 1 : 0);
   const gamesB = state.gamesB + (winningTeam === TEAM.B ? 1 : 0);
+  const firstToGames = gamesTarget(config);
 
   // Set win without tiebreak.
-  const setWinner = checkSetWin(gamesA, gamesB);
+  const setWinner = checkSetWin(gamesA, gamesB, firstToGames);
   if (setWinner) {
     return finalizeSet(state, setWinner, gamesA, gamesB, config);
   }
 
-  // Tiebreak entry at 6-6 (unless disabled — then the set plays on and
+  // Tiebreak entry at N-all (unless disabled — then the set plays on and
   // checkSetWin's win-by-two rule eventually decides it).
-  if (config.tiebreak !== false && gamesA === 6 && gamesB === 6) {
+  if (config.tiebreak !== false && gamesA === firstToGames && gamesB === firstToGames) {
     return {
       ...state,
       pointsA: 0,
       pointsB: 0,
       gamesA,
       gamesB,
+      deuceCount: 0,
       inTiebreak: true,
       tiebreakA: 0,
       tiebreakB: 0,
       // Server of first tiebreak point = whoever would have served the next game.
       servingTeam: nextServer(state.servingTeam),
+      // …and remembered, because the 1-2-2-2 pattern is defined RELATIVE TO the
+      // player who opened the tiebreak. Deriving it from `servingTeam` instead
+      // fed an already-swapped value back into an absolute formula, so the
+      // swaps compounded and the serve came out on a 3-point cycle.
+      tiebreakServerStart: nextServer(state.servingTeam),
     };
   }
 
@@ -164,15 +241,22 @@ function finalizeGame(state, winningTeam, config) {
     pointsB: 0,
     gamesA,
     gamesB,
+    deuceCount: 0,
     servingTeam: nextServer(state.servingTeam),
   };
 }
 
-function checkSetWin(gA, gB) {
-  if (gA >= 6 && gA - gB >= 2) return TEAM.A;
-  if (gB >= 6 && gB - gA >= 2) return TEAM.B;
-  if (gA === 7 && gB === 5) return TEAM.A;
-  if (gB === 7 && gA === 5) return TEAM.B;
+/** Games needed to take a set. Web parity: `firstToGames`, default 6. */
+function gamesTarget(config) {
+  return config?.firstToGames ?? 6;
+}
+
+// A set goes to whoever first reaches `firstTo` games with a two-game lead.
+// This subsumes the classic 7-5 case (7 >= 6 and the margin is 2), so no
+// special-casing is needed at other set lengths.
+function checkSetWin(gA, gB, firstTo = 6) {
+  if (gA >= firstTo && gA - gB >= 2) return TEAM.A;
+  if (gB >= firstTo && gB - gA >= 2) return TEAM.B;
   return null;
 }
 
@@ -189,9 +273,10 @@ function awardTiebreakPoint(state, team, config) {
   if (tiebreakB >= target && tiebreakB - tiebreakA >= 2) tiebreakWinner = TEAM.B;
 
   if (tiebreakWinner) {
-    // Winner takes the set 7-6.
-    const finalGamesA = tiebreakWinner === TEAM.A ? 7 : 6;
-    const finalGamesB = tiebreakWinner === TEAM.B ? 7 : 6;
+    // Winner takes the set N+1 games to N (7-6 at the standard set length).
+    const won = gamesTarget(config);
+    const finalGamesA = tiebreakWinner === TEAM.A ? won + 1 : won;
+    const finalGamesB = tiebreakWinner === TEAM.B ? won + 1 : won;
     return finalizeSet(state, tiebreakWinner, finalGamesA, finalGamesB, config);
   }
 
@@ -200,9 +285,10 @@ function awardTiebreakPoint(state, team, config) {
     tiebreakA,
     tiebreakB,
     servingTeam: tiebreakServer(
-      state.servingTeam,
+      // Older saved states predate the field; falling back to the current
+      // server keeps them scoring rather than throwing.
+      state.tiebreakServerStart ?? state.servingTeam,
       tiebreakA + tiebreakB,
-      state.initialServer,
     ),
   };
 }
@@ -220,13 +306,11 @@ function awardTiebreakPoint(state, team, config) {
  * pointsPlayed=4 → server X
  * pointsPlayed=5 → server Y …
  */
-function tiebreakServer(currentServer, pointsPlayed) {
-  // The first server in the tiebreak is the team currently set as servingTeam
-  // when entering the tiebreak. We compute from pointsPlayed assuming
-  // currentServer already reflects pointsPlayed - 1; simpler is to recompute
-  // from the original tiebreak starter — here we just toggle on the boundary.
+function tiebreakServer(startServer, pointsPlayed) {
+  // ABSOLUTE: derived from the tiebreak's opening server, never from the
+  // current one — see the note at the tiebreak entry above.
   const swapsBefore = Math.floor((pointsPlayed + 1) / 2);
-  return swapsBefore % 2 === 0 ? currentServer : otherTeam(currentServer);
+  return swapsBefore % 2 === 0 ? startServer : otherTeam(startServer);
 }
 
 // ── Set / match completion ────────────────────────────────────────────────
@@ -246,6 +330,7 @@ function finalizeSet(state, setWinner, finalGamesA, finalGamesB, config) {
       pointsB: 0,
       gamesA: finalGamesA,
       gamesB: finalGamesB,
+      deuceCount: 0,
       tiebreakA: 0,
       tiebreakB: 0,
       inTiebreak: false,
@@ -264,6 +349,7 @@ function finalizeSet(state, setWinner, finalGamesA, finalGamesB, config) {
     pointsB: 0,
     gamesA: 0,
     gamesB: 0,
+    deuceCount: 0,
     tiebreakA: 0,
     tiebreakB: 0,
     inTiebreak: false,
@@ -315,14 +401,18 @@ export function getMatchEvent(prev, next) {
 
 /**
  * Look ahead one point and report whether the next point is "critical":
- *   - matchPoint: winning ends the match
- *   - setPoint:   winning ends the set (but not the match)
- *   - breakPoint: receiver winning ends the game (but not the set/match,
- *                 and not during a tiebreak — server rotation makes the
- *                 concept moot there)
+ *   - matchPoint:  winning ends the match
+ *   - setPoint:    winning ends the set (but not the match)
+ *   - goldenPoint: sudden-death deuce in golden-point mode — whoever wins the
+ *                  next point takes the game
+ *   - starPoint:   the deciding third deuce in star-point mode
+ *   - breakPoint:  receiver winning ends the game (but not the set/match,
+ *                  and not during a tiebreak — server rotation makes the
+ *                  concept moot there)
  *
  * Returned shape: { type, team } where team is the side whose next-point
- * win would trigger it. Null if no critical point.
+ * win would trigger it, or null for the two-sided golden/star points. Null if
+ * no critical point.
  *
  * Implementation note: simulates a point award to each side using the
  * engine itself, so the predicate stays in lockstep with scoring rules.
@@ -338,6 +428,11 @@ export function getCriticalPoint(state, config = defaultConfig()) {
 
   if (afterA.setsA > state.setsA) return {type: 'setPoint', team: TEAM.A};
   if (afterB.setsB > state.setsB) return {type: 'setPoint', team: TEAM.B};
+
+  // Sudden-death deuce affects both sides, so it carries no team.
+  if (!state.inTiebreak && state.pointsA === 3 && state.pointsB === 3 && isSuddenDeathDeuce(state, cfg)) {
+    return {type: pointModeOf(cfg) === 'star' ? 'starPoint' : 'goldenPoint', team: null};
+  }
 
   if (!state.inTiebreak) {
     const receiver = otherTeam(state.servingTeam);

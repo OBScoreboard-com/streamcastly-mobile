@@ -23,7 +23,7 @@ const finishedProfile = {
   sport: 'tennis',
   teamA: 'Alcaraz',
   teamB: 'Sinner',
-  scoreboardId: 'broadcast-pro-violet',
+  scoreboardId: 'aqua-slate',
   boardPicked: true,
 };
 
@@ -73,7 +73,7 @@ describe('ensureOnboardingStream', () => {
         sport: 'tennis',
         teamA: 'Alcaraz',
         teamB: 'Sinner',
-        scoreboardId: 'broadcast-pro-violet',
+        scoreboardId: 'aqua-slate',
         streamType: 'sports',
       }),
     );
@@ -92,7 +92,7 @@ describe('ensureOnboardingStream', () => {
     const [tpl] = createTemplate.mock.calls[0];
     expect(tpl.overlays).toHaveLength(1);
     expect(tpl.overlays[0]).toMatchObject({
-      catalogId: 'broadcast-pro-violet',
+      catalogId: 'aqua-slate',
       category: 'scoreboard',
       visible: true,
     });
@@ -101,8 +101,8 @@ describe('ensureOnboardingStream', () => {
 
   test('the studio-built overlay stack and scoring config pass through verbatim, with legacy mirrors', async () => {
     const stack = [
-      {instanceId: 'b-1', catalogId: 'broadcast-pro-teal', category: 'scoreboard', position: 'bottom-left', theme: null, visible: true, fields: {}},
-      {instanceId: 'l-1', catalogId: 'live-in', category: 'title', position: 'top-right', theme: 'dark', visible: true, fields: {text: 'LIVE'}},
+      {instanceId: 'b-1', catalogId: 'red-classic', category: 'scoreboard', position: 'bottom-left', theme: null, visible: true, fields: {}},
+      {instanceId: 'l-1', catalogId: 'counter-livein', category: 'title', position: 'top-right', theme: 'dark', visible: true, fields: {text: 'LIVE'}},
     ];
     await setProfile({
       ...finishedProfile,
@@ -125,7 +125,7 @@ describe('ensureOnboardingStream', () => {
     // Legacy columns mirror the edited config + the stack's board layer.
     expect(tpl.goldenPoint).toBe(true);
     expect(tpl.setsToWin).toBe(3);
-    expect(tpl.scoreboardId).toBe('broadcast-pro-teal');
+    expect(tpl.scoreboardId).toBe('red-classic');
     expect(tpl.teamAColor).toBe('#E11D48');
     expect(tpl.teamBColor).toBe('#2563EB');
   });
@@ -153,7 +153,7 @@ describe('ensureOnboardingStream', () => {
     expect(tpl.overlays).toHaveLength(1);
     expect(tpl.overlays[0]).toMatchObject({
       category: 'scoreboard',
-      catalogId: 'broadcast-pro-violet',
+      catalogId: 'aqua-slate',
     });
   });
 
@@ -198,7 +198,7 @@ describe('ensureOnboardingStream', () => {
 
   test('a common-stream funnel seeds a common template: no board synth, empty scoring', async () => {
     const stack = [
-      {instanceId: 'l-1', catalogId: 'live-in', category: 'title', position: 'top-right', theme: null, visible: true, fields: {}},
+      {instanceId: 'l-1', catalogId: 'counter-livein', category: 'title', position: 'top-right', theme: null, visible: true, fields: {}},
     ];
     await setProfile({
       completed: true,
@@ -244,8 +244,10 @@ describe('ensureOnboardingStream', () => {
 
     await ensureOnboardingStream(USER);
 
+    // 'aqua' maps to Aqua Slate — the legacy colourway keys are the web's own
+    // board names, so each now resolves to its namesake web board.
     expect(createTemplate).toHaveBeenCalledWith(
-      expect.objectContaining({sport: 'padel', scoreboardId: 'broadcast-pro-teal'}),
+      expect.objectContaining({sport: 'padel', scoreboardId: 'aqua-slate'}),
     );
   });
 

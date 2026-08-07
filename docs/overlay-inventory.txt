@@ -1,0 +1,208 @@
+==============================================================================
+OVERLAY INVENTORY — mobile (Stream Castly) vs web (OBScoreboard_Frontend)
+==============================================================================
+
+Generated from the live catalog (src/components/overlays/catalog.js) and the
+web registry (OBScoreboard_Frontend/lib/games.ts). Regenerate rather than
+hand-edit: the counts below are the ones the app actually ships.
+
+  Total overlays in mobile ....... 75
+  Ported from the web ........... 58
+  MOBILE-ONLY (no web source) ... 17
+
+
+==============================================================================
+1. MOBILE-ONLY — these do NOT exist in the web app
+==============================================================================
+
+Nothing in this section has a counterpart in OBScoreboard_Frontend. There is
+no web source to diff them against, so the parity tests
+(__tests__/overlays/webBoardPorts.test.js) do not cover them, and changing one
+is a product decision rather than a sync.
+
+  [counter]  (4)
+    counter-starting       Stream Starting
+                           Full-frame "starting soon" countdown.
+    counter-livein         Live In (top-right)
+                           Small top-right countdown badge.
+    clock-wall             Clock (local time)
+                           Local wall clock. Web has no clock overlay for these sports.
+    clock-match            Match Timer
+                           Elapsed match timer. Web has no equivalent.
+
+  [lowerThird]  (1)
+    subscribe              Subscribe Pop-up
+                           Figma subscribe CTA. Distinct from the three ported web-youtube-subscribe-*.
+
+  [scoreboard]  (5)
+    broadcast-pro-dark     Broadcast Pro
+                           Only boards offered to ALL five sports; the fallback for any stream.
+    broadcast-pro-violet   Broadcast Violet
+    broadcast-pro-green    Broadcast Green
+    broadcast-pro-bronze   Broadcast Bronze
+    broadcast-pro-teal     Broadcast Teal
+                           No notice band by design — the on-air banner never shows on these.
+
+  [ticker]  (2)
+    ticker-teal            Scrolling Ticker — Teal
+                           Scrolling news crawl. Distinct from the ported web-rolling-text-*.
+    ticker-mono            Scrolling Ticker — Mono
+                           Scrolling news crawl.
+
+  [title]  (5)
+    live-in                Live-In Badge
+                           Countdown badge. Web has no equivalent.
+    matchup-classic        Matchup — Classic
+                           Intro card. Team names ARE match-aware (see catalog LIVE_TEXT_FIELDS).
+    matchup-bold           Matchup — Bold
+                           Intro card, match-aware names.
+    matchup-pro            Matchup — Pro
+                           Intro card, match-aware names.
+    matchup-spotlight      Matchup — Spotlight
+                           Intro card, match-aware names.
+
+
+==============================================================================
+2. PORTED FROM THE WEB
+==============================================================================
+
+mobile id -> web scoreboardKey (lib/games.ts). Geometry, colour defaults and
+colour labels are lifted from source and guarded by the parity tests.
+
+  [lowerThird]  (23)
+    web-black-pill                     -> LowerThirdBlackPillSVG
+    web-black-rect                     -> SubstitutionBlackRect
+    web-blue-announcement              -> LowerThirdAnnouncementBlueSVG
+    web-blue-black-rect-announcement   -> LowerThirdRTESVG
+    web-blue-gray                      -> LowerThirdBlueGraySVG
+    web-blue-red                       -> LowerThirdBlueRedSVG
+    web-blue-white                     -> LowerThirdBlueWhiteSVG
+    web-colourful                      -> LowerThirdColourfulSvg
+    web-green-light                    -> LowerThirdGreenLightSVG
+    web-light-dark                     -> LowerThirdLightDarkSVG
+    web-watch-along-channel-blue       -> WatchAlongBlueChannelCard
+    web-watch-along-channel-teal       -> WatchAlongTealChannelCard
+    web-watch-along-date-blue          -> WatchAlongBlueDateCard
+    web-watch-along-date-teal          -> WatchAlongTealDateCard
+    web-watch-along-poll-blue          -> WatchAlongBluePollCard
+    web-watch-along-poll-teal          -> WatchAlongTealPollCard
+    web-watch-along-ticker-blue        -> WatchAlongBlueTicker
+    web-watch-along-ticker-teal        -> WatchAlongTealTicker
+    web-watch-along-time-blue          -> WatchAlongBlueTimeCard
+    web-watch-along-time-teal          -> WatchAlongTealTimeCard
+    web-youtube-subscribe-1            -> YouTubeSubscribe1
+    web-youtube-subscribe-2            -> YouTubeSubscribe2
+    web-youtube-subscribe-3            -> YouTubeSubscribe3
+
+  [scoreboard]  (19)
+    aqua-slate                         -> PickleballGreen
+    badminton-1                        -> BadmintonScoreboard1
+    badminton-2                        -> BadmintonScoreboard2
+    badminton-3                        -> BadmintonScoreboard3
+    badminton-4                        -> BadmintonScoreboard4
+    badminton-5                        -> BadmintonScoreboard5
+    badminton-6                        -> BadmintonScoreboard6
+    padel-fullscreen                   -> PadelFullscreenScoreboard
+    red-classic                        -> PickleballRed
+    snow-blue-tier                     -> PickleballBlue
+    tennis-blue                        -> TennisBlueScoreboard
+    tennis-blue-white                  -> TennisBlueWhiteScoreboard
+    tennis-d-green                     -> TennisDGreenScoreboard
+    tennis-purple                      -> TennisPurple
+    tennis-radial-blue                 -> TennisRadialBlue
+    tennis-radial-colors-black         -> TennisRadialColorsBlack
+    web-aqua-slate                     -> PickleballGreen (hidden)
+    web-red-classic                    -> PickleballRed (hidden)
+    web-snow-blue-tier                 -> PickleballBlue (hidden)
+
+  [sponsor]  (1)
+    web-sponsor-display                -> Sponsor1
+
+  [title]  (15)
+    web-black-gray                     -> LowerThirdBlackGray
+    web-blue-black-rect                -> LowerThirdBlueCharcoalMatchup
+    web-dark-blue                      -> LowerThirdDarkBlue
+    web-green-purple                   -> LowerThirdGreenPurple
+    web-header-footer-dark-blue        -> HeaderFooterDarkBlue
+    web-header-footer-green-purple     -> HeaderFooterGreenPurple
+    web-header-footer-pink-gray        -> HeaderFooterPinkGray
+    web-pink-gray                      -> LowerThirdPinkGray
+    web-rolling-text-1                 -> RollingText1
+    web-rolling-text-2                 -> RollingText2
+    web-title-fullscreen-black-gray    -> TitleFullscreenBlackGray
+    web-title-fullscreen-blue-gray     -> TitleFullscreenBlueGray
+    web-title-fullscreen-dark-blue     -> TitleFullscreenDarkBlue
+    web-title-fullscreen-green-purple  -> TitleFullscreenGreenPurple
+    web-title-fullscreen-pink-gray     -> TitleFullscreenPinkGray
+
+
+==============================================================================
+3. KNOWN DIFFERENCES on the ported overlays
+==============================================================================
+
+These are deliberate and were unavoidable, not defects:
+
+  * No per-element animation. The web animates with framer-motion (score
+    digits rolling, game columns scaling open, serve marks springing in).
+    react-native-svg cannot animate individual elements, so every ported
+    board uses the app's single AnimatedEntrance. Affects all 9 tennis and
+    badminton ports; they read stiller than the web.
+
+  * SVG filters ARE supported. react-native-svg 15 implements them natively
+    (RNSVGFeGaussianBlur on iOS, FeGaussianBlurView on Android) and maps every
+    fe* primitive from XML, so the web-exported arts keep their blurs.
+      - tennis-radial-colors-black uses the real feGaussianBlur, as the web
+        does. An earlier port faked it with radial gradients on the mistaken
+        belief filters were unsupported; that has been corrected.
+      - badminton-1..4 still lack their inner shadows. That is leftover from
+        the same mistake, not a limitation: they can be restored with a
+        Filter + FeGaussianBlur/FeOffset stack.
+
+  * badminton-6 omits two decorative wave sweeps. They are drawn from a
+    fixed 665-unit path the web rescales, and without the gradient stack
+    they sit on they would read as an artefact rather than a highlight.
+
+  * DISPLAY NAMES are the web's, verbatim. They are evocative rather than
+    descriptive -- Blue Whale, Velvet Grid, Carbon Capsule, Laurel Medal --
+    which is why they drifted once: a descriptive stand-in like "Tennis Blue"
+    reads plausibly and hides the mismatch. Guarded now by
+    __tests__/overlays/catalog.test.js. Note the web deliberately reuses a name
+    across sports (a tennis board and a pickleball board are both "Snow Blue
+    Tier"); that is safe because they are never offered to the same sport.
+
+  * snow-blue-tier / aqua-slate / red-classic are the web's three Pickleball
+    boards. They are hand-drawn components carrying the web's own semantic
+    colour slots (12 / 11 / 11 roles), NOT the exported art. Rendering the art
+    could only expose the 5 / 4 / 5 distinct colours actually present in it, so
+    recolouring "Player A Text" also moved "Player B Text" and "Score Box
+    Background" — they were one white literal. The ids are kept so streams
+    saved against them keep resolving.
+
+    Note the web contradicts itself on PickleballGreen: its registry sets
+    c6 = #044553 and c7 = #117980 while the component's inline fallbacks are
+    reversed. The registry wins at runtime, so mobile follows the registry.
+
+  * Fonts. Jeko is commercial and nobody ships it; the WEB substitutes
+    Futura PT (lib/_svgs/_fonts/team-font.css) and so does mobile. Arial
+    (tennis-purple) is a system face on iOS but absent on Android, which
+    substitutes Roboto — the one place the two platforms differ.
+
+
+==============================================================================
+4. NOT PORTED, AND WHY
+==============================================================================
+
+  * Volleyball boards (6). Volleyball is a sixth sport the mobile app does
+    not have; excluded by decision, not oversight.
+
+  * Substitution overlays (2). A team-sport feature. They are tagged 'all'
+    in the web registry but only apply to soccer, rugby, GAA, basketball
+    and American football.
+
+  * Every other web overlay applicable to padel, tennis, badminton,
+    pickleball and table tennis IS present. Note that several are listed
+    under their web DISPLAY name rather than their internal key -- e.g.
+    LowerThirdRTESVG ships as 'Blue Black Rect Announcement' and
+    LowerThirdBlueCharcoalMatchup as 'Blue Black Rect'.
+
+==============================================================================

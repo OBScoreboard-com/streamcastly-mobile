@@ -29,11 +29,15 @@ export const PROFILE_KEY = 'pref:onboardingProfile';
 
 // Legacy mapping for profiles written before the funnel picked real boards:
 // old overlay colourway → closest ACTIVE scoreboard in the catalog.
+//
+// These four keys are the web's own board names, so now that the library ships
+// the ported web boards each one maps onto its namesake instead of onto an
+// approximate Broadcast board.
 const OVERLAY_TO_SCOREBOARD = {
-  whale: 'broadcast-pro-dark',
-  radial: 'broadcast-pro-dark',
-  velvet: 'broadcast-pro-violet',
-  aqua: 'broadcast-pro-teal',
+  whale: 'tennis-blue', // Blue Whale
+  radial: 'tennis-radial-blue', // Radial Skyfall
+  velvet: 'tennis-purple', // Velvet Grid
+  aqua: 'aqua-slate', // Aqua Slate
 };
 
 export async function loadOnboardingProfile() {

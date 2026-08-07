@@ -16,6 +16,7 @@ import {
 } from '@gorhom/bottom-sheet';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {TAB_BAR_SPACE} from '../../navigation/tabBarLayout';
 import CameraPreviewView from './CameraPreviewView';
 import {ensureStreamPermissions} from './permissions';
 import useStreaming from './useStreaming';
@@ -895,7 +896,14 @@ export default function GoLiveScreen({navigation}) {
 
       {/* ── Bottom controls ── */}
       <View
-        style={styles.bottom}
+        style={[
+          styles.bottom,
+          // The tab bar FLOATS (absolutely positioned pill), so unlike the old
+          // docked bar it reserves no layout space — `bottom: 0` now means the
+          // true screen edge, and the pill would sit on top of the GO LIVE
+          // button. Reserve its footprint here instead.
+          {paddingBottom: TAB_BAR_SPACE + Math.max(insets.bottom, 10)},
+        ]}
         onLayout={e => setPanelH(e.nativeEvent.layout.height)}>
         {proOpen ? <CameraProStrip key={cameraGen} caps={caps} /> : null}
         <ReadinessStrip

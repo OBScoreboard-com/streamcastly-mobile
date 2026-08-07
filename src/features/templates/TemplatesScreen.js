@@ -52,6 +52,7 @@ import {
 } from '../../components/ui';
 import { timeAgo } from '../../utils/time';
 import styles from './TemplatesScreen.styles';
+import useTabBarSpace from '../../navigation/useTabBarSpace';
 
 // Home status filter tabs -> templates.status (0007). 'all' shows everything.
 const STATUS_TABS = [
@@ -68,6 +69,8 @@ const STATUS_META = {
 };
 
 export default function TemplatesScreen({ navigation }) {
+  // Room at the end of the list so the last row clears the floating tab bar.
+  const tabBarSpace = useTabBarSpace();
   const { palette: t } = useTheme();
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -311,7 +314,7 @@ export default function TemplatesScreen({ navigation }) {
         </EmptyState>
       ) : (
         <ScrollView
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, {paddingBottom: tabBarSpace}]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl

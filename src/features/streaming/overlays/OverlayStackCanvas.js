@@ -1,9 +1,15 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
-import {getCatalogItem} from '../../../components/overlays/catalog';
+import {
+  getCatalogItem,
+  overlayTeamNames,
+  resolveOverlayFields,
+} from '../../../components/overlays/catalog';
+import {resolveOverlayColors} from '../../../components/overlays/overlayColors';
 import {ORIENTATION, frameHeight} from '../orientation';
+import {clampFreePosition, isFreePosition, scaleOf} from '../overlayPosition';
 import OverlayBoundary from '../../../components/overlays/OverlayBoundary';
-import {SAMPLE_FLAG_A, SAMPLE_FLAG_B} from '../../../assets/sample';
+import {getPlaceholderCrest} from '../../../assets/placeholder-crests';
 
 /**
  * OverlayStackCanvas — composites a whole overlay STACK into one 16:9 frame so
@@ -58,11 +64,17 @@ const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
         if (!item) return null;
         const node = renderInstance(item, inst, context, width, animated, orientation);
         if (!node) return null;
-        // Items with an explicit `layout` (fractional x/y/w of the frame) are
-        // placed absolutely — used by coordinated sets like the Watch-Along
-        // overlays so they arrange into one broadcast layout instead of
-        // stacking on the same anchor. Everything else uses anchor alignment.
-        const wrapStyle = item.layout
+        // Three placement modes, most specific first:
+        //  1. the instance was DRAGGED  -> absolute {x, y} fraction of the frame
+        //  2. the item declares a fixed `layout` (coordinated sets like the
+        //     Watch-Along overlays, which arrange into one broadcast layout
+        //     instead of stacking on a shared anchor)
+        //  3. otherwise the named anchor, flex-aligned — which is what keeps a
+        //     bar hugging the frame edge whatever height its art works out to.
+        const free = isFreePosition(inst.position) ? clampFreePosition(inst.position) : null;
+        const wrapStyle = free
+          ? {position: 'absolute', left: `${free.x * 100}%`, top: `${free.y * 100}%`}
+          : item.layout
           ? {
               position: 'absolute',
               left: `${item.layout.x * 100}%`,
@@ -123,28 +135,53 @@ function scaleFrac(frac, orientation) {
 function renderInstance(item, inst, ctx, frameWidth, animated, orientation) {
   const Comp = item.component;
   const frac = item.layout ? item.layout.w : item.widthFrac || 0.4;
-  const w = Math.round(frameWidth * scaleFrac(frac, orientation));
+  // Per-instance scale multiplies the catalog width, so resizing a layer works
+  // the same whether it sits on an anchor or has been dragged.
+  const w = Math.round(frameWidth * scaleFrac(frac, orientation) * scaleOf(inst));
+  // Merged defaults + the user's per-instance overrides, or null when the
+  // overlay exposes no colour slots at all.
+  const colors = resolveOverlayColors(item, inst);
 
   if (item.category === 'scoreboard') {
-    return <Comp {...buildScoreboardProps(item, inst, ctx, w, animated)} />;
+    return <Comp {...buildScoreboardProps(item, inst, ctx, w, animated)} colors={colors} />;
   }
 
   // Common graphic — mirror CommonOverlayLayer's config -> props mapping.
-  // Resolve default values for fields that are missing or undefined in the instance.
-  const resolvedFields = {};
-  for (const f of item.fields || []) {
-    resolvedFields[f.key] = inst.fields && inst.fields[f.key] !== undefined ? inst.fields[f.key] : f.default;
-  }
+  // Fields resolve through the catalog so the ones bound to the match (a title
+  // card's "A VS B", a fullscreen card's per-side names) follow the live teams
+  // instead of rendering the extraction's placeholder forever.
+  const resolvedFields = resolveOverlayFields(item, inst, {
+    teamA: ctx.teamA,
+    teamB: ctx.teamB,
+  });
 
   const props = {
     ...resolvedFields,
     theme: inst.theme,
+    colors,
     width: w,
     animated,
     fullBleed: item.full,
   };
+  // Crests for the title cards and matchup lower thirds. Their arts carry two
+  // crest slots (see WebOverlay.setCrest) which nothing was filling, so the
+  // slot rendered empty while the web showed the team badge. A per-overlay
+  // image field still wins, so an operator can pin a specific crest.
+  if (item.hasCrests) {
+    // Undefined (not '' or null) means "not set", which the art fills with the
+    // sport placeholder — the web's resolveCrest semantics. A per-overlay image
+    // field still wins so an operator can pin a specific crest.
+    props.crestA = resolvedFields.crestAOverride || ctx.logoA || ctx.flagA || undefined;
+    props.crestB = resolvedFields.crestBOverride || ctx.logoB || ctx.flagB || undefined;
+    props.gameType = ctx.sport;
+  }
   // Marquee tickers scroll by `tick` on the burned copy (animated=false).
-  if (item.marquee) props.tick = ctx.tick || 0;
+  // `marqueeFields` names the web-art text slots that scroll; the hand-written
+  // tickers ignore it and scroll their single message by tick alone.
+  if (item.marquee) {
+    props.tick = ctx.tick || 0;
+    if (item.marqueeFields) props.marqueeFields = item.marqueeFields;
+  }
   // Live-clock graphics (match timer) read the shared match clock.
   if (item.liveClock && ctx.clock != null) props.clock = ctx.clock;
   if (item.behaviour === 'timed') {
@@ -181,13 +218,24 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
     sponsors = [],
     isCourtSwapped = false,
     clock = null,
+    // The on-air banner (Tiebreak / Match Point / Match Over). Every ported
+    // web board draws one; nothing fed them before the notice pipeline.
+    notice = '',
+    showNotice = false,
   } = ctx;
 
-  // Never-empty rule: a board with no flag set falls back to a sample nation
-  // flag (Team A → India, Team B → Indonesia) so it looks broadcast-complete on
-  // add. Real template/match flags override these. See assets/sample.
-  const effFlagA = flagA || SAMPLE_FLAG_A;
-  const effFlagB = flagB || SAMPLE_FLAG_B;
+  // Never-empty rule, matching the web: a board with no crest set falls back to
+  // the sport's placeholder crest, so it looks broadcast-complete on add. For
+  // every sport this app supports the web's map resolves to Brazil / Spain.
+  // Real template/match flags override these.
+  const effFlagA = flagA || getPlaceholderCrest(ctx.sport, 0);
+  const effFlagB = flagB || getPlaceholderCrest(ctx.sport, 1);
+
+  // Per-overlay name handling (custom names / abbreviation) resolves BEFORE the
+  // court swap, so an override always names the team it was typed for.
+  const named = overlayTeamNames(item, inst, teamA, teamB);
+  const nameA = named.teamA;
+  const nameB = named.teamB;
 
   const swap = isCourtSwapped;
   const cols = board?.columns
@@ -215,8 +263,8 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
     ...(item.props || {}),
     ...resolvedFields,
     animated,
-    teamA: swap ? teamB : teamA,
-    teamB: swap ? teamA : teamB,
+    teamA: swap ? nameB : nameA,
+    teamB: swap ? nameA : nameB,
     pointsA: swap ? display.pointsB : display.pointsA,
     pointsB: swap ? display.pointsA : display.pointsB,
     gamesA: swap ? score.gamesB : score.gamesA,
@@ -226,6 +274,12 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
     servingTeam,
     sets: cols,
     showPoints: board?.points != null,
+    // Match length, for boards that reserve a column per possible game.
+    bestOf: board?.bestOf ?? 3,
+    // Some boards drop their live capsule once the match is decided.
+    matchOver: !!score.matchOver,
+    notice,
+    showNotice,
     flagA: swap ? effFlagB : effFlagA,
     flagB: swap ? effFlagA : effFlagB,
     seedA: swap ? seedB : seedA,
