@@ -709,6 +709,25 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     return stops
   }
 
+  /// Is the SYSTEM rotation lock on?
+  ///
+  /// UNKNOWABLE ON iOS, and this resolves `nil` to say so rather than guessing.
+  /// The Control Centre rotation lock has no public API. The usual inference —
+  /// compare `UIDevice.orientation` against the window's interface orientation
+  /// and call a mismatch "locked" — does not work in this app, because every
+  /// screen except the live one is pinned portrait by the navigator, so the
+  /// interface never follows the device whatever the lock is doing. Reporting
+  /// `false` would be a guess; reporting `true` would be a lie.
+  ///
+  /// Android CAN read the flag (Settings.System.ACCELEROMETER_ROTATION), so the
+  /// JS side is written to take three answers: true, false, and null.
+  @objc func isRotationLocked(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    resolve(nil)
+  }
+
   /// What this camera can do, in the same user-facing units `setZoom` takes.
   /// Read once by the viewfinder so it can render the real lens set instead of
   /// a hardcoded 1x/2x pair that is wrong on most modern phones.

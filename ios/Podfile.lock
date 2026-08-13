@@ -2624,7 +2624,7 @@ SPEC CHECKSUMS:
   GTMAppAuth: f69bd07d68cd3b766125f7e072c45d7340dea0de
   GTMSessionFetcher: 5aea5ba6bd522a239e236100971f10cb71b96ab6
   HaishinKit: add48c1321b98351e38498fe869efee230c92d05
-  hermes-engine: 0137ce64f248cfc415c037277c0b3d76ec0b770f
+  hermes-engine: 6005f3cf5adc8d7ad1be75f025e91cc70a6145ae
   Logboard: 4674a3d86681539a0ad1fca528d888b90871e268
   PurchasesHybridCommon: 097af88db3cb39b415bef2f3140e6b3324899756
   PurchasesHybridCommonUI: 860a7cc1cf1d16b7c68cc03923003acf5e84c74c

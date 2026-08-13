@@ -6,6 +6,7 @@ import {StyleSheet} from 'react-native';
 export default StyleSheet.create({
   root: {flex: 1},
   flex: {flex: 1},
+  back: {position: 'absolute', zIndex: 2},
   scroll: {
     flexGrow: 1,
     justifyContent: 'center',

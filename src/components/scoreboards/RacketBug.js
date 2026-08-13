@@ -2,7 +2,7 @@ import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Svg, {Rect, Text as SvgText, Circle, Defs, LinearGradient, Stop} from 'react-native-svg';
 import FlagMark from './FlagMark';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from '../overlays/overlayFonts';
 import {AnimatedEntrance, ShimmerSweep, Pulse} from '../overlays/anim';
 
 /**
@@ -17,7 +17,7 @@ import {AnimatedEntrance, ShimmerSweep, Pulse} from '../overlays/anim';
 const VIEWBOX_W = 560;
 const VIEWBOX_H = 150;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
-const FONT = FONT_FAMILY;
+const FONT = BROADCAST_BODY;
 
 const ROW_H = 67;
 const ROW_GAP = 4;

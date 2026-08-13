@@ -6,7 +6,7 @@ import {withOverlayFonts} from './overlayFonts';
 
 // Figma export carries CSS font stacks; resolve them to bundled faces once.
 const art = withOverlayFonts(rawArt);
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 import {AnimatedEntrance} from './anim';
 
 /**
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
   absImg: {position: 'absolute'},
   artText: {
     position: 'absolute',
-    fontFamily: FONT_FAMILY,
+    fontFamily: BROADCAST_BODY,
     fontWeight: '400',
     includeFontPadding: false, // Android: top-align like an SVG baseline
   },
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  phText: {color: 'rgba(255,255,255,0.4)', fontFamily: FONT_FAMILY, fontWeight: '700', letterSpacing: 1},
+  phText: {color: 'rgba(255,255,255,0.4)', fontFamily: BROADCAST_BODY, fontWeight: '700', letterSpacing: 1},
   clockBox: {position: 'absolute', justifyContent: 'center', alignItems: 'center'},
   clockText: {color: '#ffffff', fontWeight: '700', textAlign: 'center'},
 });

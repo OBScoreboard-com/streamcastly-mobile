@@ -1,6 +1,6 @@
 import React, {forwardRef, useEffect, useState} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
-import {FONT_FAMILY, FONT_DISPLAY} from '../../theme/fonts';
+import {BROADCAST_BODY, BROADCAST_DISPLAY} from './overlayFonts';
 import {AnimatedEntrance} from './anim';
 
 /**
@@ -17,7 +17,15 @@ import {AnimatedEntrance} from './anim';
  *
  * Broadcast graphics: heavy weights and hard contrast are deliberate — these
  * must survive video compression on a TV (see CLAUDE.md typography exemption).
+ *
+ * FACES ARE NAMED EXPLICITLY, not taken from the app theme. These used to read
+ * `FONT_FAMILY` / `FONT_DISPLAY`, which meant restyling the app's typography
+ * silently restyled a graphic that goes ON AIR — and it did: the body face swap
+ * to League Spartan changed this badge before anyone asked it to. Everything
+ * under components/overlays is a broadcast surface and picks its own face
+ * through overlayFonts, exactly as the exported arts do.
  */
+
 
 // Design box: everything scales off `width` so the compositor's widthFrac
 // drives the real size.
@@ -120,11 +128,11 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   label: {
-    fontFamily: FONT_FAMILY,
+    fontFamily: BROADCAST_BODY,
     fontWeight: '700',
   },
   value: {
-    fontFamily: FONT_DISPLAY,
+    fontFamily: BROADCAST_DISPLAY,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },

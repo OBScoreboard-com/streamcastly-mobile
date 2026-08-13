@@ -87,13 +87,23 @@ const BadmintonScoreboard3 = forwardRef(function BadmintonScoreboard3(
 ) {
   const c = mergeColors(DEFAULT_COLORS, colors);
 
-  const history = (sets || []).slice(0, -1);
+  // `sets` is the sport-neutral column model: finished games first, the live one
+  // last — EXCEPT once the match is decided, when there is no live column (the
+  // deciding game is already the final entry, so scoring/index.js#toBoard stops
+  // appending one). Slicing unconditionally ate the deciding game's column.
+  const history = matchOver ? sets || [] : (sets || []).slice(0, -1);
+  // Columns are reserved for the whole match up front, so the board never
+  // re-fits itself as games complete. A best-of-N that runs the distance needs
+  // one more column than that reserve: the web draws `gameNumber + 1` columns
+  // at match end and lets the last overflow its viewBox, which react-native-svg
+  // would CLIP, so the reserve grows here instead of the column being dropped.
   const maxHist = Math.max(0, bestOf - 1);
-  const visibleCount = Math.min(history.length, maxHist);
+  const colCount = Math.max(maxHist, history.length);
+  const visibleCount = history.length;
   const rightShift = visibleCount * COL_W;
   const rightX = RIGHT_BASE_X + rightShift;
 
-  const vbWidth = RIGHT_BASE_X + maxHist * COL_W + (matchOver ? 4 : RIGHT_W + 4);
+  const vbWidth = RIGHT_BASE_X + colCount * COL_W + (matchOver ? 4 : RIGHT_W + 4);
   const height = (width * VIEWBOX_H) / vbWidth;
 
   const digit = (x, y, fill, value) => (
@@ -134,7 +144,7 @@ const BadmintonScoreboard3 = forwardRef(function BadmintonScoreboard3(
           </SvgText>
 
           {/* One box per completed game */}
-          {history.slice(0, maxHist).map((col, i) => {
+          {history.map((col, i) => {
             const x = COL_X0 + i * COL_W;
             const cx = x + BOX_W / 2;
             return (

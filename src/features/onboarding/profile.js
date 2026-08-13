@@ -74,6 +74,28 @@ export async function consumeFunnelHandoff() {
   return true;
 }
 
+// A NEW run of the funnel is starting (Login → "Create one"), so the previous
+// run's verdict no longer describes anything: its answers are about to be
+// overwritten step by step, and leaving `completed` set would let a run the
+// user abandons halfway seed a stream out of half-filled answers. Clearing the
+// one-shot handoff too is what lets the account created by THIS run be walked
+// into its stream — the flag is only ever set, never unset, by consume.
+//
+// The per-user `streams` ledger deliberately survives: it maps accounts to
+// streams already delivered, which a new run says nothing about.
+export async function resetFunnelRun() {
+  const p = await loadOnboardingProfile();
+  if (!p) return;
+  try {
+    await saveOnboardingProfile({
+      ...p,
+      completed: false,
+      signedUpInFunnel: false,
+      funnelHandoffDone: false,
+    });
+  } catch {}
+}
+
 // One in-flight promise per user so a screen focus racing the onboarding
 // signup can't create the stream twice.
 const inFlight = new Map();

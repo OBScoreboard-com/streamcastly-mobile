@@ -2,6 +2,8 @@ import {
   deriveNotice,
   resolveNotice,
   MANUAL_NOTICES,
+  manualNotices,
+  breakPointLabel,
 } from '../../src/features/streaming/scoring/notice';
 import {overlayStackHash} from '../../src/features/streaming/overlays/stackHash';
 
@@ -15,8 +17,12 @@ describe('deriveNotice — what the match implies', () => {
     expect(deriveNotice({criticalPoint: {type: 'matchPoint'}})).toBe('Match Point');
     expect(deriveNotice({criticalPoint: {type: 'goldenPoint'}})).toBe('Golden Point');
     expect(deriveNotice({criticalPoint: {type: 'starPoint'}})).toBe('Star Point');
-    // The web spells this one as a single word.
+    // The two sports spell this one differently on the web and mobile follows:
+    // padel's engine emits 'Breakpoint', the rewritten tennis engine emits
+    // 'Break Point' to match the wording its remote's button already used.
     expect(deriveNotice({criticalPoint: {type: 'breakPoint'}})).toBe('Breakpoint');
+    expect(deriveNotice({criticalPoint: {type: 'breakPoint'}, sport: 'padel'})).toBe('Breakpoint');
+    expect(deriveNotice({criticalPoint: {type: 'breakPoint'}, sport: 'tennis'})).toBe('Break Point');
   });
 
   test('the middle tier follows the sport — sets for tennis, games for rally', () => {
@@ -81,6 +87,12 @@ describe('resolveNotice — what actually goes on air', () => {
   test('the manual options are the ones the web remotes offer', () => {
     expect(MANUAL_NOTICES).toContain('Tiebreak');
     expect(MANUAL_NOTICES).toContain('Match Point');
+    // The manual chips must use the same spelling the engine would, or the
+    // operator's pick reads differently from the banner it replaces.
+    expect(manualNotices('tennis')).toContain('Break Point');
+    expect(manualNotices('tennis')).not.toContain('Breakpoint');
+    expect(manualNotices('padel')).toContain('Breakpoint');
+    expect(breakPointLabel('badminton')).toBe('Breakpoint');
   });
 });
 

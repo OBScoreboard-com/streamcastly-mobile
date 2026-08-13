@@ -18,7 +18,6 @@ import {Crest, mergeColors} from './webBoardKit';
  */
 const VIEWBOX_W = 458.99;
 const VIEWBOX_H = 92.48;
-const ASPECT = VIEWBOX_W / VIEWBOX_H;
 
 const FONT = resolveFontFamily('Roboto-Medium');
 const TEXT_SIZE = 25.54;
@@ -82,6 +81,9 @@ const PickleballGreen = forwardRef(function PickleballGreen(
     teamA = 'Player A',
     teamB = 'Player B',
     sets = [],
+    // Sport-shaped score boxes; see scoring/index.js#scoreCells.
+    cells: boxes = [],
+    boxModel = 'perGame',
     servingTeam = null,
     flagA = null,
     flagB = null,
@@ -95,7 +97,6 @@ const PickleballGreen = forwardRef(function PickleballGreen(
   },
   ref,
 ) {
-  const height = width / ASPECT;
   const c = mergeColors(DEFAULT_COLORS, colors);
 
   // The web's fallback chain — these four default to the board colour.
@@ -103,7 +104,15 @@ const PickleballGreen = forwardRef(function PickleballGreen(
   const playerBBackground = c.c12 ?? c.c3;
   const gameInactiveBackground = c.c7 ?? c.c3;
 
-  const cells = sets && sets.length ? sets : [{a: 0, b: 0, current: true}];
+  // Sport-shaped box list; `sets` is the fallback for callers predating it.
+  const cells = boxes && boxes.length ? boxes : sets && sets.length ? sets : [{a: 0, b: 0}];
+  // The art's own viewBox holds only as many score boxes as the web's layout
+  // was drawn for, and the web simply lets extras overflow (`overflow: visible`
+  // on the <svg>). react-native-svg CLIPS to the viewBox instead, so a long
+  // format would silently lose its right-most box — grow the box rather than
+  // drop the score.
+  const vbWidth = Math.max(VIEWBOX_W, COL_X0 + COL_STEP * (cells.length - 1) + COL_W);
+  const height = (width * VIEWBOX_H) / vbWidth;
   const noticeVisible = showNotice && !!notice;
 
   // The art condenses its text to 96% width; matched here.
@@ -124,7 +133,7 @@ const PickleballGreen = forwardRef(function PickleballGreen(
   return (
     <AnimatedEntrance enabled={animated} from="left" style={{width, height}}>
       <View ref={ref} style={{width, height}} collapsable={false}>
-        <Svg width={width} height={height} viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}>
+        <Svg width={width} height={height} viewBox={`0 0 ${vbWidth} ${VIEWBOX_H}`}>
           {noticeVisible ? (
             <>
               <Path d="M0 0h122.89v18.91H0z" fill={c.c1} />
@@ -148,23 +157,29 @@ const PickleballGreen = forwardRef(function PickleballGreen(
             <Ellipse cx={262.04} cy={servingTeam === 'A' ? 39.98 : 74} rx={3.17} ry={3.47} fill={c.c10} />
           ) : null}
 
-          {/* One column per game — the live one takes the active colour */}
+          {/* One column per box. The web fills the FINISHED boxes with the
+              active colour and leaves the live one inactive (`useActive =
+              number < gameNumber`), plus a divider on the active ones only.
+              Mobile had this inverted — it accented the live box — so a
+              completed game and the one in progress swapped appearances. */}
           {cells.map((col, i) => {
-            const live = i === cells.length - 1;
+            const done = i < cells.length - 1;
             return (
               <React.Fragment key={i}>
                 <Path
                   d={`M${COL_X0 + i * COL_STEP} 18.91h${COL_W}v73.57h-${COL_W}z`}
-                  fill={live ? c.c6 : gameInactiveBackground}
+                  fill={done ? c.c6 : gameInactiveBackground}
                 />
                 {text(293 + i * COL_STEP, 48.29, c.c8, col.a, TEXT_SIZE, 'middle')}
                 {text(293 + i * COL_STEP, 82, c.c8, col.b, TEXT_SIZE, 'middle')}
-                <Path
-                  d={`M${312.37 + i * COL_STEP} 23.83V86.7`}
-                  stroke={c.c3}
-                  strokeWidth={0.5}
-                  fill="none"
-                />
+                {done ? (
+                  <Path
+                    d={`M${312.37 + i * COL_STEP} 23.83V86.7`}
+                    stroke={c.c3}
+                    strokeWidth={0.5}
+                    fill="none"
+                  />
+                ) : null}
               </React.Fragment>
             );
           })}

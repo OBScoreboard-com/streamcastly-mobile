@@ -191,6 +191,27 @@ export function setWhiteBalance(mode) {
  * Resolves to null on binaries that predate the call, so callers must have a
  * fallback rather than assuming a shape.
  */
+/**
+ * Is the system auto-rotate lock on? `true` | `false` | `null` (unknown).
+ *
+ * THREE ANSWERS, NOT TWO, and the third one matters. Android reads the real
+ * setting flag. iOS has no public API for the Control Centre rotation lock, so
+ * it resolves null — a caller that treats null as `false` will tell someone
+ * with the lock ON that it is off, and one that treats it as `true` will tell
+ * everyone on iOS to go change a setting they may never have touched.
+ *
+ * Nothing in the app DEPENDS on this: the orientation sensing reads the
+ * accelerometer directly and works through the lock on both platforms. It is
+ * here purely so the viewfinder can explain the lock to someone who turned
+ * their phone and expected the screen to turn with it.
+ */
+export function isRotationLocked() {
+  if (!StreamingModule || !StreamingModule.isRotationLocked) {
+    return Promise.resolve(null);
+  }
+  return StreamingModule.isRotationLocked().catch(() => null);
+}
+
 export function getCameraCapabilities() {
   if (!StreamingModule || !StreamingModule.getCameraCapabilities) {
     return Promise.resolve(null);
@@ -271,6 +292,7 @@ export default {
   setFocusMode,
   setWhiteBalance,
   getCameraCapabilities,
+  isRotationLocked,
   getDeviceStatus,
   startDeviceOrientationUpdates,
   stopDeviceOrientationUpdates,

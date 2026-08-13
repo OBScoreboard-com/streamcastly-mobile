@@ -36,6 +36,21 @@ function webDefault(file, key) {
   return m[1].startsWith("'") ? m[1].slice(1, -1) : Number(m[1]);
 }
 
+/**
+ * A default out of the web STORE's initial state (stores/scoreboard.ts).
+ *
+ * The rule package's `initial<Sport>State` objects are not always what the app
+ * runs on: the store passes its own literals into every engine, so where the two
+ * disagree the store is the one that reaches a broadcast.
+ */
+const WEB_STORE = path.join(__dirname, '../../../OBScoreboard_Frontend/stores/scoreboard.ts');
+function storeDefault(key) {
+  const src = fs.readFileSync(WEB_STORE, 'utf8');
+  const m = src.match(new RegExp(`^\\s*${key}:\\s*(\\d+|'[a-z]+')\\s*,`, 'm'));
+  if (!m) throw new Error(`no store default for ${key}`);
+  return m[1].startsWith("'") ? m[1].slice(1, -1) : Number(m[1]);
+}
+
 // The web states a match length as bestOfGames; mobile stores what it takes to
 // WIN. Same rule, different spelling — convert rather than assert equality.
 const toWin = bestOf => Math.ceil(bestOf / 2);
@@ -77,10 +92,14 @@ d('the five sports are registered with the web’s rules', () => {
   test('table tennis', () => {
     const c = SPORTS.tabletennis.config;
     expect(c.pointsToWin).toBe(webDefault('pingpong', 'firstToPoints'));
-    // The one that would be easy to get wrong: the web plays best-of-FIVE
-    // here, unlike badminton and pickleball.
-    expect(c.gamesToWin).toBe(toWin(webDefault('pingpong', 'bestOfGames')));
-    expect(c.gamesToWin).toBe(3);
+    // MATCH LENGTH IS THE STORE'S, NOT THE PACKAGE'S. `initialPingPongState`
+    // says bestOfGames: 5, and mobile copied it — but nothing on the web ever
+    // reads that object: stores/scoreboard.ts builds a legacy-only literal and
+    // passes `state.bestOfGames`, which app/(home)/overlay-form.tsx leaves unset
+    // for PingPong, so it takes the store's own default of 3. Mobile therefore
+    // ran table tennis two games longer than the web did.
+    expect(c.gamesToWin).toBe(toWin(storeDefault('bestOfGames')));
+    expect(c.gamesToWin).toBe(2);
     expect(c.serveMode).toBe('alternate');
     expect(c.serveEvery).toBe(2);
   });

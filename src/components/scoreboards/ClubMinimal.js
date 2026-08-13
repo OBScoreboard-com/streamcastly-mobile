@@ -1,7 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Svg, {Rect, Text as SvgText, Circle} from 'react-native-svg';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from '../overlays/overlayFonts';
 
 /**
  * ClubMinimal — light, soft padel-club look. White card with green accents,
@@ -10,7 +10,7 @@ import {FONT_FAMILY} from '../../theme/fonts';
 const VIEWBOX_W = 540;
 const VIEWBOX_H = 110;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
-const FONT = FONT_FAMILY;
+const FONT = BROADCAST_BODY;
 
 const NAME_MAX_WIDTH = 320;
 const NAME_SQUEEZE_AT = 18;

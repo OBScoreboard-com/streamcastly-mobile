@@ -16,6 +16,15 @@ import * as rallyPoint from './rallyPoint';
 //   set) vs 'points' for rally-point (points in the current game).
 // hasPointsPill: tennis-style shows a separate current-game point pill
 //   (15/30/40/Ad); rally-point's live score already is the last column.
+// boxModel: how many SCORE BOXES a per-frame board (the Pickleball family:
+//   Snow Blue Tier / Aqua Slate / Red Classic) draws, and what each one holds.
+//   The web drives those boards straight off its `tennisCurrentScore` array,
+//   whose shape differs per sport, so mobile has to name the shape explicitly:
+//     'frames'     padel/tennis — [finished sets…][current set games][live point]
+//     'perGame'    badminton/pickleball — one box per game (finished + live)
+//     'wonAndLive' table tennis — exactly two: [games won][live points]
+//   See toBoard#cells. Getting this wrong is not cosmetic: with 'perGame' a
+//   padel board never shows 15/30/40 at all, which is what mobile shipped.
 /**
  * `defaultScoreboardId` is the board a new stream of that sport gets, and the
  * seed for a fresh overlay stack. Every one is a PORTED WEB BOARD — the web
@@ -33,6 +42,7 @@ export const SPORTS = {
     config: {pointMode: 'standard', goldenPoint: false, setsToWin: 2, firstToGames: 6, tiebreakTo: 7},
     currentField: 'games',
     hasPointsPill: true,
+    boxModel: 'frames',
     columnLabel: 'Set',
     defaultScoreboardId: 'snow-blue-tier',
   },
@@ -45,6 +55,7 @@ export const SPORTS = {
     config: {pointMode: 'standard', goldenPoint: false, setsToWin: 2, firstToGames: 6, tiebreakTo: 7},
     currentField: 'games',
     hasPointsPill: true,
+    boxModel: 'frames',
     columnLabel: 'Set',
     defaultScoreboardId: 'tennis-blue',
   },
@@ -57,6 +68,7 @@ export const SPORTS = {
     config: {pointsToWin: 21, winBy: 2, capOffset: 9, gamesToWin: 2, serveMode: 'rally'},
     currentField: 'points',
     hasPointsPill: false,
+    boxModel: 'perGame',
     columnLabel: 'Game',
     defaultScoreboardId: 'badminton-1',
   },
@@ -77,6 +89,7 @@ export const SPORTS = {
     },
     currentField: 'points',
     hasPointsPill: false,
+    boxModel: 'perGame',
     columnLabel: 'Game',
     defaultScoreboardId: 'snow-blue-tier',
   },
@@ -88,13 +101,21 @@ export const SPORTS = {
       pointsToWin: 11,
       winBy: 2,
       cap: null,
-      // Best-of-5 (first to 3), matching the web's ping-pong default.
-      gamesToWin: 3,
+      // Best-of-3 (first to 2). The web's ping-pong game is created by
+      // app/(home)/overlay-form.tsx, which does NOT set bestOfGames, so it takes
+      // the store default of 3 — `initialPingPongState`'s bestOfGames: 5 in
+      // scoreboard-core is dead, because the store passes its own value in.
+      // Mobile shipped 3 (best-of-5) and ended table-tennis matches two games
+      // later than the web.
+      gamesToWin: 2,
       serveMode: 'alternate',
       serveEvery: 2,
     },
     currentField: 'points',
     hasPointsPill: false,
+    // The web's Pickleball-family boards render ping pong as exactly two boxes —
+    // games won, then the live points — not one box per game.
+    boxModel: 'wonAndLive',
     columnLabel: 'Game',
     defaultScoreboardId: 'snow-blue-tier',
   },
@@ -151,9 +172,11 @@ const FORMAT_CONTROLS = {
     {key: 'tiebreak', label: 'Set Decider', options: [true, false]},
     {key: 'tiebreakTo', label: 'Tiebreak Points Game', options: [5, 7, 10]},
   ],
-  badminton: [{key: 'pointsToWin', label: 'First To Points', options: [11, 15, 21]}],
-  pickleball: [{key: 'pointsToWin', label: 'First To Points', options: [11, 15, 21]}],
-  tabletennis: [{key: 'pointsToWin', label: 'First To Points', options: [11, 21]}],
+  // Option sets are the web's own (lib/_settings/badminton.tsx and
+  // lib/_settings/pickleball.tsx, which ping pong re-exports as its own panel).
+  badminton: [{key: 'pointsToWin', label: 'First To Points', options: [11, 15, 21, 25]}],
+  pickleball: [{key: 'pointsToWin', label: 'First To Points', options: [11, 15, 19, 21, 25]}],
+  tabletennis: [{key: 'pointsToWin', label: 'First To Points', options: [11, 15, 19, 21, 25]}],
 };
 
 const OPTION_LABEL = {
@@ -230,6 +253,8 @@ export function scoringOverrides({scoringConfig, goldenPoint, setsToWin} = {}, s
  * consume:
  *   {
  *     columns: [{a, b, current?}]   set/game scores; last entry is in-progress
+ *     cells:   [{a, b}]             the score BOXES a per-frame board draws
+ *     boxModel                      which of the three box shapes `cells` is
  *     points:  {pointsA, pointsB} | null   current-game point pill (tennis only)
  *     won:     {a, b}              match units (sets/games) won
  *     servingTeam, matchOver, winner
@@ -240,12 +265,22 @@ export function toBoard(sportId, state, config) {
   const display = meta.engine.displayPoints(state, config);
   const currentA = meta.currentField === 'games' ? state.gamesA : state.pointsA;
   const currentB = meta.currentField === 'games' ? state.gamesB : state.pointsB;
-  const columns = [
-    ...(state.setHistory || []).map(s => ({a: s.gamesA, b: s.gamesB})),
-    {a: currentA, b: currentB, current: true},
-  ];
+  const history = (state.setHistory || []).map(s => ({a: s.gamesA, b: s.gamesB}));
+  // A DECIDED match has nothing in progress. Both engines close the match by
+  // pushing the deciding set/game onto setHistory *and* leaving its final score
+  // in the live fields, so appending the in-progress column here repeated the
+  // last column — a padel board ended a match showing 6-4 6-3 6-3, and a
+  // pickleball board grew a duplicate final game. The web drops its live frame
+  // at exactly this point (padel pops both trailing frames; the rally engines
+  // never push a fresh one for the deciding game).
+  const columns =
+    state.matchOver && history.length
+      ? history
+      : [...history, {a: currentA, b: currentB, current: true}];
   return {
     columns,
+    cells: scoreCells(meta, state, display, columns),
+    boxModel: meta.boxModel || 'perGame',
     points: meta.hasPointsPill ? display : null,
     won: {a: state.setsA, b: state.setsB},
     // Best-of length of the match. Boards that reserve a column per possible
@@ -256,6 +291,58 @@ export function toBoard(sportId, state, config) {
     matchOver: state.matchOver,
     winner: state.winner,
   };
+}
+
+/**
+ * A plausible mid-match score for the EDITING previews (Home tiles, Stream
+ * Detail, the template wizard), as `{board, display, score}` ready to spread
+ * into an OverlayStackCanvas context.
+ *
+ * Built by running the sport's own engine config through {@link toBoard} rather
+ * than hand-writing a board literal, which is what those three screens used to
+ * do — identically, and always tennis-shaped, so a badminton or table-tennis
+ * stream previewed with a box layout its live board would never produce.
+ */
+export function sampleScoreContext(sportId = DEFAULT_SPORT) {
+  const meta = getSport(sportId);
+  const config = meta.engine.defaultConfig(meta.config);
+  const base = meta.engine.createInitialState(config);
+  const state =
+    meta.currentField === 'games'
+      ? {...base, setHistory: [{gamesA: 6, gamesB: 4}], gamesA: 3, gamesB: 2, pointsA: 3, pointsB: 2, setsA: 1, setsB: 0, servingTeam: 'A'}
+      : {...base, setHistory: [{gamesA: 21, gamesB: 19}], pointsA: 11, pointsB: 8, setsA: 1, setsB: 0, servingTeam: 'A'};
+  const board = toBoard(sportId, state, config);
+  return {board, display: meta.engine.displayPoints(state, config), score: state};
+}
+
+/**
+ * The score BOXES a per-frame board draws, in the web's left-to-right order.
+ *
+ * This is the mobile equivalent of the web's `tennisCurrentScore` array, which
+ * the Pickleball-family boards map over one-box-per-entry. Its shape is
+ * per-sport (see `boxModel` at the top of this file), and `columns` alone can't
+ * stand in for it: `columns` stops at the current SET, so a padel board built
+ * from it never had anywhere to put 15/30/40.
+ */
+function scoreCells(meta, state, display, columns) {
+  switch (meta.boxModel) {
+    // Ping pong: the web hands these boards `legs` and the raw point pair, so
+    // it is always two boxes however many games have been played.
+    case 'wonAndLive':
+      return [
+        {a: state.setsA, b: state.setsB},
+        {a: display.pointsA, b: display.pointsB},
+      ];
+    // Padel/tennis: the web's frame list is [finished sets…, current set, current
+    // game], and it pops the last two when the match ends.
+    case 'frames':
+      return state.matchOver
+        ? columns
+        : [...columns, {a: display.pointsA, b: display.pointsB}];
+    // Badminton/pickleball: one frame per game, the last being the live one.
+    default:
+      return columns;
+  }
 }
 
 /** best-of N from whichever "units to win" key the sport's engine uses. */

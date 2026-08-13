@@ -20,7 +20,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OverlayStackCanvas } from '../streaming/overlays';
 import grassBg from '../../assets/images/padel-court-grass.jpg';
-import { getSport } from '../streaming/scoring';
+import { getSport, sampleScoreContext } from '../streaming/scoring';
 import { listTemplates, deleteTemplate, subscribeTemplates, updateTemplate } from './data';
 import { ensureOnboardingStream, consumeFunnelHandoff } from '../onboarding/profile';
 import { useAuth } from '../auth/AuthContext';
@@ -32,8 +32,7 @@ import {
   Screen,
   ScreenHeader,
   Card,
-  Chip,
-  ChipRow,
+  FrostedPanel,
   EmptyState,
   Button,
   IconButton,
@@ -44,6 +43,8 @@ import {
   EditIcon,
   TrashIcon,
   ChevronRightIcon,
+  ChevronDownIcon,
+  CheckIcon,
   TextField,
   SectionLabel,
   CloseIcon,
@@ -203,7 +204,8 @@ export default function TemplatesScreen({ navigation }) {
     ]);
   }, []);
 
-  // Counts per status drive the tab labels; `visible` is the filtered list.
+  // Counts per status, shown against each option in the filter sheet;
+  // `visible` is the filtered list.
   const counts = useMemo(() => {
     const c = { all: templates.length, live: 0, draft: 0, previous: 0 };
     for (const tpl of templates) {
@@ -230,16 +232,18 @@ export default function TemplatesScreen({ navigation }) {
   const { width: winW } = useWindowDimensions();
   const cardW = winW - 40; // list padding 20 each side
 
-  // One stream leads the page and the rest are compact rows. The list used to
-  // be N identical full-width cards, which meant a stream going out right now
-  // and a draft from six months ago carried exactly the same visual weight —
-  // perfectly even lists are the thing that reads as generated. A live stream
-  // takes the lead slot if there is one; otherwise the most recent does.
-  const [featured, rest] = useMemo(() => {
-    if (!visible.length) return [null, []];
+  // EVERY stream opens as a full card with its own overlay preview — the whole
+  // point of the band is seeing what each stream will put on air, and only the
+  // lead one used to get it while the rest collapsed to name-and-badge rows.
+  //
+  // The list still is not perfectly even (see the note in CLAUDE.md about
+  // uniform lists): a live stream sorts to the front and takes the raised
+  // level-2 treatment, and everything behind it sits a level flatter.
+  const ordered = useMemo(() => {
+    if (!visible.length) return [];
     const liveIdx = visible.findIndex(x => (x.status || 'draft') === 'live');
-    const lead = liveIdx >= 0 ? liveIdx : 0;
-    return [visible[lead], visible.filter((_, i) => i !== lead)];
+    if (liveIdx <= 0) return visible;
+    return [visible[liveIdx], ...visible.filter((_, i) => i !== liveIdx)];
   }, [visible]);
 
   // Plan gate for creating streams. At the limit → upsell into the paywall.
@@ -259,12 +263,44 @@ export default function TemplatesScreen({ navigation }) {
     return true;
   }, [plan, templates.length, navigation]);
 
+  // Status filter — a header dropdown rather than a row of chips. Four chips
+  // sat permanently between the title and the first card, spending a full band
+  // of vertical space on a control that is set once and rarely changed; the
+  // dropdown states the current filter in the same space the header already
+  // occupies and puts the choice in a sheet.
+  const [filterOpen, setFilterOpen] = useState(false);
+  const activeTab = STATUS_TABS.find(x => x.id === statusFilter) ?? STATUS_TABS[0];
+
   const headerRight = (
-    <IconButton
-      icon={<PlusIcon color={t.text} />}
-      accessibilityLabel="New stream"
-      onPress={() => guardCreate() && navigation.navigate('TemplateEditor')}
-    />
+    <>
+      {templates.length > 0 ? (
+        <TouchableOpacity
+          onPress={() => setFilterOpen(true)}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={`Filter: ${activeTab.label}. Change filter`}
+          style={[
+            styles.filterBtn,
+            { backgroundColor: t.surfaceMuted, borderColor: t.hairline },
+            statusFilter !== 'all' && { borderColor: t.accent },
+          ]}>
+          <Text
+            style={[
+              styles.filterBtnLabel,
+              { color: statusFilter === 'all' ? t.textMuted : t.accent },
+            ]}
+            numberOfLines={1}>
+            {activeTab.label}
+          </Text>
+          <ChevronDownIcon size={15} color={t.textFaint} />
+        </TouchableOpacity>
+      ) : null}
+      <IconButton
+        icon={<PlusIcon color={t.text} />}
+        accessibilityLabel="New stream"
+        onPress={() => guardCreate() && navigation.navigate('TemplateEditor')}
+      />
+    </>
   );
 
   return (
@@ -275,21 +311,6 @@ export default function TemplatesScreen({ navigation }) {
         subtitle="Create a stream, add overlays, go live."
         right={headerRight}
       />
-
-      {!loading && templates.length > 0 ? (
-        <View style={styles.tabsWrap}>
-          <ChipRow style={styles.tabs}>
-            {STATUS_TABS.map(tab => (
-              <Chip
-                key={tab.id}
-                label={`${tab.label} (${counts[tab.id] ?? 0})`}
-                active={statusFilter === tab.id}
-                onPress={() => setStatusFilter(tab.id)}
-              />
-            ))}
-          </ChipRow>
-        </View>
-      ) : null}
 
       {loading ? (
         <View style={styles.loadingWrap}>
@@ -333,34 +354,19 @@ export default function TemplatesScreen({ navigation }) {
               </Text>
             </View>
           ) : null}
-          {featured ? (
-            <Reveal>
+          {ordered.map((tpl, i) => (
+            <Reveal key={tpl.id} delay={Math.min(i, 6) * 45}>
               <StreamCard
-                tpl={featured}
+                tpl={tpl}
                 t={t}
                 width={cardW}
+                lead={i === 0}
                 statusBadgeColor={statusBadgeColor}
-                onOpen={() => handleUseTemplate(featured)}
-                onMenu={() => setMenuTpl(featured)}
+                onOpen={() => handleUseTemplate(tpl)}
+                onMenu={() => setMenuTpl(tpl)}
               />
             </Reveal>
-          ) : null}
-
-          {rest.length ? (
-            <View style={styles.rows}>
-              {rest.map((tpl, i) => (
-                <Reveal key={tpl.id} delay={Math.min(i, 6) * 45}>
-                  <StreamRow
-                    tpl={tpl}
-                    t={t}
-                    statusBadgeColor={statusBadgeColor}
-                    onOpen={() => handleUseTemplate(tpl)}
-                    onMenu={() => setMenuTpl(tpl)}
-                  />
-                </Reveal>
-              ))}
-            </View>
-          ) : null}
+          ))}
           {/* <Button
             variant="secondary"
             label="Quick start (don't save)"
@@ -369,6 +375,18 @@ export default function TemplatesScreen({ navigation }) {
           /> */}
         </ScrollView>
       )}
+
+      <FilterSheet
+        visible={filterOpen}
+        t={t}
+        counts={counts}
+        selected={statusFilter}
+        onSelect={id => {
+          setStatusFilter(id);
+          setFilterOpen(false);
+        }}
+        onClose={() => setFilterOpen(false)}
+      />
 
       <EditStreamModal
         tpl={editTpl}
@@ -402,7 +420,7 @@ export default function TemplatesScreen({ navigation }) {
 // Stream card: a broadcast-style preview band showing this stream's REAL
 // overlay stack (the exact layers built in Stream Detail), then the matchup
 // and settings. Tapping opens it; the footer holds open/edit/delete.
-function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
+function StreamCard({ tpl, t, width, lead = false, statusBadgeColor, onOpen, onMenu }) {
   const isCommonTpl = tpl.streamType === 'common';
 
   // Same compositor the hub preview and the burn-in pipeline use, so the card
@@ -415,12 +433,9 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
   );
   const previewContext = useMemo(
     () => ({
-      board: {
-        columns: [{ a: 6, b: 4 }, { a: 3, b: 2, current: true }],
-        points: { pointsA: '40', pointsB: '30' },
-      },
-      display: { pointsA: '40', pointsB: '30' },
-      score: { gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A' },
+      // Sample score straight from the sport's own engine, so the preview's
+      // score boxes are the ones the live board will actually draw.
+      ...sampleScoreContext(tpl.sport),
       teamA: tpl.teamA || 'Team A',
       teamB: tpl.teamB || 'Team B',
       flagA: tpl.flagA,
@@ -457,10 +472,18 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
   return (
     <Card
       padded={false}
-      level={2}
+      // Level 2 is for the single most important thing on a screen, so only the
+      // lead card gets it; the rest sit flush at level 1 on the plain surface.
+      // Handing a whole list level 2 is how a screen ends up with a shadow on
+      // everything and hierarchy from none of it.
+      level={lead ? 2 : 1}
       style={[
         styles.card,
-        { backgroundColor: t.elevated, borderColor: t.hairline, shadowColor: t.shadow },
+        {
+          backgroundColor: lead ? t.elevated : t.surface,
+          borderColor: t.hairline,
+          shadowColor: t.shadow,
+        },
         isLive && { borderColor: t.danger },
       ]}>
       <TouchableOpacity activeOpacity={0.85} onPress={onOpen}>
@@ -546,84 +569,92 @@ function StreamCard({ tpl, t, width, statusBadgeColor, onOpen, onMenu }) {
   );
 }
 
-// Everything below the lead card. Deliberately a different SHAPE, not a
-// smaller copy of the card: no preview band, no dividers, one line of meta.
-// The point of the split is that you can tell at a glance which stream the
-// page is about.
-function StreamRow({ tpl, t, statusBadgeColor, onOpen, onMenu }) {
-  const isCommonTpl = tpl.streamType === 'common';
-  const status = STATUS_META[tpl.status];
-  const meta = isCommonTpl
-    ? 'Common stream'
-    : [tpl.teamA, tpl.teamB].filter(Boolean).join(' vs ') ||
-      getSport(tpl.sport)?.label ||
-      'No teams yet';
+// Status filter sheet, opened from the header dropdown. Same slide-up panel as
+// the ⋯ menu below (grabber, title row, close) so the screen has ONE sheet
+// idiom rather than a second, subtly different one.
+//
+// Every option is listed with its count — including the empty ones, greyed but
+// still selectable. Hiding a zero would make the sheet's contents change shape
+// between openings, and "Live (0)" is itself the answer to "is anything live?".
+function FilterSheet({ visible, t, counts, selected, onSelect, onClose }) {
+  const insets = useSafeAreaInsets();
+  if (!visible) return null;
 
   return (
-    <Card padded={false} level={0} style={styles.row}>
-      <TouchableOpacity activeOpacity={0.75} onPress={onOpen} style={styles.rowInner}>
-        <View style={styles.rowCrests}>
-          <RowCrest name={tpl.teamA} logo={tpl.teamALogoUrl} color={tpl.teamAColor} t={t} />
-          <RowCrest
-            name={tpl.teamB}
-            logo={tpl.teamBLogoUrl}
-            color={tpl.teamBColor}
-            t={t}
-            style={styles.rowCrestBack}
-          />
+    <Modal
+      visible
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+      <View style={styles.sheetFill}>
+        <Pressable
+          style={[StyleSheet.absoluteFill, { backgroundColor: t.overlay }]}
+          onPress={onClose}
+          accessibilityLabel="Dismiss"
+        />
+        <View style={styles.sheetKav} pointerEvents="box-none">
+          <FrostedPanel
+            style={[
+              styles.sheetPanel,
+              {
+                borderColor: t.hairline,
+                paddingBottom: insets.bottom + 16,
+              },
+            ]}>
+            <View style={[styles.sheetGrabber, { backgroundColor: t.border }]} />
+            <View style={styles.sheetTitleRow}>
+              <Text style={[styles.sheetTitle, { color: t.text }]}>Show</Text>
+              <TouchableOpacity
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={[styles.sheetClose, { backgroundColor: t.surfaceMuted, borderColor: t.hairline }]}>
+                <CloseIcon size={17} color={t.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.menuRows}>
+              {STATUS_TABS.map(tab => {
+                const on = selected === tab.id;
+                const n = counts[tab.id] ?? 0;
+                return (
+                  <TouchableOpacity
+                    key={tab.id}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => onSelect(tab.id)}
+                    style={[
+                      styles.filterRow,
+                      { backgroundColor: t.surfaceMuted, borderColor: on ? t.accent : t.hairline },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.filterRowLabel,
+                        { color: n === 0 && !on ? t.textFaint : t.text },
+                      ]}>
+                      {tab.label}
+                    </Text>
+                    <Text style={[styles.filterRowCount, { color: t.textSubtle }]}>{n}</Text>
+                    {on ? <CheckIcon size={18} color={t.accent} /> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </FrostedPanel>
         </View>
-
-        <View style={styles.rowText}>
-          <Text style={[styles.rowName, { color: t.text }]} numberOfLines={1}>
-            {tpl.name}
-          </Text>
-          <Text style={[styles.rowMeta, { color: t.textFaint }]} numberOfLines={1}>
-            {meta}
-          </Text>
-        </View>
-
-        {status && tpl.status !== 'draft' ? (
-          <View
-            style={[styles.rowDot, { backgroundColor: statusBadgeColor(status.tone) }]}
-          />
-        ) : null}
-
-        <TouchableOpacity
-          onPress={onMenu}
-          accessibilityRole="button"
-          accessibilityLabel="Stream options"
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-          <MoreIcon size={17} color={t.textFaint} />
-        </TouchableOpacity>
-      </TouchableOpacity>
-    </Card>
+      </View>
+    </Modal>
   );
 }
 
-// Small crest used in the compact rows — the two overlap slightly, which reads
-// as "a fixture" without spelling out A-versus-B again.
-function RowCrest({ name, logo, color, t, style }) {
-  if (logo) {
-    return (
-      <Image source={{ uri: logo }} style={[styles.rowCrest, { borderColor: t.surface }, style]} />
-    );
-  }
-  return (
-    <View
-      style={[
-        styles.rowCrest,
-        styles.teamCrestMono,
-        { backgroundColor: color || t.surfaceMuted, borderColor: t.surface },
-        style,
-      ]}>
-      {!color ? (
-        <Text style={[styles.rowCrestInitial, { color: t.textSubtle }]}>
-          {(name || '?').trim().charAt(0).toUpperCase()}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
+// NOTE: `StreamRow` — the compact one-line row that used to render every
+// stream after the lead card — was removed when the list moved to showing all
+// of them open. It is in git history if a denser mode is ever wanted; the
+// hierarchy it provided now comes from Card `level` instead (see StreamCard).
+// `RowCrest`, the overlapping mini-crest pair it used, went with it.
 
 // One side of the matchup: crest (or colour disc / monogram) above the name.
 function TeamSide({ name, logo, color, t }) {
@@ -707,11 +738,10 @@ function EditStreamModal({ tpl, t, onClose, onSaved }) {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           pointerEvents="box-none"
           style={styles.sheetKav}>
-          <View
+          <FrostedPanel
             style={[
               styles.sheetPanel,
               {
-                backgroundColor: t.elevated,
                 borderColor: t.hairline,
                 paddingBottom: insets.bottom + 16,
               },
@@ -756,7 +786,7 @@ function EditStreamModal({ tpl, t, onClose, onSaved }) {
               loading={busy}
               style={styles.sheetCta}
             />
-          </View>
+          </FrostedPanel>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -810,11 +840,10 @@ function StreamMenuModal({ tpl, t, onClose, onOpen, onEdit, onDelete }) {
           accessibilityLabel="Dismiss"
         />
         <View style={styles.sheetKav} pointerEvents="box-none">
-          <View
+          <FrostedPanel
             style={[
               styles.sheetPanel,
               {
-                backgroundColor: t.elevated,
                 borderColor: t.hairline,
                 paddingBottom: insets.bottom + 16,
               },
@@ -861,7 +890,7 @@ function StreamMenuModal({ tpl, t, onClose, onOpen, onEdit, onDelete }) {
                 </TouchableOpacity>
               ))}
             </View>
-          </View>
+          </FrostedPanel>
         </View>
       </View>
     </Modal>

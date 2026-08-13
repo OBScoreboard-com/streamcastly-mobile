@@ -78,6 +78,30 @@
       "sha1": "f3e44abd6661d5b861e66db22f4f79a6c466cd00"
     },
     {
+      "path": "assets/fonts/LeagueSpartan-Black.ttf",
+      "sha1": "deca51f64e955d898f66fe5788e32230fc60cb71"
+    },
+    {
+      "path": "assets/fonts/LeagueSpartan-Bold.ttf",
+      "sha1": "4c3a3292b9bf68a3e77026969c7b177ccdc417b7"
+    },
+    {
+      "path": "assets/fonts/LeagueSpartan-ExtraBold.ttf",
+      "sha1": "4b7ccc9199a843b726c7731cb9f2e749170a2c4a"
+    },
+    {
+      "path": "assets/fonts/LeagueSpartan-Medium.ttf",
+      "sha1": "dee965a482b5163f7b11c8fdc54a0647ff5b1051"
+    },
+    {
+      "path": "assets/fonts/LeagueSpartan-Regular.ttf",
+      "sha1": "a63bf2543a451b6989e3ce680caa6859afdde6c9"
+    },
+    {
+      "path": "assets/fonts/LeagueSpartan-SemiBold.ttf",
+      "sha1": "f9a34b401333c6b44b0cb6e65e3654237ee9b00d"
+    },
+    {
       "path": "assets/fonts/MIXIVA-DUSTYdemo.otf",
       "sha1": "ad81279b54ff618e30299dd93936411381190de7"
     },

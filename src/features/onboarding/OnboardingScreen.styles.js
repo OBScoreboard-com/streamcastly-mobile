@@ -38,7 +38,6 @@ export default StyleSheet.create({
   // intro hero visuals
   heroWrap: {alignItems: 'center', marginTop: 18, marginBottom: 26},
   heroCenter: {alignItems: 'center', gap: 2},
-  heroGap: {height: 22},
   platRow: {flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 26},
   platChip: {
     width: 52,
@@ -64,16 +63,32 @@ export default StyleSheet.create({
     justifyContent: 'center',
   },
   flowLabel: type.caption,
-  heroLogo: {
-    width: 108,
-    height: 108,
-    borderRadius: 26,
+  // ── Photographic hero (intro steps) ─────────────────────────────────────
+  // No aspectRatio and no fixed height: HeroPhoto sizes it from the WINDOW, so
+  // the picture grows with the device instead of leaving a band of dead space
+  // above it on a tall phone. See the note on that component.
+  // See the note in HeroPhoto: without this the Reveal wrapper hugs its child
+  // under a centring parent and the `100%` below resolves to nothing.
+  heroPhotoReveal: {alignSelf: 'stretch', width: '100%'},
+  heroPhoto: {
+    width: '100%',
+    borderRadius: 24,
+    borderWidth: 1,
+    overflow: 'hidden',
     marginBottom: 24,
-    shadowOpacity: 0.55,
-    shadowRadius: 26,
+    // Neutral shadow, not the accent glow the logo tile used. A photograph
+    // carries its own colour; lighting it from underneath in brand blue is the
+    // kind of thing that reads as a template.
+    shadowOpacity: 0.3,
+    shadowRadius: 22,
     shadowOffset: {width: 0, height: 12},
-    elevation: 14,
+    elevation: 10,
   },
+  heroPhotoImg: {width: '100%', height: '100%'},
+  // Bottom third only. A fade over the whole image would grey the subject;
+  // this just lands the picture on the page.
+  heroPhotoFade: {position: 'absolute', left: 0, right: 0, bottom: 0, height: '38%'},
+
   heroBadge: {
     width: 96,
     height: 96,
@@ -94,6 +109,11 @@ export default StyleSheet.create({
   headline: {...type.hero, fontSize: 33, lineHeight: 36, marginBottom: 10, maxWidth: 560},
   subline: {...type.body, fontSize: 16, lineHeight: 24, maxWidth: 520},
   spacer: {flex: 1, minHeight: 20},
+  // The LEADING spacer on the photo steps. Lighter than the trailing one on
+  // purpose: with equal spacers the block sits dead centre, which reads as
+  // sagging, and the gap lands above the image where it is most visible. Same
+  // reasoning as `lead` below, one step further.
+  spacerTight: {flex: 0.5, minHeight: 8},
   // Deliberately lighter than `spacer` so centred steps sit above the optical
   // centre rather than dead in the middle, which always reads as sagging.
   lead: {flex: 0.85},

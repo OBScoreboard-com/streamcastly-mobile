@@ -15,7 +15,6 @@ import {Crest, mergeColors} from './webBoardKit';
  */
 const VIEWBOX_W = 501.85;
 const VIEWBOX_H = 91.44;
-const ASPECT = VIEWBOX_W / VIEWBOX_H;
 
 const FONT = resolveFontFamily('Roboto-Bold');
 const NAME_SIZE = 19.23;
@@ -73,6 +72,9 @@ const PickleballRed = forwardRef(function PickleballRed(
     teamA = 'Player A',
     teamB = 'Player B',
     sets = [],
+    // Sport-shaped score boxes; see scoring/index.js#scoreCells.
+    cells: boxes = [],
+    boxModel = 'perGame',
     servingTeam = null,
     flagA = null,
     flagB = null,
@@ -86,7 +88,6 @@ const PickleballRed = forwardRef(function PickleballRed(
   },
   ref,
 ) {
-  const height = width / ASPECT;
   const c = mergeColors(DEFAULT_COLORS, colors);
 
   // The web's fallback chain — these default to the board's own near-black.
@@ -96,7 +97,29 @@ const PickleballRed = forwardRef(function PickleballRed(
   const setBoxBackground = c.c8 ?? boardBackground;
   const scoreText = c.c10 ?? boardBackground;
 
-  const cells = sets && sets.length ? sets : [{a: 0, b: 0, current: true}];
+  // Sport-shaped box list; `sets` is the fallback for callers predating it.
+  const cells = boxes && boxes.length ? boxes : sets && sets.length ? sets : [{a: 0, b: 0}];
+  // This board splits its boxes in two: one number sits in the red block, the
+  // rest in the white boxes to its right. WHICH number goes in the red block
+  // depends on the box model, exactly as the web branches on tennisVariant:
+  //   padel / pickleball — the red block holds the LIVE score (last box) and
+  //     the white boxes hold the history, most recent FIRST (the web indexes
+  //     them `tennisCurrentScore[len - number - 1]`, i.e. reversed);
+  //   table tennis — the red block holds GAMES WON (first box) and the single
+  //     white box holds the live points.
+  // Mobile put the live score in the red block for every sport and ran the
+  // history forwards, so a padel board showed its sets in the wrong order and a
+  // table-tennis board showed points where the web shows games.
+  const twoBox = boxModel === 'wonAndLive';
+  const primary = twoBox ? cells[0] : cells[cells.length - 1];
+  const boxesRight = twoBox ? cells.slice(1) : cells.slice(0, -1).reverse();
+  // The art's own viewBox holds only as many score boxes as the web's layout
+  // was drawn for, and the web simply lets extras overflow (`overflow: visible`
+  // on the <svg>). react-native-svg CLIPS to the viewBox instead, so a long
+  // format would silently lose its right-most box — grow the box rather than
+  // drop the score.
+  const vbWidth = Math.max(VIEWBOX_W, BOX_X0 + BOX_STEP * (boxesRight.length - 1) + BOX_W);
+  const height = (width * VIEWBOX_H) / vbWidth;
   const noticeVisible = showNotice && !!notice;
 
   const text = (x, y, fill, value, size = NAME_SIZE, anchor) => (
@@ -108,7 +131,7 @@ const PickleballRed = forwardRef(function PickleballRed(
   return (
     <AnimatedEntrance enabled={animated} from="left" style={{width, height}}>
       <View ref={ref} style={{width, height}} collapsable={false}>
-        <Svg width={width} height={height} viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}>
+        <Svg width={width} height={height} viewBox={`0 0 ${vbWidth} ${VIEWBOX_H}`}>
           {noticeVisible ? (
             <>
               <Path d="M0 1h189.08v22.78H0z" fill={c.c1} />
@@ -141,12 +164,12 @@ const PickleballRed = forwardRef(function PickleballRed(
             />
           ) : null}
 
-          {/* Live rally, in the red block */}
-          {text(366, 47.31, scoreText, cells[cells.length - 1]?.a, NAME_SIZE, 'middle')}
-          {text(366, 81.18, scoreText, cells[cells.length - 1]?.b, NAME_SIZE, 'middle')}
+          {/* The red block */}
+          {text(366, 47.31, scoreText, primary?.a, NAME_SIZE, 'middle')}
+          {text(366, 81.18, scoreText, primary?.b, NAME_SIZE, 'middle')}
 
-          {/* One set box per finished game */}
-          {cells.slice(0, -1).map((col, i) => (
+          {/* White boxes to its right */}
+          {boxesRight.map((col, i) => (
             <React.Fragment key={i}>
               <Rect x={BOX_X0 + BOX_STEP * i} y={22.63} width={BOX_W} height={68.8} fill={setBoxBackground} />
               {text(407.14 + BOX_STEP * i, 47.31, c.c9, col.a, NAME_SIZE, 'middle')}

@@ -1,6 +1,6 @@
 import React from 'react';
 import {Text, Image, StyleSheet} from 'react-native';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 import {SampleCrest, SamplePlayer, SampleSponsor, SampleTournament, sampleFlag} from '../../assets/sample';
 
 /**
@@ -51,7 +51,7 @@ export function TournamentBit({uri, label, size = 72, style}) {
 }
 
 export const bitText = StyleSheet.create({
-  f: {fontFamily: FONT_FAMILY},
+  f: {fontFamily: BROADCAST_BODY},
 });
 
 const bitStyles = StyleSheet.create({

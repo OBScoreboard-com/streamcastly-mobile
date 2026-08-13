@@ -1,6 +1,6 @@
 import React from 'react';
 import {Rect, Image as SvgImage, Text as SvgText} from 'react-native-svg';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 
 /**
  * Shared building blocks for the editable Matchup cards (Bold / Classic / Pro).
@@ -28,7 +28,7 @@ export function MatchupImageSlot({uri, x, y, w, h, rx = 8, seed, ph}) {
         x={x + w / 2}
         y={y + h / 2 + h * 0.16}
         fill={ph.text}
-        fontFamily={FONT_FAMILY}
+        fontFamily={BROADCAST_BODY}
         fontWeight="900"
         fontSize={Math.round(h * 0.42)}
         textAnchor="middle">
@@ -46,7 +46,7 @@ export function MatchupLabel({children, x, y, size, max, weight = '900', fill = 
       x={x}
       y={y}
       fill={fill}
-      fontFamily={FONT_FAMILY}
+      fontFamily={BROADCAST_BODY}
       fontWeight={weight}
       fontSize={size}
       textAnchor="middle"

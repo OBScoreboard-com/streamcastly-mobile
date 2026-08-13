@@ -16,6 +16,12 @@ import {
   StyleSheet,
 } from 'react-native';
 import {useTheme} from '../../theme/ThemeContext';
+import FrostedPanel from './FrostedPanel';
+
+// The panel animates (fade / slide), so it needs the animated flavour. Created
+// at module scope: createAnimatedComponent inside render returns a NEW component
+// type every time, which remounts the subtree on each render.
+const AnimatedFrostedPanel = Animated.createAnimatedComponent(FrostedPanel);
 
 // App-wide center dialog — replaces native Alert.alert with a themed modal.
 //
@@ -170,11 +176,10 @@ function DialogView({current, fade, scale, onDismiss, onNativeDismissed}) {
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <View style={styles.center}>
         <Animated.View style={[StyleSheet.absoluteFill, {backgroundColor: t.overlay, opacity: fade}]} />
-        <Animated.View
+        <AnimatedFrostedPanel
           style={[
             styles.card,
             {
-              backgroundColor: t.elevated,
               borderColor: t.hairline,
               shadowColor: t.shadow,
               opacity: fade,
@@ -188,7 +193,7 @@ function DialogView({current, fade, scale, onDismiss, onNativeDismissed}) {
               <DialogButton key={i} button={b} t={t} row={isRow} onPress={() => press(b)} />
             ))}
           </View>
-        </Animated.View>
+        </AnimatedFrostedPanel>
       </View>
     </Modal>
   );

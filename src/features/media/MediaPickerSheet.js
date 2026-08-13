@@ -23,6 +23,7 @@ import {
 import MediaThumb from './MediaThumb';
 import {listMedia, createMedia, padGrid, MEDIA_CATEGORIES} from './data';
 import styles from './MediaPickerSheet.styles';
+import FrostedPanel from '../../components/ui/FrostedPanel';
 
 const COLS = 3;
 const LIST_MAX_HEIGHT = Math.round(Dimensions.get('window').height * 0.6);
@@ -153,7 +154,7 @@ export default function MediaPickerSheet({
       <TouchableWithoutFeedback onPress={onClose}>
         <View style={[styles.backdrop, {backgroundColor: t.overlay}]}>
           <TouchableWithoutFeedback>
-            <View style={[styles.sheet, {backgroundColor: t.bg}]}>
+            <FrostedPanel style={styles.sheet}>
               <View style={[styles.grabber, {backgroundColor: t.borderStrong}]} />
               <View style={styles.header}>
                 <Text style={[styles.title, {color: t.text}]}>{headerTitle}</Text>
@@ -213,7 +214,7 @@ export default function MediaPickerSheet({
                   }
                 />
               )}
-            </View>
+            </FrostedPanel>
           </TouchableWithoutFeedback>
         </View>
       </TouchableWithoutFeedback>

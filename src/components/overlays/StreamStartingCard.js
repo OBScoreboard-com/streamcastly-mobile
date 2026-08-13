@@ -1,7 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import Svg, {Rect, Defs, LinearGradient, RadialGradient, Stop, Line, Polygon, G} from 'react-native-svg';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 import {AnimatedEntrance, ShimmerSweep} from './anim';
 
 /**
@@ -96,9 +96,9 @@ const styles = StyleSheet.create({
   fill: {...StyleSheet.absoluteFillObject},
   fullBleed: {borderRadius: 0},
   center: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24},
-  title: {color: '#c7d2e8', fontFamily: FONT_FAMILY, fontWeight: '800', letterSpacing: 3, marginBottom: 8},
-  time: {color: '#ffffff', fontFamily: FONT_FAMILY, fontWeight: '900', letterSpacing: 2},
-  note: {color: '#8fa0c0', fontFamily: FONT_FAMILY, fontWeight: '600', letterSpacing: 1, marginTop: 14},
+  title: {color: '#c7d2e8', fontFamily: BROADCAST_BODY, fontWeight: '800', letterSpacing: 3, marginBottom: 8},
+  time: {color: '#ffffff', fontFamily: BROADCAST_BODY, fontWeight: '900', letterSpacing: 2},
+  note: {color: '#8fa0c0', fontFamily: BROADCAST_BODY, fontWeight: '600', letterSpacing: 1, marginTop: 14},
   shimmerClip: {...StyleSheet.absoluteFillObject, overflow: 'hidden'},
 });
 

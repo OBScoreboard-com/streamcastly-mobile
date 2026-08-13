@@ -243,6 +243,14 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
       ? board.columns.map(c => ({a: c.b, b: c.a, current: c.current}))
       : board.columns
     : [];
+  // `cells` is the per-frame box list (see scoring/index.js#scoreCells); it is
+  // NOT the same as `cols` for padel (which gains a live point box) or table
+  // tennis (always two boxes), so it swaps sides separately.
+  const cells = board?.cells
+    ? swap
+      ? board.cells.map(c => ({a: c.b, b: c.a}))
+      : board.cells
+    : [];
 
   const servingTeam = score.servingTeam
     ? score.servingTeam === 'A'
@@ -273,6 +281,8 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
     setsB: swap ? score.setsA : score.setsB,
     servingTeam,
     sets: cols,
+    cells,
+    boxModel: board?.boxModel || 'perGame',
     showPoints: board?.points != null,
     // Match length, for boards that reserve a column per possible game.
     bestOf: board?.bestOf ?? 3,

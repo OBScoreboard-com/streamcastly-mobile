@@ -14,7 +14,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {Switch} from 'react-native';
 import {templatesForSport} from '../../components/scoreboards';
 import {isImageFlag} from '../../components/scoreboards/FlagMark';
-import {SPORT_LIST, getSport, formatControls, formatValue} from '../streaming/scoring';
+import {SPORT_LIST, getSport, formatControls, formatValue, sampleScoreContext} from '../streaming/scoring';
 import {COMMON_OVERLAYS, defaultCommonConfig} from '../../components/overlays';
 import {createTemplate, updateTemplate, getTemplate} from './data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
@@ -81,7 +81,10 @@ const BITRATE_OPTIONS = [
 // (The old two-way Advantage/Golden list is gone — point mode is now one of the
 // sport-driven controls from scoring/index.formatControls, which also offers
 // padel's Star mode.)
-const SETS_OPTIONS = [1, 2, 3].map(n => ({label: `Best of ${n * 2 - 1}`, value: n}));
+// Best of 1/3/5/7 — the web's own padel list (lib/_settings/padel.tsx offers
+// [1, 3, 5, 7]); mobile stopped at best-of-5 and could not reach the longest
+// format the web can be set to.
+const SETS_OPTIONS = [1, 2, 3, 4].map(n => ({label: `Best of ${n * 2 - 1}`, value: n}));
 const PLATFORM_PICKER = [
   {label: 'None', value: null},
   ...PLATFORMS.map(p => ({label: p.label, value: p.id})),
@@ -224,12 +227,9 @@ export default function TemplateEditorScreen({route, navigation}) {
   const previewH = Math.round((previewW * 9) / 16);
   const wizardPreviewContext = useMemo(
     () => ({
-      board: {
-        columns: [{a: 6, b: 4}, {a: 3, b: 2, current: true}],
-        points: {pointsA: '40', pointsB: '30'},
-      },
-      display: {pointsA: '40', pointsB: '30'},
-      score: {gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A'},
+      // Sample score straight from the sport's own engine, so the preview's
+      // score boxes are the ones the live board will actually draw.
+      ...sampleScoreContext(sport),
       teamA: teamA || 'Team A',
       teamB: teamB || 'Team B',
       flagA,
@@ -241,7 +241,7 @@ export default function TemplateEditorScreen({route, navigation}) {
       seedA,
       seedB,
     }),
-    [teamA, teamB, flagA, flagB, teamAColor, teamBColor, teamALogoUrl, teamBLogoUrl, seedA, seedB],
+    [sport, teamA, teamB, flagA, flagB, teamAColor, teamBColor, teamALogoUrl, teamBLogoUrl, seedA, seedB],
   );
 
   const goNext = useCallback(() => {

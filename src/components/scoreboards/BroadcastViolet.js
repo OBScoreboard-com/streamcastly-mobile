@@ -3,7 +3,7 @@ import {View, StyleSheet} from 'react-native';
 import Svg, {Rect, Polygon, Text as SvgText, TSpan} from 'react-native-svg';
 import FlagMark from './FlagMark';
 import {boardCells} from './boardModel';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from '../overlays/overlayFonts';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
 
 /**
@@ -23,7 +23,7 @@ import {AnimatedEntrance, Pulse} from '../overlays/anim';
 const VIEWBOX_W = 591;
 const VIEWBOX_H = 136;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
-const FONT = FONT_FAMILY;
+const FONT = BROADCAST_BODY;
 
 // Colour slots exposed to the overlay inspector (see BroadcastDark for the
 // rationale behind role-named keys).

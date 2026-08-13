@@ -12,7 +12,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import FlagMark from './FlagMark';
-import { FONT_FAMILY } from '../../theme/fonts';
+import {BROADCAST_BODY} from '../overlays/overlayFonts';
 import { AnimatedEntrance, Pulse } from '../overlays/anim';
 
 /**
@@ -31,7 +31,7 @@ import { AnimatedEntrance, Pulse } from '../overlays/anim';
 const VIEWBOX_W = 620;
 const VIEWBOX_H = 150;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
-const FONT = FONT_FAMILY;
+const FONT = BROADCAST_BODY;
 
 const PAD = 8;
 const ROW_GAP = 4;

@@ -19,6 +19,11 @@ import {TextField, PlusIcon, dialog} from '../../components/ui';
 import {listTeams, createTeam} from './data';
 import {useSubscription} from '../billing/SubscriptionContext';
 import {limitFor, planLabel} from '../billing/config';
+import FrostedPanel from '../../components/ui/FrostedPanel';
+
+// Module scope: createAnimatedComponent inside render returns a NEW component
+// type each time, which remounts the subtree on every render.
+const AnimatedFrostedPanel = Animated.createAnimatedComponent(FrostedPanel);
 
 // Search / select / create-one team picker, presented as a bottom sheet.
 // Returns the chosen team object via onSelect (incl. a freshly-created one).
@@ -120,11 +125,10 @@ export default function TeamPicker({visible, title = 'Select team', sport = 'pad
           style={styles.kav}
           pointerEvents="box-none"
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <Animated.View
+          <AnimatedFrostedPanel
             style={[
               styles.panel,
               {
-                backgroundColor: t.elevated,
                 borderColor: t.hairline,
                 shadowColor: t.shadow,
                 paddingBottom: insets.bottom + 12,
@@ -204,7 +208,7 @@ export default function TeamPicker({visible, title = 'Select team', sport = 'pad
                 ))
               )}
             </ScrollView>
-          </Animated.View>
+          </AnimatedFrostedPanel>
         </KeyboardAvoidingView>
       </View>
     </Modal>

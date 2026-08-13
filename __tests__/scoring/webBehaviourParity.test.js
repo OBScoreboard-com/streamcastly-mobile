@@ -46,9 +46,10 @@ import {deriveNotice} from '../../src/features/streaming/scoring/notice';
  *     while player 1 already serves so games 1-2 share an opener. Both are now
  *     asserted as MATCHING above, not excepted.
  *
- * Display conventions also differ and are normalised, not asserted: mobile
- * renders deuce as 'Deuce' and advantage as 'Ad'/'40', the web as '40'/'40' and
- * 'AD'/blank (its own comment calls the blank a "display artifact").
+ * Display conventions used to differ here too — mobile rendered deuce as 'Deuce'
+ * and advantage as 'Ad'/'40' where the web renders '40'/'40' and 'AD'/blank (its
+ * own comment calls the blank a "display artifact"). Mobile now matches, so the
+ * normalisation those needed is gone.
  */
 const WEB = path.join(
   __dirname,
@@ -64,13 +65,16 @@ const web = name => require(`${WEB}/${name}`);
 const lcg = seed => () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
 const SEEDS = [1, 7, 42, 99, 12345];
 
-const norm = v => {
-  const t = v === null || v === undefined ? '' : String(v);
-  if (t === 'Deuce') return '40';
-  if (t.toUpperCase() === 'AD') return 'Ad';
-  if (t === '') return '40'; // the web blanks the non-advantage cell
-  return t;
-};
+/**
+ * Both sides to plain strings, and NOTHING else.
+ *
+ * This used to fold 'Deuce'→'40', 'AD'→'Ad' and ''→'40' to paper over mobile's
+ * old display wording. That also meant a side genuinely blank where the other
+ * showed 40 would have compared equal. Mobile now renders exactly what the web
+ * does, so the comparison can be literal — including the blank the web leaves
+ * opposite an advantage.
+ */
+const norm = v => (v === null || v === undefined ? '' : String(v));
 
 d('rally sports agree point for point', () => {
   // Two different state shapes on the web side: badminton and pickleball keep a
@@ -301,8 +305,36 @@ d('the known web quirks are still present', () => {
   test('the web tiebreak target IS the app-supplied firstToGames', () => {
     // The app passes 7 (overlay-form.tsx), so this reads as "first to 7" in
     // production — it is not the 6 the package default would suggest.
-    const src = fs.readFileSync(path.join(WEB, 'tennis.ts'), 'utf8');
-    expect(src).toContain('cs1 >= state.firstToGames && cs1 - cs2 >= 2');
+    //
+    // Asserted BEHAVIOURALLY. This used to grep for the old engine's
+    // `cs1 >= state.firstToGames` line, which the tennis rewrite (5118dbf3)
+    // deleted while keeping the rule: `getPointsToWinTiebreak` still falls back
+    // to the set target, and its own comment spells out why ("boards configured
+    // for short sets depend on that"). A textual pin fails on a refactor that
+    // changed nothing, so drive the engine instead.
+    const {initialTennisState, applyTennisPoint} = web('tennis');
+    let w = {
+      ...initialTennisState,
+      // The app's config: tiebreak set, tiebreak point target 7, set at 6-6.
+      gameModeLegs: 't',
+      firstToGames: 7,
+      tiebreakLegs: 6,
+      scoreIsTiebreaker: true,
+      sets: [0, 0],
+    };
+    // 6-6 in the tiebreak is NOT a win at this config; 7-6 is not either
+    // (win by two), and 8-6 is.
+    for (let i = 0; i < 6; i++) {
+      w = applyTennisPoint(w, 0);
+      w = applyTennisPoint(w, 1);
+    }
+    expect(w.points).toEqual([6, 6]);
+    expect(w.sets).toEqual([0, 0]);
+    w = applyTennisPoint(w, 0);
+    expect(w.sets).toEqual([0, 0]);
+    w = applyTennisPoint(w, 0);
+    expect(w.sets).toEqual([1, 0]);
+    expect(w.scoreIsTiebreaker).toBe(false);
   });
 
   test('web padel does not count a set won in a tiebreak', () => {

@@ -11,7 +11,7 @@ import Svg, {
   Stop,
   Text as SvgText,
 } from 'react-native-svg';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 import {AnimatedEntrance} from './anim';
 
 /**
@@ -109,10 +109,10 @@ const StreamStartingCounter = forwardRef(function StreamStartingCounter(
           </G>
 
           {/* Title + countdown */}
-          <SvgText x={960} y={500} fill="url(#sc-title)" fontFamily={FONT_FAMILY} fontWeight="800" fontSize={104} letterSpacing={6} textAnchor="middle">
+          <SvgText x={960} y={500} fill="url(#sc-title)" fontFamily={BROADCAST_BODY} fontWeight="800" fontSize={104} letterSpacing={6} textAnchor="middle">
             {title}
           </SvgText>
-          <SvgText x={960} y={730} fill="#ffffff" fontFamily={FONT_FAMILY} fontWeight="900" fontSize={210} letterSpacing={4} textAnchor="middle">
+          <SvgText x={960} y={730} fill="#ffffff" fontFamily={BROADCAST_BODY} fontWeight="900" fontSize={210} letterSpacing={4} textAnchor="middle">
             {time}
           </SvgText>
         </Svg>

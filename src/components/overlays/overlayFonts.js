@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+
 /**
  * Overlay typography — makes the web-exported arts render in their real faces.
  *
@@ -176,3 +178,31 @@ export function withOverlayFonts(xml) {
     return tag.replace(/font-family="[^"]*"/, `font-family="${resolved}"`);
   });
 }
+
+// ── The hand-built graphics' own faces ──────────────────────────────────────
+//
+// The exported arts name their faces inside the SVG and go through
+// withOverlayFonts. The graphics drawn BY HAND in components/overlays and
+// components/scoreboards have no XML to name a face in, so they used to import
+// the APP's `FONT_FAMILY` / `FONT_DISPLAY` from theme/fonts.
+//
+// That coupling is a trap, and it sprang: swapping the app's body face to
+// League Spartan silently restyled nineteen files' worth of burned-in broadcast
+// graphics — output that goes to a real audience — because they were reading a
+// UI token. These constants are the faces those graphics already had, pinned
+// here so app typography and on-air typography can move independently.
+//
+// FAMILY names, not per-weight PostScript names: these files set `fontWeight`
+// themselves, and only a family lets Android's res/font resource and iOS's
+// family lookup pick the matching cut. Pinning a PostScript name would flatten
+// every weight to one.
+export const BROADCAST_BODY = Platform.select({
+  ios: 'Inter 18pt',
+  android: 'inter',
+  default: 'sans-serif',
+});
+export const BROADCAST_DISPLAY = Platform.select({
+  ios: 'Barlow Semi Condensed',
+  android: 'barlow',
+  default: 'sans-serif-condensed',
+});

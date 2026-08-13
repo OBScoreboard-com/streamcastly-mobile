@@ -23,10 +23,94 @@ export default StyleSheet.create({
   // preview sits inside a flex parent. Keep this flex:1 and in the flow.
   camera: {flex: 1},
 
+  // ── The three-pane pager ────────────────────────────────────────────────
+  // Panes are transparent: the camera runs underneath ALL of them, and the side
+  // panes get their legibility from the blur + scrim layer rather than from a
+  // surface of their own. Width is set inline from the measured root, because a
+  // paged ScrollView needs pages exactly one screen wide and `100%` inside a
+  // horizontal ScrollView resolves against the content, not the viewport.
+  pane: {flex: 1},
+  // The dim that rides with the blur. Heavy enough to read body text over a
+  // bright court, light enough that the shot is still recognisable — the point
+  // of keeping the camera live behind these panes is that you can still frame.
+  // Same value as the app's modal surfaces (`panelTint`), deliberately: a pane
+  // and a sheet should read as the same material. See ui/FrostedPanel.js.
+  paneScrim: {...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(6,9,13,0.62)'},
+  paneBody: {flex: 1, paddingHorizontal: 20, gap: 2},
+  paneTitle: {...type.title, color: '#F5F8FB'},
+  paneSub: {...type.sub, color: '#8A97A5', marginBottom: 6},
+  paneScroll: {flex: 1},
+  // No gap: the group captions carry the rhythm (they own their own top pad),
+  // and a gap on top of that double-spaced every boundary.
+  paneScrollContent: {paddingBottom: 28},
+
+  // ── Settings pane: grouped cards ────────────────────────────────────────
+  // A surface, not a divider list. On a BLURRED background a bare divider list
+  // has nothing to sit on and the fields read as floating text; the card is
+  // what gives the group an edge to belong to. Kept light — this is a chip on
+  // the frosted pane, not a solid panel, and the camera has to stay visible.
+  group: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.11)',
+    backgroundColor: 'rgba(255,255,255,0.055)',
+    overflow: 'hidden',
+  },
+  // Caption OUTSIDE the card. Small caps, and the letterSpacing stays inside
+  // type.status's allowance (CLAUDE.md → Typography: wide tracking is for this
+  // one preset, not for every heading).
+  groupCaption: {
+    ...type.status,
+    color: '#8A97A5',
+    paddingHorizontal: 4,
+    paddingTop: 18,
+    paddingBottom: 7,
+  },
+  // Inset from the left so the rule starts under the label rather than cutting
+  // the card clean in two — a full-bleed divider reads as a seam between two
+  // cards, which is the opposite of what a group is for.
+  groupDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 14,
+    backgroundColor: 'rgba(255,255,255,0.09)',
+  },
+  field: {paddingHorizontal: 14, paddingVertical: 13, gap: 10},
+  fieldLabel: {...type.subStrong, color: '#F5F8FB'},
+  fieldNote: {...type.caption, color: '#8A97A5', lineHeight: 17},
+  // Same amber as the broadcast card's unconfigured state — one warn colour on
+  // this screen, so an unset destination looks the same wherever it is stated.
+  fieldNoteWarn: {color: '#F59E0B'},
+  settingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    // Shorter than `field` on purpose: a one-line row does not need the air a
+    // label-plus-chips block does, and matching them made the rows look padded.
+    paddingVertical: 12,
+  },
+  settingsRowText: {flex: 1, gap: 2},
+
+  // Page dots. Absolute over the panes; the active one stretches to a bar
+  // rather than just brightening, so the position reads at a glance.
+  dots: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dot: {width: 18, height: 6, borderRadius: 3, backgroundColor: '#F5F8FB'},
+
   // Tap-to-focus / pinch surface. Absolute so it layers over the in-flow
   // camera without taking flow space, and declared BEFORE the controls in the
   // tree so a tap on a button is not stolen by the viewfinder underneath.
   gestureLayer: {...StyleSheet.absoluteFillObject},
+  // Masks the few torn frames a camera switch produces. Near-black rather than
+  // pure black so it reads as a shutter over the shot, not as the app dying.
+  flipVeil: {...StyleSheet.absoluteFillObject, backgroundColor: '#05070A'},
   reticle: {
     position: 'absolute',
     width: 68,
@@ -74,11 +158,45 @@ export default StyleSheet.create({
     // and on the floating tab bar's height (see TAB_BAR_SPACE). It used to be a
     // flat 32 here, which only worked while the tab bar occupied layout space.
     gap: 10,
-    backgroundColor: 'rgba(8,11,15,0.88)',
+    // No backgroundColor: <FrostedPanel tone="dark"> supplies the surface. The
+    // flat rgba(8,11,15,0.88) that used to sit here read as a black plate laid
+    // over the bottom third of the shot.
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)',
+  },
+
+  // ── "You turned the phone" notice ──────────────────────────────────────
+  // Centred on the viewfinder, not pinned to an edge: it confirms an action the
+  // operator just took, so it belongs where they are already looking. Its own
+  // dark plate, because it has to be legible over an arbitrary camera image and
+  // this screen has no scrim up there.
+  holdNotice: {
+    position: 'absolute',
+    top: '38%',
+    left: 32,
+    right: 32,
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 16,
+    backgroundColor: 'rgba(9,12,17,0.86)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  holdNoticeTitle: {...type.subStrong, color: '#F5F8FB'},
+  holdNoticeBody: {...type.caption, color: '#8A97A5', textAlign: 'center', lineHeight: 17},
+  // The rotation-lock line. Amber, the screen's "something is missing" colour —
+  // it points at a device setting rather than an app one, so it should not read
+  // like more body copy.
+  holdNoticeLock: {
+    ...type.caption,
+    color: '#F59E0B',
+    textAlign: 'center',
+    lineHeight: 17,
+    marginTop: 4,
   },
 
   // Floating corner control over the viewfinder (Advanced setup).
@@ -93,29 +211,6 @@ export default StyleSheet.create({
     backgroundColor: 'rgba(11,14,19,0.66)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.16)',
-  },
-
-  // ── Broadcast frame guide ──
-  guideLayer: {...StyleSheet.absoluteFillObject},
-  frame: {position: 'absolute'},
-  thirdV: {position: 'absolute', top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.16)'},
-  thirdH: {position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.16)'},
-  thirdVA: {left: '33.333%'},
-  thirdVB: {left: '66.666%'},
-  thirdHA: {top: '33.333%'},
-  thirdHB: {top: '66.666%'},
-  // Corner ticks read as a camera guide; a full border would read as a UI box.
-  corner: {position: 'absolute', width: 20, height: 20, borderColor: 'rgba(255,255,255,0.85)'},
-  cornerTL: {top: 0, left: 0, borderTopWidth: 2, borderLeftWidth: 2, borderTopLeftRadius: 3},
-  cornerTR: {top: 0, right: 0, borderTopWidth: 2, borderRightWidth: 2, borderTopRightRadius: 3},
-  cornerBL: {bottom: 0, left: 0, borderBottomWidth: 2, borderLeftWidth: 2, borderBottomLeftRadius: 3},
-  cornerBR: {bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2, borderBottomRightRadius: 3},
-  frameTag: {
-    ...type.status,
-    position: 'absolute',
-    top: 6,
-    left: 28,
-    color: 'rgba(255,255,255,0.72)',
   },
 
   // ── Camera rail ──
@@ -172,28 +267,35 @@ export default StyleSheet.create({
   recheckText: {...type.caption, color: '#4DABF7', fontWeight: '600'},
 
   // ── Broadcast card ──
-  // ONE surface for everything the stream will be: destination + title on
-  // top, the technical spec strip below a hairline. The panel's only box, so
-  // the eye reads status line → card → CTA as three clean tiers.
+  // ── The armed pre-flight card ───────────────────────────────────────────
+  // One surface, shown only once the primary is armed. The panel's only box, so
+  // the eye reads status line → card → button as three clean tiers.
   card: {
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 16,
+    // Lifted a touch now that the panel under it is glass rather than a flat
+    // near-black plate: 0.06 read as a distinct surface against the slab and
+    // all but vanished against the blur.
+    backgroundColor: 'rgba(255,255,255,0.09)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.14)',
     overflow: 'hidden',
   },
+  // Three bands, ordered by what it costs to get each one wrong: WHERE it is
+  // going, WHAT it is called, HOW it is configured. Dividers rather than three
+  // separate surfaces — it is one answer to one question ("am I about to
+  // publish this, there?"), and splitting it into cards would make the operator
+  // assemble that answer themselves.
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 10,
+    paddingVertical: 12,
+    gap: 12,
   },
-  destTap: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10},
   destTile: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 42,
+    height: 42,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.08)',
@@ -203,36 +305,51 @@ export default StyleSheet.create({
   // Amber, not red: nothing is broken, something is missing. Red on this
   // screen means live.
   destTileWarn: {borderColor: '#F59E0B', backgroundColor: 'rgba(245,158,11,0.14)'},
-  cardHeaderText: {flex: 1, gap: 1},
-  cardTitle: {...type.bodyStrong, color: '#F5F8FB'},
+  cardHeaderText: {flex: 1, gap: 2},
+  // The PLATFORM is the headline. It is the fact a stream cannot recover from.
+  cardTitle: {...type.subheading, fontSize: 18, lineHeight: 21, color: '#F5F8FB'},
   cardCaption: {...type.caption, color: '#8A97A5'},
   cardCaptionWarn: {color: '#F59E0B'},
-  cardEdit: {
-    width: 30,
-    height: 30,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.07)',
+  cardDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 12,
+    backgroundColor: 'rgba(255,255,255,0.09)',
   },
-  cardDivider: {height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)'},
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  cardBroadcastTitle: {...type.body, color: '#C5CFD9', flex: 1},
 
-  // Spec row: three tappable boxes, bordered like the destination tile so
-  // they read as controls that open their sheet, not as static labels.
-  specRow: {flexDirection: 'row', padding: 10, gap: 8},
-  specCell: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 8,
-    gap: 1,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+  // The fact chips. They WRAP: five of them will not fit one line on a small
+  // phone, and truncating a pre-flight check defeats its purpose. Quieter than
+  // the choice chips in the Settings pane — these state what IS, they are not a
+  // set to pick from, so nothing here is ever "selected".
+  factRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 12,
   },
-  specCaptionRow: {flexDirection: 'row', alignItems: 'center', gap: 3},
-  specValue: {...type.subStrong, color: '#F5F8FB', fontWeight: '700'},
-  specCaption: {...type.caption, color: '#8A97A5'},
+  fact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 7,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  factText: {...type.caption, color: '#C5CFD9', fontWeight: '600'},
+  // Zero overlays is stated, not hidden — but it is an absence, so it reads as
+  // one rather than sitting at the same weight as a real value.
+  factTextMuted: {color: '#8A97A5', fontWeight: '500'},
 
   // ── Control sheets (@gorhom/bottom-sheet) ──
   sheetBg: {backgroundColor: '#131A22', borderTopLeftRadius: 20, borderTopRightRadius: 20},
@@ -318,19 +435,83 @@ export default StyleSheet.create({
 
   // Soft rectangle, not a capsule — it's a button, and the pill shape is spent
   // on the status dot above. Full width: the one primary action on the screen.
-  cta: {
+  // ── The action row: [overlays] [ READY ] [settings] ─────────────────────
+  // Centred, with generous space either side of the primary. The gap is what
+  // does the work: too tight and the three read as a segmented control, too
+  // wide and the icons stop belonging to the same row.
+  actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    paddingVertical: 16,
-    borderRadius: 14,
+    gap: 22,
+    paddingTop: 2,
   },
-  ctaLive: {backgroundColor: '#E5484D'},
-  ctaSetup: {backgroundColor: '#F59E0B'},
+  // Bare glyphs, no chrome. They sit on the bottom panel, which already gives
+  // them their contrast, and a ring around each one turns two quiet shortcuts
+  // into two more buttons competing with the primary. This is how the reference
+  // (Prism Live) draws its flanking controls too.
+  roundAction: {
+    width: 46,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // A circle because it carries a count — one of the few places the pill shape
+  // means something (CLAUDE.md → Shape and depth).
+  roundActionBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1C7ED6',
+    borderWidth: 1.5,
+    borderColor: '#0B0E13',
+  },
+  roundActionBadgeText: {...type.caption, color: '#FFFFFF', fontWeight: '800'},
+
+  // Wide, short and centred — the proportions of the reference's Ready button,
+  // which is roughly 40% of the screen. Wide enough to be the obvious thing in
+  // the row, short enough that the viewfinder above it still owns the screen.
+  //
+  // Soft rectangle, NOT the reference's capsule: CLAUDE.md reserves radius 999
+  // for badges, dots and crests, and one exception here would be the start of
+  // everything being a capsule again. It is the single deviation from the
+  // reference and it is one number if you want it back.
+  primary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    minWidth: 190,
+    paddingVertical: 16,
+    paddingHorizontal: 28,
+    borderRadius: 16,
+  },
+  // AT REST: white, and it says READY. A neutral state that claims nothing —
+  // the button is not the trigger yet, so it does not wear the trigger colour.
+  primaryIdle: {backgroundColor: '#FFFFFF'},
+  // ARMED: red, and it says GO LIVE. Red on this screen means "you are live",
+  // so the button only takes it at the moment it genuinely is the trigger.
+  primaryArmed: {backgroundColor: '#E5484D'},
+  // Amber, not red: nothing is broken, something is missing.
+  primarySetup: {backgroundColor: '#F59E0B'},
   // Resolving the ingest is a network round-trip. Dim rather than grey out:
   // the button is still the thing happening, it just isn't ready yet.
-  ctaBusy: {opacity: 0.75},
-  ctaText: {...type.button, color: '#FFFFFF', fontWeight: '700'},
-  ctaTextSetup: {color: '#0B0E13'},
+  primaryBusy: {opacity: 0.75},
+  // Dark text is the DEFAULT here, because two of the three states (white,
+  // amber) are light fills. Only the armed red flips it.
+  primaryText: {...type.button, color: '#0B0E13', fontWeight: '700'},
+  primaryTextOnDark: {color: '#FFFFFF'},
+
+  // Cancel: centred under the button, on its own line. Plain text, because the
+  // way OUT of an armed state must be unmistakable but must not look like a
+  // second action competing with GO LIVE.
+  armCancelTap: {alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 24},
+  armCancel: {...type.bodyStrong, color: '#C5CFD9'},
+
 });

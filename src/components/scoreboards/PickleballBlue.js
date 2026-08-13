@@ -9,9 +9,11 @@ import {Crest, mergeColors} from './webBoardKit';
  * PickleballBlue — port of the web overlay of the same name
  * (OBScoreboard_Frontend/lib/_svgs/pickleball-blue-svg.tsx).
  *
- * A light plate carrying two blue name rows, then one score cell per game. The
- * LAST cell is the live one and takes the accent colourway; finished games take
- * the primary.
+ * A light plate carrying two blue name rows, then one score cell per BOX of the
+ * sport's box model (scoring/index.js#scoreCells): padel draws finished sets,
+ * the current set's games and the live 15/30/40; pickleball draws one box per
+ * game; table tennis draws exactly two, games won and live points, with the
+ * accent colourway on the second — matching the web's `isBlue` flag.
  *
  * This replaces an earlier arrangement that rendered the same exported art
  * through WebTierBoard. That worked visually but could only expose the FIVE
@@ -23,7 +25,6 @@ import {Crest, mergeColors} from './webBoardKit';
  */
 const VIEWBOX_W = 629.09;
 const VIEWBOX_H = 98.96;
-const ASPECT = VIEWBOX_W / VIEWBOX_H;
 
 const FONT = resolveFontFamily('Roboto', 900);
 const NOTICE_FONT = resolveFontFamily('Roboto-Medium');
@@ -89,6 +90,9 @@ const PickleballBlue = forwardRef(function PickleballBlue(
     teamA = 'Player A',
     teamB = 'Player B',
     sets = [],
+    // Sport-shaped score boxes; see scoring/index.js#scoreCells.
+    cells: boxes = [],
+    boxModel = 'perGame',
     servingTeam = null,
     flagA = null,
     flagB = null,
@@ -102,14 +106,24 @@ const PickleballBlue = forwardRef(function PickleballBlue(
   },
   ref,
 ) {
-  const height = width / ASPECT;
   const c = mergeColors(DEFAULT_COLORS, colors);
 
   // The web's fallback chain: row B reuses row A's colours unless set.
   const teamBBackground = c.c6 ?? c.c4;
   const teamBText = c.c7 ?? c.c5;
 
-  const cells = sets && sets.length ? sets : [{a: 0, b: 0, current: true}];
+  // `cells` is the sport-shaped box list (scoring/index.js#scoreCells) — for
+  // padel it carries the live 15/30/40 box that `sets` has no room for, and for
+  // table tennis it is always [games won][live points]. `sets` is the fallback
+  // for callers that predate it (previews, saved thumbnails).
+  const cells = boxes && boxes.length ? boxes : sets && sets.length ? sets : [{a: 0, b: 0}];
+  // The art's own viewBox holds only as many score boxes as the web's layout
+  // was drawn for, and the web simply lets extras overflow (`overflow: visible`
+  // on the <svg>). react-native-svg CLIPS to the viewBox instead, so a long
+  // format would silently lose its right-most box — grow the box rather than
+  // drop the score.
+  const vbWidth = Math.max(VIEWBOX_W, CELL_X0 + CELL_STEP * (cells.length - 1) + CELL_W + 6);
+  const height = (width * VIEWBOX_H) / vbWidth;
   const noticeVisible = showNotice && !!notice;
 
   // The plate that sits under the score cells grows with them.
@@ -124,7 +138,7 @@ const PickleballBlue = forwardRef(function PickleballBlue(
   return (
     <AnimatedEntrance enabled={animated} from="left" style={{width, height}}>
       <View ref={ref} style={{width, height}} collapsable={false}>
-        <Svg width={width} height={height} viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}>
+        <Svg width={width} height={height} viewBox={`0 0 ${vbWidth} ${VIEWBOX_H}`}>
           {noticeVisible ? (
             <>
               <Rect width={146.97} height={29.29} rx={2.06} ry={2.06} fill={c.c1} />
@@ -163,13 +177,16 @@ const PickleballBlue = forwardRef(function PickleballBlue(
             <Circle cx={314.78} cy={servingTeam === 'A' ? 42.17 : 79.28} r={3.27} fill={c.c12} />
           ) : null}
 
-          {/* One cell per game — the live one takes the accent colourway */}
+          {/* One cell per box. The accent colourway is reserved for the live
+              points box of the two-box (table tennis) layout — that is the only
+              place the web passes `isBlue`; padel and pickleball draw every box
+              in the primary colours. */}
           {cells.map((col, i) => {
             const x = CELL_X0 + CELL_STEP * i;
             const cx = 352 + CELL_STEP * i;
-            const live = i === cells.length - 1;
-            const bg = live ? c.c10 : c.c8;
-            const fg = live ? c.c11 : c.c9;
+            const accent = boxModel === 'wonAndLive' && i === cells.length - 1;
+            const bg = accent ? c.c10 : c.c8;
+            const fg = accent ? c.c11 : c.c9;
             return (
               <React.Fragment key={i}>
                 <Rect x={x} y={ROW_A_Y} width={CELL_W} height={CELL_H} rx={1.28} ry={1.28} fill={bg} />

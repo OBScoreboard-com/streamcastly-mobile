@@ -15,8 +15,20 @@
  * The strings are the WEB'S, verbatim, so a stream looks the same on both.
  */
 
-/** Web spelling — one word, unlike "Match Point" / "Set Point". */
+/**
+ * The two sports SPELL IT DIFFERENTLY on the web, and that is not an oversight
+ * on their side: padel's engine emits 'Breakpoint' (one word) while the tennis
+ * rewrite deliberately moved to 'Break Point' to match the wording its remote's
+ * manual button already used. Nothing branches on the string, but it goes ON
+ * AIR, so mobile has to pick per sport rather than settle on one.
+ */
 const BREAK_POINT = 'Breakpoint';
+const BREAK_POINT_SPACED = 'Break Point';
+
+/** The break-point wording a sport uses on the web. */
+export function breakPointLabel(sport) {
+  return sport === 'tennis' ? BREAK_POINT_SPACED : BREAK_POINT;
+}
 
 /**
  * The notice a match state implies, or null when there is nothing to announce.
@@ -39,6 +51,7 @@ export function deriveNotice({
   inTiebreak,
   isRally = false,
   starDeuce = null,
+  sport = null,
 } = {}) {
   if (matchOver) return 'Match Over';
 
@@ -54,7 +67,7 @@ export function deriveNotice({
     case 'breakPoint':
       // A tiebreak has no serve to break, and the engine stops reporting break
       // points there anyway — this guard just makes the intent explicit.
-      return inTiebreak ? 'Tiebreak' : BREAK_POINT;
+      return inTiebreak ? 'Tiebreak' : breakPointLabel(sport);
     default:
       break;
   }
@@ -82,5 +95,13 @@ export function resolveNotice({manual, auto, muted = false} = {}) {
   return {notice: text, showNotice: !!text};
 }
 
-/** The notices the operator can push by hand (web parity: the sport remotes). */
-export const MANUAL_NOTICES = ['Tiebreak', 'Match Point', BREAK_POINT, 'Match Over'];
+/**
+ * The notices the operator can push by hand (web parity: the sport remotes).
+ * Tennis's remote spells its break point with a space, so the list is per sport.
+ */
+export function manualNotices(sport) {
+  return ['Tiebreak', 'Set Point', 'Match Point', breakPointLabel(sport), 'Match Over'];
+}
+
+/** Padel's list, kept as a constant for callers that have no sport to hand. */
+export const MANUAL_NOTICES = manualNotices(null);

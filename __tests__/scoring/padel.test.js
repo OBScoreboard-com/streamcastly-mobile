@@ -35,17 +35,21 @@ describe('padel — game scoring', () => {
     expect(s.pointsB).toBe(0);
   });
 
-  test('40-40 shows Deuce (no golden point)', () => {
+  // WEB PARITY: the web's frame keeps 40/40 at deuce and prints it verbatim —
+  // there is no "Deuce" string anywhere in its scoreboards, and the boxes these
+  // numbers land in are too narrow for a word.
+  test('40-40 reads 40 · 40 (no golden point)', () => {
     const s = play(createInitialState(), 'AAABBB');
     const d = displayPoints(s);
-    expect(d.pointsA).toBe('Deuce');
-    expect(d.pointsB).toBe('Deuce');
+    expect(d.pointsA).toBe('40');
+    expect(d.pointsB).toBe('40');
   });
 
   test('Advantage A then game A', () => {
     let s = play(createInitialState(), 'AAABBB'); // 40-40
     s = awardPoint(s, TEAM.A);                     // Ad A
-    expect(displayPoints(s)).toEqual({pointsA: 'Ad', pointsB: '40'});
+    // The web nulls the other side's cell at advantage, so it renders blank.
+    expect(displayPoints(s)).toEqual({pointsA: 'AD', pointsB: ''});
     s = awardPoint(s, TEAM.A);                     // game A
     expect(s.gamesA).toBe(1);
   });
@@ -54,7 +58,7 @@ describe('padel — game scoring', () => {
     let s = play(createInitialState(), 'AAABBB'); // 40-40
     s = awardPoint(s, TEAM.A);                     // Ad A
     s = awardPoint(s, TEAM.B);                     // back to deuce
-    expect(displayPoints(s)).toEqual({pointsA: 'Deuce', pointsB: 'Deuce'});
+    expect(displayPoints(s)).toEqual({pointsA: '40', pointsB: '40'});
     expect(s.gamesA).toBe(0);
     expect(s.gamesB).toBe(0);
   });
@@ -62,7 +66,7 @@ describe('padel — game scoring', () => {
   test('Golden point: at 40-40 next point wins game', () => {
     const config = defaultConfig({goldenPoint: true});
     let s = play(createInitialState(config), 'AAABBB', config); // 40-40
-    expect(displayPoints(s, config).pointsA).toBe('40');         // not "Deuce"
+    expect(displayPoints(s, config).pointsA).toBe('40');
     s = awardPoint(s, TEAM.A, config);
     expect(s.gamesA).toBe(1);
   });
@@ -245,12 +249,12 @@ describe('padel — point mode', () => {
   test('standard: deuce plays advantage and can return to deuce', () => {
     const config = defaultConfig({pointMode: 'standard'});
     let s = atDeuce(config);
-    expect(displayPoints(s, config)).toEqual({pointsA: 'Deuce', pointsB: 'Deuce'});
+    expect(displayPoints(s, config)).toEqual({pointsA: '40', pointsB: '40'});
     s = awardPoint(s, TEAM.A, config); // advantage A
-    expect(displayPoints(s, config).pointsA).toBe('Ad');
+    expect(displayPoints(s, config).pointsA).toBe('AD');
     expect(s.gamesA).toBe(0);
     s = awardPoint(s, TEAM.B, config); // back to deuce
-    expect(displayPoints(s, config)).toEqual({pointsA: 'Deuce', pointsB: 'Deuce'});
+    expect(displayPoints(s, config)).toEqual({pointsA: '40', pointsB: '40'});
     expect(s.gamesA).toBe(0);
   });
 
@@ -284,7 +288,9 @@ describe('padel — point mode', () => {
     s = play(s, 'BA', config);
     expect(s.deuceCount).toBe(3);
     expect(s.gamesA).toBe(0);
-    expect(displayPoints(s, config)).toEqual({pointsA: 'Deuce', pointsB: 'Deuce'});
+    // The web swaps both cells for ★ on the deciding deuce (its
+    // `isPadelStarPointDeuce` branch), rather than showing 40-40 again.
+    expect(displayPoints(s, config)).toEqual({pointsA: '★', pointsB: '★'});
 
     // The star point decides the game outright.
     s = awardPoint(s, TEAM.B, config);

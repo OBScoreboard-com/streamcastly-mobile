@@ -1,7 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View} from 'react-native';
 import Svg, {Rect, Defs, LinearGradient, Stop, Text as SvgText} from 'react-native-svg';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 import {AnimatedEntrance} from './anim';
 
 /**
@@ -49,11 +49,11 @@ const LiveInCounter = forwardRef(function LiveInCounter(
             </LinearGradient>
           </Defs>
           <Rect x={0} y={0} width={VB2_W} height={VB2_H} fill="url(#li-bg)" />
-          <SvgText x={190} y={56} fill="#000000" fontFamily={FONT_FAMILY} fontWeight="700" fontSize={42} textAnchor="middle">
+          <SvgText x={190} y={56} fill="#000000" fontFamily={BROADCAST_BODY} fontWeight="700" fontSize={42} textAnchor="middle">
             {label}
           </SvgText>
           <Rect x={2} y={88} width={375} height={90} fill="url(#li-bar)" />
-          <SvgText x={190} y={152} fill="url(#li-num)" fontFamily={FONT_FAMILY} fontWeight="800" fontSize={58} textAnchor="middle">
+          <SvgText x={190} y={152} fill="url(#li-num)" fontFamily={BROADCAST_BODY} fontWeight="800" fontSize={58} textAnchor="middle">
             {time}
           </SvgText>
         </Svg>

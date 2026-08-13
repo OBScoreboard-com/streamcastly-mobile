@@ -54,7 +54,16 @@ const DARK = {
   gold: '#FF9F0A',       // rating stars / celebratory highlights
   inputBg: '#141B23',
   placeholder: '#8A97A5',
-  overlay: 'rgba(5,9,13,0.72)',
+  // The dim behind a modal. Lighter than a blackout ON PURPOSE: the sheet in
+  // front of it is frosted glass (components/ui/FrostedPanel.js), and a panel's
+  // blur is only visible if there is something behind it worth blurring.
+  overlay: 'rgba(5,9,13,0.58)',
+  // The frosted SHEET surface. `panelTint` rides over a real blur and is what
+  // the content actually sits on. Matched to the Go Live side panes' scrim, so
+  // a modal and a pane read as the same material. `panelSolid` is the whole
+  // surface where no blur is drawn: Android, and iOS under Reduce Transparency.
+  panelTint: 'rgba(6,9,13,0.62)',
+  panelSolid: '#1B232E',
 
   // Depth tokens — backdrop gradients, accent glows, elevated surfaces,
   // hairline highlights, shadow colour.
@@ -65,52 +74,45 @@ const DARK = {
   elevated: '#1B232E',
   hairline: 'rgba(255,255,255,0.07)',
   shadow: '#000000',
-  // ── Glass (the floating tab bar) ──────────────────────────────────────
-  // A translucent panel that lets the content behind tint it. React Native has
-  // no backdrop-filter and this app ships no native blur module, so the depth
-  // comes from alpha + a sheen + a rim highlight rather than a real blur.
-  // `glassRim` is the bright line along the TOP edge only — the light a curved
-  // pane catches, and the detail that sells glass more than the tint does.
-  // True when this palette is the dark one. Needed where a native view has to
-  // be told which appearance to use — the blur material behind the tab bar —
-  // because `mode` may be 'system' and only the resolved palette knows.
-  isDark: true,
-  // Glass over a NEAR-BLACK background has to LIFT, not darken. A translucent
-  // dark panel on #0C1116 is invisible — which is exactly how the first attempt
-  // rendered. Apple's dark materials are lighter than what sits behind them,
-  // and that is what makes the panel read as a surface at all.
+  // ── The floating tab bar ──────────────────────────────────────────────
+  // A FROSTED panel: a real backdrop blur, one scrim for legibility, one quiet
+  // edge. It used to be a "liquid glass" object — a sheen gradient, an interior
+  // depth gradient, a bright top rim and a lensed selection droplet, all
+  // simulating light falling on a curved pane. That was removed by request; the
+  // blur is the material now and nothing pretends to be lit. Four tokens is the
+  // whole surface, and adding a fifth is a sign the glass is creeping back.
   //
-  // ONE tint, used with or without a native blur underneath. Splitting it into
-  // "with blur" and "without blur" values meant the bar's visibility depended on
-  // correctly detecting the native module — and that detection was wrong under
-  // the New Architecture, so the bar rendered with a 7% wash and disappeared.
-  // At 62% the panel reads on its own and the blur adds depth through the
-  // remaining 38% instead of being load-bearing.
-  glassBase: 'rgba(46,56,72,0.62)',
-  // The tint used when a REAL blur sits underneath (iOS). Far lighter than
-  // glassBase — the material does the work and the content is supposed to
-  // bleed through; 62% on top of a blur read as a painted panel. Kept as a
-  // separate token (not a runtime detection — that failed once) because the
-  // platforms genuinely need different densities.
-  // Whisper-light: the tint's only job over a real blur is a hint of the
-  // app's blue — every extra point of alpha here converts "glass" into
-  // "painted panel". The pane's structure comes from the EDGE, not the body.
-  glassTint: 'rgba(40,50,66,0.12)',
-  glassRim: 'rgba(255,255,255,0.5)',
-  glassEdge: 'rgba(255,255,255,0.28)',
-  glassSheen: '#FFFFFF',
-  glassSheenOpacity: 0.1,
-  // Bottom-edge interior shade. Kept barely-there: at 0.28 it gave the pane
-  // MASS, and mass is what made the bar read as a hard plate instead of
-  // glass. Just enough for the light to have a direction.
-  glassDepth: '#000000',
-  glassDepthOpacity: 0.1,
-  // The sliding "droplet" that marks the focused tab — glass on glass, so it
-  // lifts (white) in dark mode the same way the panel itself does. The edge
-  // is deliberately near-invisible: a drawn outline made the lens read as a
-  // chip; a soft body with only a top rim reads as curvature.
-  glassActive: 'rgba(255,255,255,0.11)',
-  glassActiveEdge: 'rgba(255,255,255,0.08)',
+  // `isDark` is true when this palette is the dark one. Needed where a native
+  // view has to be told which appearance to use — the blur material behind the
+  // tab bar — because `mode` may be 'system' and only the resolved palette
+  // knows.
+  isDark: true,
+  // OVER A REAL BLUR (iOS). This one is a BALANCING ACT, so the number is low
+  // on purpose and should not be raised without looking at the bar on a bright
+  // photo AND on a near-black screen:
+  //   • legibility wants a DARKER scrim — a blur defocuses contrast, it does
+  //     not remove it, and a white shirt scrolling under an 11pt label wins;
+  //   • but a frosted panel on a near-black background has to LIFT, not darken.
+  //     A translucent dark panel on #0C1116 is invisible; that is exactly how an
+  //     early version of this bar rendered.
+  // UIKit's dark materials resolve LIGHTER than what sits behind them, so the
+  // material is what does the lifting and this only takes the edge off hot
+  // spots. Push it much past a quarter and you cancel the lift and get the
+  // "painted panel" this design has already been dug out of once.
+  barScrim: 'rgba(24,31,42,0.22)',
+  // WITHOUT a blur (Android — see the note in the tab bar for why). Nearly
+  // opaque, because unblurred content showing through a half-transparent panel
+  // is muddy rather than translucent. Apple does the same when Reduce
+  // Transparency is on, and this doubles as that fallback.
+  barSolid: 'rgba(28,35,46,0.94)',
+  // One quiet edge to separate the panel from a busy photo behind it. Uniform,
+  // not a top-only "rim highlight" — the rim was the light model, and the light
+  // model is gone.
+  barEdge: 'rgba(255,255,255,0.10)',
+  // The sliding selection chip. FLAT: no border, no rim, no gradient. It marks
+  // which slot is live and gives the target a home; the accent colour and the
+  // heavier glyph stroke carry the rest.
+  barIndicator: 'rgba(255,255,255,0.10)',
 };
 
 const LIGHT = {
@@ -139,7 +141,11 @@ const LIGHT = {
   placeholder: '#94A3B8',
   // Scrim behind modals/sheets. Deep enough to clearly separate the sheet from
   // the (light) page beneath it — 0.40 read as barely-there on white.
-  overlay: 'rgba(15,23,42,0.55)',
+  overlay: 'rgba(15,23,42,0.45)',
+  // On a light blur the tint has to be near-white to stay a SURFACE; a
+  // translucent grey over it reads as a smudge, not a sheet.
+  panelTint: 'rgba(255,255,255,0.62)',
+  panelSolid: '#FFFFFF',
 
   gradientFrom: '#FFFFFF',
   gradientTo: '#EEF2F7',
@@ -148,24 +154,16 @@ const LIGHT = {
   elevated: '#FFFFFF',
   hairline: 'rgba(15,23,42,0.06)',
   shadow: '#0F172A',
-  // Glass — see the dark palette for what each token does. On light surfaces
-  // the sheen has to be far stronger to register at all, and the rim becomes
-  // near-white rather than a low-alpha wash.
+  // Tab bar — see the dark palette for what each token does. Light mode is the
+  // mirror image: the page behind is already white, so the panel reads by being
+  // slightly denser and edged rather than by lifting.
   isDark: false,
-  // Light mode is the mirror image: the background is already white, so the
-  // panel reads by being slightly RECESSED and edged, not by lifting.
-  glassBase: 'rgba(250,252,255,0.72)',
-  glassTint: 'rgba(250,252,255,0.26)',
-  glassRim: 'rgba(255,255,255,0.98)',
-  glassEdge: 'rgba(15,23,42,0.12)',
-  glassSheen: '#FFFFFF',
-  glassSheenOpacity: 0.5,
-  glassDepth: '#0F172A',
-  glassDepthOpacity: 0.05,
-  // On the light panel a white droplet is invisible, so it tints accent-ward
-  // instead — same role, opposite direction, like the recessed panel itself.
-  glassActive: 'rgba(28,126,214,0.09)',
-  glassActiveEdge: 'rgba(28,126,214,0.08)',
+  barScrim: 'rgba(252,253,255,0.55)',
+  barSolid: 'rgba(252,253,255,0.95)',
+  barEdge: 'rgba(15,23,42,0.10)',
+  // A white chip is invisible on the light panel, so it tints accent-ward
+  // instead — same role, opposite direction.
+  barIndicator: 'rgba(28,126,214,0.10)',
 };
 
 function resolvePalette(mode, systemScheme) {

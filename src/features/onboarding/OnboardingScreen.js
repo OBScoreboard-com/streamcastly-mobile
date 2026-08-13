@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Animated,
+  BackHandler,
   Easing,
   KeyboardAvoidingView,
   Platform,
@@ -14,7 +15,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useTheme} from '../../theme/ThemeContext';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import Svg, {Circle} from 'react-native-svg';
+import Svg, {Circle, Defs, LinearGradient, Stop, Rect} from 'react-native-svg';
 import {
   Backdrop,
   Button,
@@ -130,7 +131,14 @@ const CENTRED_STEPS = new Set([
   'quality',
 ]);
 
-export default function OnboardingScreen({onDone}) {
+// `onCancel`: the funnel was entered from a screen the user can be returned to
+// (Welcome's "Get started", Login's "Create one") rather than on first launch.
+// Given one, the funnel becomes fully backable — the top-left arrow steps back
+// through the answers and, on the first step, leaves the funnel — and the
+// header's "Log in" action is offered on every step rather than only on the
+// intro slides and the signup step.
+export default function OnboardingScreen({onDone, onCancel}) {
+  const canExit = !!onCancel;
   const {palette: t} = useTheme();
   const insets = useSafeAreaInsets();
   const {user} = useAuth();
@@ -324,6 +332,13 @@ export default function OnboardingScreen({onDone}) {
     goRef.current(target);
   }, []);
 
+  // Leaving the funnel the way it was entered. Answers are kept (persist) but
+  // the run stays unfinished, so nothing is seeded — see resetFunnelRun.
+  const exitFunnel = useCallback(async () => {
+    await persist();
+    onCancel?.();
+  }, [persist, onCancel]);
+
   const back = useCallback(() => {
     // Skip transient steps (e.g. the auto-advancing "Building your setup…"
     // loader) — landing back on one would immediately force the user forward.
@@ -332,7 +347,28 @@ export default function OnboardingScreen({onDone}) {
       prev = historyRef.current.pop();
     }
     if (prev) go(prev, {back: true});
-  }, [go]);
+    // Backing off the FIRST step leaves the funnel — the same arrow the user
+    // has been stepping back with, rather than a separate control they have to
+    // find. Only when there is somewhere to go: on first launch the funnel is
+    // the app's front door and the arrow is hidden there instead.
+    else if (canExit) exitFunnel();
+  }, [go, canExit, exitFunnel]);
+
+  // Android's hardware back drives the same walk. Without this it dropped
+  // straight out of the app from any step, since the funnel is rendered above
+  // the navigator and there is no native stack under it to pop.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      // A step that hides the arrow doesn't take the key either — but it still
+      // swallows it, since quitting the app from the success step (the one
+      // place the user's stream is being handed over) is the worst outcome.
+      if (STEPS.find(s => s.id === stepIdRef.current)?.noback) return true;
+      if (!historyRef.current.length && !canExit) return false;
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  }, [back, canExit]);
 
   const select = useCallback(
     (q, v) => {
@@ -667,15 +703,17 @@ export default function OnboardingScreen({onDone}) {
       case 'intro1':
         return (
           <>
-            <View style={styles.spacer} />
+            <View style={styles.spacerTight} />
             <View style={styles.heroCenter}>
-              <Reveal delay={0} distance={12}>
-                <Image
-                  source={require('../../assets/images/streamcastly-logo.png')}
-                  style={[styles.heroLogo, {shadowColor: t.accent}]}
-                  resizeMode="cover"
-                />
-              </Reveal>
+              {/* The photo carries the brand better than the logo tile it
+                  replaced: the mark is IN the shot, on the wall behind a
+                  creator, which says what the app is for as well as who makes
+                  it. A floating app icon says only the second thing. */}
+              <HeroPhoto
+                t={t}
+                source={require('../../assets/images/onboarding-studio.jpg')}
+                accessibilityLabel="A creator streaming in a studio, under a Stream Castly sign"
+              />
               {eyebrow('Welcome to Stream Castly')}
               {headline('Broadcast-quality overlays for your live streams', styles.centerText)}
               {subline(
@@ -709,12 +747,17 @@ export default function OnboardingScreen({onDone}) {
       case 'intro2':
         return (
           <>
-            <View style={styles.spacer} />
+            <View style={styles.spacerTight} />
             <View style={styles.heroCenter}>
-              <HeroBadge t={t}>
-                <SmartphoneIcon size={38} color={t.accent} strokeWidth={1.9} />
-              </HeroBadge>
-              <View style={styles.heroGap} />
+              {/* The claim on this step is "score court-side from your phone and
+                  viewers see it instantly". The photo IS that sentence — a phone
+                  on a tripod at the net, the match on its screen, comments
+                  running down the side. An icon of a phone only gestured at it. */}
+              <HeroPhoto
+                t={t}
+                source={require('../../assets/images/onboarding-court.jpg')}
+                accessibilityLabel="A phone on a tripod streaming a padel match, with live comments on screen"
+              />
               {eyebrow('Score from anywhere')}
               {headline('Update the score with a tap', styles.centerText)}
               {subline(
@@ -1389,11 +1432,15 @@ export default function OnboardingScreen({onDone}) {
     }
   };
 
-  const showBack = !step.noback && historyRef.current.length > 0;
+  // With somewhere to return to, the arrow is live from the very first step —
+  // that press is what leaves the funnel.
+  const showBack =
+    !step.noback && (historyRef.current.length > 0 || canExit);
   // The "I already have an account" escape hatch belongs where someone would
   // actually reach for it — the opening slides and the point they're asked to
   // sign up — not parked in the corner of all 22 steps.
-  const showHeaderLogin = !user && (step.ch === 'intro' || stepId === 'signup');
+  const showHeaderLogin =
+    !user && (canExit || step.ch === 'intro' || stepId === 'signup');
 
   return (
     <View style={[styles.root, {backgroundColor: t.bg}]}>
@@ -1556,6 +1603,63 @@ function SlideIn({dir, children, style}) {
 
 // Hero icon circle for the intro slides — glowSoft fill, hairline border,
 // accent glow, with a slow "breathe" loop so the hero feels alive.
+/**
+ * A photographic hero for the intro steps.
+ *
+ * WHY A CARD AND NOT A FULL-BLEED BACKGROUND. These are real photographs with
+ * their own bright areas — a neon sign, a sunlit court, a phone screen — and
+ * headline text laid over any of them is a legibility gamble that changes with
+ * every crop. Framing the photo means the copy below it always sits on the
+ * app's own surface, and the image gets to be an image rather than a texture.
+ *
+ * The gradient at the foot is what stops the picture ending in a hard line: it
+ * carries the photo down into the page, so the card reads as part of the step
+ * rather than pasted onto it. Drawn with react-native-svg because that is what
+ * Backdrop already uses — a flat translucent View would be a band, not a fade.
+ *
+ * HEIGHT IS A SHARE OF THE SCREEN, not a fixed cap. A fixed one has to be set
+ * for the smallest phone and then leaves a tall one with a band of dead space
+ * above the photo — which is exactly what a 232pt cap did here. A third of the
+ * window scales with the device and keeps the proportion of picture-to-copy
+ * constant, and the clamp at each end is what stops a small screen losing its
+ * button or a tablet turning the step into a poster.
+ *
+ * The source images are square, so a taller box also CROPS LESS: at ~1.2:1 both
+ * keep their subject and most of their context, where 16:10 was cutting the
+ * ring light off one and the tripod off the other.
+ */
+function HeroPhoto({t, source, accessibilityLabel}) {
+  const {height: winH} = useWindowDimensions();
+  const height = Math.round(Math.max(210, Math.min(winH * 0.34, 320)));
+  return (
+    // `alignSelf: 'stretch'` on the WRAPPER is load-bearing. Reveal renders a
+    // bare Animated.View with no width of its own, and this sits inside
+    // `heroCenter`, which centres rather than stretches its children — so the
+    // wrapper is sized to its content while the content asks for `100%` of the
+    // wrapper. That circle resolves to zero, and a zero-width box with a real
+    // height and a 1pt border renders as a LINE. The hero this replaced was a
+    // fixed 108pt logo tile, which is why nothing caught it until now.
+    <Reveal delay={0} distance={14} style={styles.heroPhotoReveal}>
+      <View
+        style={[styles.heroPhoto, {height, borderColor: t.hairline, shadowColor: t.shadow}]}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={accessibilityLabel}>
+        <Image source={source} style={styles.heroPhotoImg} resizeMode="cover" />
+        <Svg style={styles.heroPhotoFade} pointerEvents="none">
+          <Defs>
+            <LinearGradient id="heroFade" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={t.bg} stopOpacity="0" />
+              <Stop offset="1" stopColor={t.bg} stopOpacity="0.92" />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#heroFade)" />
+        </Svg>
+      </View>
+    </Reveal>
+  );
+}
+
 function HeroBadge({t, children}) {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {

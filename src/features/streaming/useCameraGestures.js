@@ -1,8 +1,9 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, PanResponder} from 'react-native';
 import {focusAt, setZoom as setNativeZoom} from './StreamingBridge';
 
-// Viewfinder gestures — tap to focus, pinch to zoom.
+// Viewfinder gestures — tap to focus, DOUBLE tap to flip, pinch to zoom, swipe
+// left for overlays.
 //
 // Extracted from StreamScreen so the Go Live viewfinder gets the same handling
 // rather than a second, subtly different implementation. Both screens are
@@ -25,11 +26,46 @@ import {focusAt, setZoom as setNativeZoom} from './StreamingBridge';
 // responder must read the CURRENT zoom when a pinch begins, not the zoom that
 // happened to be set when it was created.
 
+// A drag has to travel this far, and be this much more horizontal than
+// vertical, before it counts as a swipe rather than a tap-to-focus that
+// wandered. Both numbers are deliberately generous: a miss costs the operator a
+// focus pull they did not ask for, mid-broadcast.
+const SWIPE_MIN_DX = 56;
+const SWIPE_H_RATIO = 1.5;
+
+// How long a single tap waits to see whether a second one is coming.
+//
+// This IS a delay on tap-to-focus, and it is the right trade. The alternative —
+// focus immediately and flip on the second tap — pulls focus and paints a
+// reticle before every single flip, on a camera that is about to be swapped out
+// anyway. 220ms is under the ~250ms most people read as "instant", and the
+// reticle's own animation runs for 700ms after it, so nothing feels held up.
+// Screens that pass no `onDoubleTap` skip the wait entirely.
+const DOUBLE_TAP_MS = 220;
+
+/**
+ * Does this drag read as a deliberate leftward swipe?
+ *
+ * Exported so the rule can be tested without a renderer — everything else in
+ * this hook needs a mounted component and a real PanResponder.
+ */
+export function isSwipeLeft({dx = 0, dy = 0} = {}) {
+  return dx <= -SWIPE_MIN_DX && Math.abs(dx) > Math.abs(dy) * SWIPE_H_RATIO;
+}
+
 export default function useCameraGestures({
   minZoom = 1,
   maxZoom = 5,
   // Called with the settled factor after a pinch ends, for UI that displays it.
   onZoomSettled,
+  // Swipe left across the viewfinder. Both camera screens use it to open their
+  // overlay picker: the viewfinder is the biggest target on either screen, and
+  // reaching a corner button one-handed while holding a phone at eye level is
+  // the awkward part of operating this app.
+  onSwipeLeft,
+  // Double tap anywhere on the viewfinder — every camera app on the phone flips
+  // this way, so it costs nothing to learn and saves reaching the rail.
+  onDoubleTap,
   enabled = true,
 } = {}) {
   const layoutRef = useRef({width: 0, height: 0});
@@ -51,6 +87,16 @@ export default function useCameraGestures({
 
   const onZoomSettledRef = useRef(onZoomSettled);
   onZoomSettledRef.current = onZoomSettled;
+
+  const onSwipeLeftRef = useRef(onSwipeLeft);
+  onSwipeLeftRef.current = onSwipeLeft;
+
+  const onDoubleTapRef = useRef(onDoubleTap);
+  onDoubleTapRef.current = onDoubleTap;
+
+  const lastTapRef = useRef(0);
+  const tapTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(tapTimerRef.current), []);
 
   const onLayout = useCallback(e => {
     const {width, height} = e.nativeEvent.layout;
@@ -91,12 +137,72 @@ export default function useCameraGestures({
     [reticleOpacity],
   );
 
+  // Tap to focus. Driven by a <Pressable> in the screen rather than by the
+  // responder's release, because the responder must NOT claim the first touch
+  // any more — see the note on the responder below.
+  const runFocus = useCallback(
+    (locationX, locationY) => {
+      const {width, height} = layoutRef.current;
+      if (width <= 0 || height <= 0) return;
+      focusAt(
+        Math.max(0, Math.min(1, locationX / width)),
+        Math.max(0, Math.min(1, locationY / height)),
+      );
+      showReticle(locationX, locationY);
+    },
+    [showReticle],
+  );
+
+  const focusAtEvent = useCallback(
+    evt => {
+      if (!enabledRef.current) return;
+      // Read the coordinates NOW rather than inside the timer. They come off the
+      // native event, and holding the event across a timeout is the kind of
+      // thing that works until the day RN pools them again.
+      const {locationX, locationY} = evt.nativeEvent;
+
+      if (!onDoubleTapRef.current) {
+        runFocus(locationX, locationY);
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastTapRef.current < DOUBLE_TAP_MS) {
+        // Second tap: cancel the focus the first one scheduled and flip instead.
+        lastTapRef.current = 0;
+        clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+        onDoubleTapRef.current();
+        return;
+      }
+
+      lastTapRef.current = now;
+      tapTimerRef.current = setTimeout(
+        () => runFocus(locationX, locationY),
+        DOUBLE_TAP_MS,
+      );
+    },
+    [runFocus],
+  );
+
   const responder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => enabledRef.current,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          enabledRef.current && gesture.numberActiveTouches >= 2,
+        // NEVER claims on touch START. A responder that grabs the first touch
+        // grabs every horizontal drag with it, and the Go Live viewfinder now
+        // lives inside a paging ScrollView that needs exactly those drags. So
+        // this one only takes over once a touch has PROVED itself — two fingers
+        // (a pinch), or a horizontal travel past the swipe threshold on a
+        // screen that asked for swipes. Everything else falls through to the
+        // pager and to the Pressable that handles tap-to-focus.
+        onStartShouldSetPanResponder: () => false,
+        // CAPTURE, not the bubble phase: by the time a finger is moving, the
+        // Pressable underneath (or the ScrollView above) is already the
+        // responder, and only a capturing ancestor can take it back.
+        onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          enabledRef.current &&
+          (gesture.numberActiveTouches >= 2 ||
+            (!!onSwipeLeftRef.current && isSwipeLeft(gesture))),
         onPanResponderGrant: () => {
           pinchStartDistRef.current = null;
         },
@@ -119,7 +225,7 @@ export default function useCameraGestures({
           // React state first would drop frames on the preview.
           setNativeZoom(next);
         },
-        onPanResponderRelease: evt => {
+        onPanResponderRelease: (evt, gesture) => {
           const wasPinch = pinchStartDistRef.current != null;
           pinchStartDistRef.current = null;
 
@@ -129,21 +235,20 @@ export default function useCameraGestures({
             return;
           }
 
-          const {width, height} = layoutRef.current;
-          if (width <= 0 || height <= 0) return;
-          const {locationX, locationY} = evt.nativeEvent;
-          const nx = Math.max(0, Math.min(1, locationX / width));
-          const ny = Math.max(0, Math.min(1, locationY / height));
-          focusAt(nx, ny);
-          showReticle(locationX, locationY);
+          // The responder only ever holds a pinch or a swipe now, so there is
+          // no tap case left to fall through to here.
+          if (onSwipeLeftRef.current && isSwipeLeft(gesture)) onSwipeLeftRef.current();
         },
       }),
-    [showReticle],
+    // Nothing in here closes over render state — every input is read from a
+    // ref at gesture time, which is the whole point of this hook (see header).
+    [],
   );
 
   return {
     panHandlers: responder.panHandlers,
     onLayout,
+    focusAtEvent,
     zoom,
     applyZoom,
     resetZoom,

@@ -50,6 +50,7 @@ RCT_EXTERN_METHOD(setWhiteBalance:(NSString *)mode)
 RCT_EXTERN_METHOD(lockOrientation:(NSString *)orientation resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 
 // Viewfinder pre-flight: what the camera can do, and how the device is holding up.
+RCT_EXTERN_METHOD(isRotationLocked:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(getCameraCapabilities:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(getDeviceStatus:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 

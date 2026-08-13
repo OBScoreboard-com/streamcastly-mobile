@@ -1,6 +1,6 @@
 import React, {forwardRef} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 import {AnimatedEntrance, Pulse} from './anim';
 
 /**
@@ -27,9 +27,9 @@ const LiveInBadge = forwardRef(function LiveInBadge(
 
 const styles = StyleSheet.create({
   wrap: {backgroundColor: '#ffffff', borderRadius: 5, overflow: 'hidden', alignItems: 'center', paddingTop: 4},
-  label: {color: '#111111', fontFamily: FONT_FAMILY, fontWeight: '800', letterSpacing: 1, paddingHorizontal: 8},
+  label: {color: '#111111', fontFamily: BROADCAST_BODY, fontWeight: '800', letterSpacing: 1, paddingHorizontal: 8},
   timeBox: {backgroundColor: '#1657c8', alignSelf: 'stretch', alignItems: 'center', marginTop: 3, paddingVertical: 3},
-  time: {color: '#ffffff', fontFamily: FONT_FAMILY, fontWeight: '900'},
+  time: {color: '#ffffff', fontFamily: BROADCAST_BODY, fontWeight: '900'},
 });
 
 export default LiveInBadge;

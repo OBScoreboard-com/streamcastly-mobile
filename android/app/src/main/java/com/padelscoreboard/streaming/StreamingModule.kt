@@ -709,6 +709,36 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun setWhiteBalance(mode: String) {}
 
+    /**
+     * Is the SYSTEM auto-rotate lock on?
+     *
+     * Android exposes this as a settings flag, so the answer is real rather
+     * than inferred: ACCELEROMETER_ROTATION is 1 when auto-rotate is enabled
+     * and 0 when the user has locked rotation. iOS has no equivalent public
+     * API and resolves null there — callers must treat null as "unknown" and
+     * must not phrase a message as though it were "locked".
+     *
+     * Note this does NOT affect the app's own orientation sensing: the
+     * OrientationEventListener above reads the accelerometer directly and keeps
+     * reporting through the lock. This is here so the UI can explain the lock
+     * to someone who expects the screen to turn, not because anything depends
+     * on it.
+     */
+    @ReactMethod
+    fun isRotationLocked(promise: Promise) {
+        try {
+            val on = android.provider.Settings.System.getInt(
+                reactContext.contentResolver,
+                android.provider.Settings.System.ACCELEROMETER_ROTATION,
+                1,
+            )
+            promise.resolve(on == 0)
+        } catch (e: Exception) {
+            // Setting missing or unreadable (some OEM ROMs): unknown, not false.
+            promise.resolve(null)
+        }
+    }
+
     // Android exposes a continuous zoom range rather than discrete lens stops.
     // We report the range and let JS synthesise sensible buttons from it — the
     // ultra-wide shows up as a min below 1.0 on phones that have one.

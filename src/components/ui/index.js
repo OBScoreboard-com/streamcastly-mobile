@@ -25,6 +25,7 @@ export {default as Screen} from './Screen';
 export {default as ColorPickerSheet, isLightColor} from './ColorPickerSheet';
 export {default as ColorSwatchRow, COLOR_SWATCHES} from './ColorSwatchRow';
 export {default as Backdrop} from './Backdrop';
+export {default as FrostedPanel} from './FrostedPanel';
 export {default as Reveal} from './Reveal';
 // Line-icon set (lucide-react-native). Brand marks stay in features/auth/icons.
 export * from './icons';

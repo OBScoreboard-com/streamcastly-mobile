@@ -13,14 +13,17 @@ import {useAuth} from './AuthContext';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Button,
+  IconButton,
   TextField,
   Reveal,
+  BackIcon,
   MailIcon,
   LockIcon,
   EyeIcon,
   EyeOffIcon,
 } from '../../components/ui';
 import {GoogleGIcon} from './icons';
+import {useStartOnboarding} from '../onboarding/OnboardingContext';
 import AuthBackdrop from './AuthBackdrop';
 import styles from './LoginScreen.styles';
 
@@ -46,6 +49,9 @@ function friendlyError(err) {
 
 export default function LoginScreen({navigation}) {
   const {signInEmail, signInGoogle} = useAuth();
+  // Creating an account runs the onboarding funnel: it ends on the same signup
+  // form, but the new account arrives with its first stream already built.
+  const startOnboarding = useStartOnboarding();
   const insets = useSafeAreaInsets();
   const {palette: t} = useTheme();
   const [email, setEmail] = useState('');
@@ -85,6 +91,17 @@ export default function LoginScreen({navigation}) {
   return (
     <View style={[styles.root, {backgroundColor: t.bg}]}>
       <AuthBackdrop />
+      {/* Only when this screen was PUSHED (from Welcome). Reached as the
+          logged-out entry point it is the bottom of the stack and there is
+          nowhere to go back to. */}
+      {navigation?.canGoBack?.() ? (
+        <IconButton
+          icon={<BackIcon size={22} color={t.textMuted} />}
+          accessibilityLabel="Back"
+          onPress={() => navigation.goBack()}
+          style={[styles.back, {top: insets.top + 12, left: insets.left + 16}]}
+        />
+      ) : null}
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -203,7 +220,7 @@ export default function LoginScreen({navigation}) {
             <Reveal delay={290}>
               <TouchableOpacity
                 style={styles.linkBtn}
-                onPress={() => navigation.navigate('Register')}
+                onPress={() => startOnboarding('Login')}
                 disabled={busy}>
                 <Text style={[styles.linkText, {color: t.textMuted}]}>
                   Don't have an account?{' '}

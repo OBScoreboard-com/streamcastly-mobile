@@ -1,7 +1,7 @@
 import React, { forwardRef } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Rect, Defs, LinearGradient, RadialGradient, Stop } from 'react-native-svg';
-import { FONT_FAMILY } from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 import { AnimatedEntrance } from './anim';
 
 const VB_W = 1600;
@@ -107,10 +107,10 @@ const styles = StyleSheet.create({
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40 },
   badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, marginBottom: 6 },
   dot: { width: 6, height: 6, borderRadius: 3, marginRight: 6 },
-  badgeText: { fontFamily: FONT_FAMILY, fontWeight: '700', fontSize: 10, letterSpacing: 1 },
-  time: { color: '#ffffff', fontFamily: FONT_FAMILY, fontWeight: '900', letterSpacing: 1, marginBottom: 2 },
-  title: { color: '#e5e9f0', fontFamily: FONT_FAMILY, fontWeight: '800', letterSpacing: 2, marginBottom: 4 },
-  note: { color: '#8892b0', fontFamily: FONT_FAMILY, fontWeight: '500', letterSpacing: 0.5, textAlign: 'center', marginTop: 6 },
+  badgeText: { fontFamily: BROADCAST_BODY, fontWeight: '700', fontSize: 10, letterSpacing: 1 },
+  time: { color: '#ffffff', fontFamily: BROADCAST_BODY, fontWeight: '900', letterSpacing: 1, marginBottom: 2 },
+  title: { color: '#e5e9f0', fontFamily: BROADCAST_BODY, fontWeight: '800', letterSpacing: 2, marginBottom: 4 },
+  note: { color: '#8892b0', fontFamily: BROADCAST_BODY, fontWeight: '500', letterSpacing: 0.5, textAlign: 'center', marginTop: 6 },
 });
 
 export default StreamStartingMinimal;

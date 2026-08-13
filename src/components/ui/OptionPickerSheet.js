@@ -11,6 +11,12 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../theme/ThemeContext';
 import {CheckIcon} from './icons';
+import FrostedPanel from './FrostedPanel';
+
+// The panel animates (fade / slide), so it needs the animated flavour. Created
+// at module scope: createAnimatedComponent inside render returns a NEW component
+// type every time, which remounts the subtree on each render.
+const AnimatedFrostedPanel = Animated.createAnimatedComponent(FrostedPanel);
 
 // A focused bottom-sheet option picker — slide-up panel listing mutually
 // exclusive options with a check on the active one. Mirrors StreamConfigSheet's
@@ -63,11 +69,10 @@ export default function OptionPickerSheet({visible, title, options = [], selecte
           <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Dismiss" />
         </Animated.View>
 
-        <Animated.View
+        <AnimatedFrostedPanel
           style={[
             styles.panel,
             {
-              backgroundColor: t.elevated,
               borderColor: t.hairline,
               shadowColor: t.shadow,
               paddingBottom: insets.bottom + 10,
@@ -98,7 +103,7 @@ export default function OptionPickerSheet({visible, title, options = [], selecte
               </TouchableOpacity>
             );
           })}
-        </Animated.View>
+        </AnimatedFrostedPanel>
       </View>
     </Modal>
   );

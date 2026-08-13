@@ -11,6 +11,7 @@ import {
   TextInput,
   Image,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   StyleSheet,
   Share,
@@ -27,6 +28,9 @@ import { useFocusEffect } from '@react-navigation/native';
 import CameraPreviewView from './CameraPreviewView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
+// tone="dark": this screen is unthemed dark by design and its sheets sit over a
+// live camera feed, where a light blur material would wash the shot.
+import FrostedPanel from '../../components/ui/FrostedPanel';
 import StreamStatusIndicator from './StreamStatusIndicator';
 import { getTemplate } from '../../components/scoreboards';
 import CommonOverlayLayer from '../../components/overlays/CommonOverlayLayer';
@@ -35,7 +39,7 @@ import useStreaming, { STREAM_STATUS } from './useStreaming';
 import useCameraGestures from './useCameraGestures';
 import useMatchScore from './scoring/useMatchScore';
 import { getSport, scoringOverrides } from './scoring';
-import { deriveNotice, resolveNotice, MANUAL_NOTICES } from './scoring/notice';
+import { deriveNotice, resolveNotice, manualNotices } from './scoring/notice';
 import { starDeuceOrdinal } from './scoring/padel';
 import { saveMatch } from '../history/data';
 import { setTemplateStatus, setTemplateFlags, setTemplateTeams } from '../templates/data';
@@ -89,9 +93,12 @@ import {
   BatteryIcon,
   MegaphoneIcon,
   HeartIcon,
+  GlobeIcon,
   dialog,
 } from '../../components/ui';
 import ManualScoreSheet from './ManualScoreSheet';
+import {PLATFORMS} from './platforms';
+import {PlatformGlyph} from './platformIcons';
 
 // Height of the bottom score HUD bar (excluding the bottom safe-area inset,
 // which is added as padding at render time). Floating elements that sit above
@@ -124,6 +131,10 @@ export default function StreamScreen({ route, navigation }) {
     // paths pass none and fall back to the frame-size derivation.
     interfaceOrientation = null,
     streamConfig,
+    // Passed by every path into this screen (GoLive and StreamSetup both send
+    // it); only the ended summary reads it, for a common stream that has no
+    // score to lead with.
+    broadcastTitle,
     teamA: routeTeamA,
     teamB: routeTeamB,
     sport,
@@ -351,9 +362,13 @@ export default function StreamScreen({ route, navigation }) {
         inTiebreak: score.inTiebreak,
         isRally,
         starDeuce,
+        sport,
       }),
-    [score.matchOver, score.inTiebreak, criticalPoint, isRally, starDeuce],
+    [score.matchOver, score.inTiebreak, criticalPoint, isRally, starDeuce, sport],
   );
+  // The manual chips have to use the same spelling the engine would, or the
+  // operator's pick reads differently from the automatic banner it replaces.
+  const noticeOptions = useMemo(() => manualNotices(sport), [sport]);
   const {notice: onAirNotice, showNotice} = useMemo(
     () => resolveNotice({manual: manualNotice, auto: autoNotice, muted: noticeMuted}),
     [manualNotice, autoNotice, noticeMuted],
@@ -859,6 +874,15 @@ export default function StreamScreen({ route, navigation }) {
   const gestures = useCameraGestures({
     minZoom: camCaps?.minZoom ?? 1,
     maxZoom: Math.min(camCaps?.maxZoom ?? 5, 10),
+    // Swipe left across the viewfinder opens the overlay panel — the same thing
+    // the Layers button does, within reach of the hand already holding the
+    // phone. Undefined for a legacy single-scoreboard stream, which has no
+    // stack to manage and therefore no panel to open.
+    onSwipeLeft: hasStack ? () => setOverlayPanelOpen(true) : undefined,
+    // Double tap flips, the same as on the Go Live viewfinder. Mid-broadcast
+    // this is the difference between switching to the presenter and hunting for
+    // a 38pt button with the phone at arm's length.
+    onDoubleTap: () => handleSwitchCamera(),
   });
   const zoomFactor = gestures.zoom;
   // Real optical stops when the hardware reports them; the historical digital
@@ -872,7 +896,18 @@ export default function StreamScreen({ route, navigation }) {
     gestures.applyZoom(factor);
   }, [gestures]);
 
+  // A dark veil pulsed over the PREVIEW while the camera swaps. Switching
+  // capture devices tears the session down and brings another up, and for those
+  // few frames the preview shows whatever it has. Covering it turns a glitch
+  // into a transition. Local only — it sits over the preview, not over the
+  // overlay canvas, and it is not composited into the encoded frame.
+  const flipVeil = useRef(new Animated.Value(0)).current;
   const handleSwitchCamera = useCallback(async () => {
+    Animated.sequence([
+      Animated.timing(flipVeil, {toValue: 1, duration: 90, useNativeDriver: true}),
+      Animated.delay(70),
+      Animated.timing(flipVeil, {toValue: 0, duration: 260, useNativeDriver: true}),
+    ]).start();
     try {
       gestures.resetZoom();
       // Flipping to the front camera kills the torch — reflect that in the UI.
@@ -884,7 +919,7 @@ export default function StreamScreen({ route, navigation }) {
     } catch (e) {
       dialog.alert('Switch failed', e?.message || 'Could not switch camera');
     }
-  }, [gestures]);
+  }, [gestures, flipVeil]);
 
   // Live quick toggles — mic mute + torch ("flash").
   const [muted, setMuted] = useState(false);
@@ -951,6 +986,9 @@ export default function StreamScreen({ route, navigation }) {
     const cols = isCourtSwapped
       ? board.columns.map(c => ({a: c.b, b: c.a, current: c.current}))
       : board.columns;
+    const cells = isCourtSwapped
+      ? (board.cells || []).map(c => ({a: c.b, b: c.a}))
+      : board.cells || [];
     // Never-empty rule, matching the web: fall back to the sport's placeholder
     // crest when none is set (Brazil / Spain for every sport this app has).
     const effFlagA = flagA || getPlaceholderCrest(sport, 0);
@@ -958,6 +996,10 @@ export default function StreamScreen({ route, navigation }) {
     return {
       ...scoreboardProps,
       sets: cols,
+      cells,
+      boxModel: board.boxModel,
+      bestOf: board.bestOf,
+      matchOver: !!score.matchOver,
       showPoints: board.points != null,
       flagA: isCourtSwapped ? effFlagB : effFlagA,
       flagB: isCourtSwapped ? effFlagA : effFlagB,
@@ -1352,6 +1394,21 @@ export default function StreamScreen({ route, navigation }) {
         onLayout={gestures.onLayout}
         {...gestures.panHandlers}>
         <CameraPreviewView style={StyleSheet.absoluteFill} />
+        {/* Masks the torn frames a camera switch produces. Over the preview,
+            under the focus surface, and never over the overlay canvas. */}
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.flipVeil, {opacity: flipVeil}]}
+        />
+        {/* Tap-to-focus. A Pressable rather than the pan responder's release:
+            the responder no longer claims the first touch (it would swallow the
+            horizontal drags the Go Live pager needs), so the tap has to be
+            handled by something that only ever wants taps. */}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={gestures.focusAtEvent}
+          accessibilityLabel="Tap to focus"
+        />
         {gestures.reticle && (
           <Animated.View
             pointerEvents="none"
@@ -1764,6 +1821,7 @@ export default function StreamScreen({ route, navigation }) {
         }}
         notice={onAirNotice}
         showNotice={showNotice}
+        noticeOptions={noticeOptions}
         manualNotice={manualNotice}
         onPickNotice={setManualNotice}
         noticeMuted={noticeMuted}
@@ -1825,7 +1883,8 @@ export default function StreamScreen({ route, navigation }) {
               style={overlayPanelStyles.backdrop}
               onPress={closeOverlayPanel}
             />
-            <View
+            <FrostedPanel
+              tone="dark"
               style={[
                 overlayPanelStyles.panel,
                 streamOrientation === ORIENTATION.PORTRAIT
@@ -1858,7 +1917,7 @@ export default function StreamScreen({ route, navigation }) {
                   onDragActiveChange={setOverlayPanelDragging}
                 />
               </ScrollView>
-            </View>
+            </FrostedPanel>
 
             {/* Nested INSIDE the panel modal on purpose: iOS won't present a
                 second Modal above an already-visible one unless it lives in the
@@ -1966,56 +2025,136 @@ export default function StreamScreen({ route, navigation }) {
         onStop={handleStop}
       />
 
-      {/* Stream Ended overlay — covers the frozen camera frame after stop. */}
+      {/* ── Stream Ended ─────────────────────────────────────────────────
+          A BROADCAST SUMMARY, not a dialog. What it replaced was a centred
+          column — a big red stop ring, wide-tracked caps, a floating "0 views
+          0 likes" line and two buttons — on a flat 95% wash. Three things were
+          wrong with it:
+
+          · it threw away the only thing this app knows that a generic streaming
+            tool does not: THE MATCH. A padel operator who just finished a game
+            wants the final score, and it was nowhere on the screen;
+          · that column left two thirds of a LANDSCAPE frame empty, which is the
+            shape this screen is locked to;
+          · the wash hid the last frame completely, so the moment read as an
+            error state rather than the end of a broadcast.
+
+          Now: a wide frosted card over the frozen frame — you can still see what
+          you shot — leading with the result, then the numbers, then the actions
+          in priority order. */}
       {streamEnded && (
         <View style={styles.endedOverlay}>
-          <View style={styles.endedIconWrap}>
-            <StopIcon size={30} color="#F23B47" strokeWidth={2} />
-          </View>
-          <Text style={styles.endedTitle}>STREAM ENDED</Text>
-          {finalDuration > 0 && (
-            <Text style={styles.endedSubtitle}>
-              Streamed for {formatDuration(finalDuration)}
-            </Text>
-          )}
-          {/* Last audience numbers — the PRISM-style broadcast summary. */}
-          {liveStats ? (
-            <View style={styles.endedStatsRow}>
-              <EyeIcon size={15} color="#8A97A5" />
-              <Text style={styles.endedStatsText}>{liveStats.views} views</Text>
-              <HeartIcon size={14} color="#8A97A5" />
-              <Text style={styles.endedStatsText}>{liveStats.likes} likes</Text>
+          <FrostedPanel tone="dark" style={styles.endedCard}>
+            {/* Status + where it went. The destination is stated because a
+                broadcast that just finished is about to be shared, and the
+                first question is "where do I find it". */}
+            <View style={styles.endedHead}>
+              <View style={styles.endedStatusPill}>
+                <View style={styles.endedStatusDot} />
+                <Text style={styles.endedStatusText}>ENDED</Text>
+              </View>
+              {platform ? (
+                <View style={styles.endedDest}>
+                  <PlatformGlyph id={platform} size={15} />
+                  <Text style={styles.endedDestText} numberOfLines={1}>
+                    {PLATFORMS.find(pl => pl.id === platform)?.label ?? platform}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          ) : null}
-          <View style={styles.endedActions}>
-            <TouchableOpacity
-              style={styles.endedBtn}
-              onPress={handleStreamAgain}>
-              <LiveIcon size={16} color="#fff" />
-              <Text style={styles.endedBtnText}>STREAM AGAIN</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.endedBtn, styles.endedBtnSecondary]}
-              onPress={() => navigation.goBack()}>
-              <BackIcon size={16} color="#F4F2EE" />
-              <Text style={styles.endedBtnText}>BACK TO SETUP</Text>
-            </TouchableOpacity>
-          </View>
 
-          {watchUrl ? (
-            <View style={styles.endedLinks}>
+            {/* THE RESULT — the hero of the card for a sport stream. A common
+                stream has no score, so it leads with what it does have. */}
+            {isCommon ? (
+              <Text style={styles.endedCommonTitle} numberOfLines={2}>
+                {broadcastTitle || 'Broadcast finished'}
+              </Text>
+            ) : (
+              <View style={styles.endedScore}>
+                <View style={styles.endedTeam}>
+                  <Text style={styles.endedTeamName} numberOfLines={1}>
+                    {teamA || 'Team A'}
+                  </Text>
+                </View>
+                <View style={styles.endedScoreMid}>
+                  <Text style={styles.endedScoreValue}>
+                    {score.setsA} <Text style={styles.endedScoreDash}>–</Text> {score.setsB}
+                  </Text>
+                  <Text style={styles.endedScoreMeta} numberOfLines={1}>
+                    {sportMeta.label}
+                    {score.matchOver && score.winner
+                      ? ` · ${(score.winner === 'A' ? teamA : teamB) || `Team ${score.winner}`} won`
+                      : ' · Final'}
+                  </Text>
+                </View>
+                <View style={styles.endedTeam}>
+                  <Text style={[styles.endedTeamName, styles.endedTeamNameRight]} numberOfLines={1}>
+                    {teamB || 'Team B'}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {/* The numbers, as a strip of value-over-label pairs rather than a
+                run-on line. Views and likes only when the platform reported
+                them — a hard "0 views" on a stream that never had a counter is
+                a worse answer than no answer. */}
+            <View style={styles.endedStats}>
+              <EndedStat value={formatDuration(finalDuration || 0)} label="Duration" />
+              {liveStats ? (
+                <>
+                  <View style={styles.endedStatRule} />
+                  <EndedStat value={String(liveStats.views)} label="Peak viewers" />
+                  <View style={styles.endedStatRule} />
+                  <EndedStat value={String(liveStats.likes)} label="Likes" />
+                </>
+              ) : null}
+            </View>
+
+            {/* Actions in priority order, left to right: go again, hand it to
+                someone, look at it, leave. Only the first is filled — four
+                equal buttons is four decisions. */}
+            <View style={styles.endedActions}>
               <TouchableOpacity
-                style={styles.endedLinkBtn}
-                onPress={() => Linking.openURL(watchUrl).catch(() => {})}>
-                <Text style={styles.endedLinkText}>Open URL</Text>
+                style={styles.endedPrimary}
+                onPress={handleStreamAgain}
+                accessibilityRole="button"
+                accessibilityLabel="Stream again">
+                <LiveIcon size={17} color="#fff" />
+                <Text style={styles.endedPrimaryText}>STREAM AGAIN</Text>
               </TouchableOpacity>
-              <View style={styles.endedLinkDivider} />
-              <TouchableOpacity style={styles.endedLinkBtn} onPress={handleShareWatchUrl}>
-                <ShareIcon size={15} color="#F4F2EE" />
-                <Text style={styles.endedLinkText}>Share</Text>
+
+              {watchUrl ? (
+                <>
+                  <TouchableOpacity
+                    style={styles.endedGhost}
+                    onPress={handleShareWatchUrl}
+                    accessibilityRole="button"
+                    accessibilityLabel="Share the watch link">
+                    <ShareIcon size={16} color="#F4F2EE" />
+                    <Text style={styles.endedGhostText}>Share</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.endedGhost}
+                    onPress={() => Linking.openURL(watchUrl).catch(() => {})}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open the broadcast">
+                    <GlobeIcon size={16} color="#F4F2EE" />
+                    <Text style={styles.endedGhostText}>Watch</Text>
+                  </TouchableOpacity>
+                </>
+              ) : null}
+
+              <View style={styles.endedActionsSpacer} />
+              <TouchableOpacity
+                style={styles.endedQuit}
+                onPress={() => navigation.goBack()}
+                accessibilityRole="button"
+                accessibilityLabel="Back to setup">
+                <Text style={styles.endedQuitText}>Back to setup</Text>
               </TouchableOpacity>
             </View>
-          ) : null}
+          </FrostedPanel>
         </View>
       )}
 
@@ -2097,6 +2236,18 @@ function formatDuration(seconds) {
   return `${m}m ${String(s).padStart(2, '0')}s`;
 }
 
+// One figure from the broadcast summary: the value, then what it is. Stacked
+// rather than inline ("0m 31s Duration · 0 Peak viewers") because these are
+// SCANNED — the eye wants the numbers on one line and the words out of the way.
+function EndedStat({value, label}) {
+  return (
+    <View style={styles.endedStat}>
+      <Text style={styles.endedStatValue}>{value}</Text>
+      <Text style={styles.endedStatLabel}>{label}</Text>
+    </View>
+  );
+}
+
 // MM:SS match clock for overlay boards (minutes padded to 2; grows past 60).
 function formatClock(seconds) {
   const m = Math.floor(seconds / 60);
@@ -2104,11 +2255,27 @@ function formatClock(seconds) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-// One half of the bottom score HUD. `align="left"` puts the tinted "+" at the
-// far (thumb-side) edge with the live point value facing the centre;
-// `align="right"` mirrors it. The "+" is the only tap target — a fast rally
-// needs one obvious, generous button per team, not a whole-card hit area.
-function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, onPress, onMinus, minusDisabled }) {
+// One team's scoring control: a card with the team FRAMED BY its two buttons.
+//
+//   ┌────────────────────────────────────────────┐
+//   │ │ ┌───┐  ● PLAYER A       40   ┌─────┐    │
+//   │ │ │ − │    G 3 · S 1           │  +  │    │
+//   │ │ └───┘                        └─────┘    │
+//   └────────────────────────────────────────────┘
+//     ↑ serve rail
+//
+// The previous arrangement ran [+][−][name][point] left to right, which read as
+// two buttons and then some text rather than as one team's control, and put the
+// two opposite actions side by side where a mis-tap costs a point. Splitting
+// them to the outer edges makes the row unambiguous — everything between the
+// buttons IS the team they act on — and gives each a clear margin of error.
+//
+// Both buttons wear the team tint — they are one team's two controls, so a
+// ghosted "−" beside a solid "+" read as a button plus some chrome. Hierarchy
+// is carried by WIDTH instead: matched heights keep the row level while "+"
+// stays the wider, dominant target, because during a rally it is pressed
+// constantly and "−" is a correction.
+function HUDTeamControl({ label, point, meta, tint, serving, disabled, onPress, onMinus, minusDisabled }) {
   // Pop the point value whenever it changes so a scored point is visible.
   const pop = useRef(new Animated.Value(0)).current;
   const prevPoint = useRef(point);
@@ -2124,43 +2291,60 @@ function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, on
   const pointScale = pop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.28] });
 
   return (
-    <View style={[hudStyles.team, align === 'right' && hudStyles.teamRight]}>
+    <View style={[hudStyles.card, serving && hudStyles.cardServing]}>
+      {/* Serve rail. A left edge rather than another badge: it marks the whole
+          row at a glance without competing with the score for attention. */}
+      <View
+        style={[hudStyles.rail, serving && { backgroundColor: tint }]}
+        pointerEvents="none"
+      />
+
       <TouchableOpacity
         activeOpacity={0.8}
         style={[
-          hudStyles.plusBtn,
+          hudStyles.minusBtn,
           { backgroundColor: tint },
-          disabled && hudStyles.plusBtnDisabled,
+          minusDisabled && hudStyles.btnDisabled,
         ]}
-        onPress={onPress}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={`Add point to ${label}`}>
-        <PlusIcon size={20} color="#fff" strokeWidth={2.75} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        activeOpacity={0.8}
-        style={[hudStyles.minusBtn, minusDisabled && hudStyles.plusBtnDisabled]}
         onPress={onMinus}
         disabled={minusDisabled}
         accessibilityRole="button"
-        accessibilityLabel={`Remove last point from ${label}`}>
-        <MinusIcon size={16} color={tint} strokeWidth={2.75} />
+        accessibilityLabel={`Remove last point from ${label}`}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 4 }}>
+        <MinusIcon size={20} color="#fff" strokeWidth={2.9} />
       </TouchableOpacity>
-      <View style={[hudStyles.info, align === 'right' && hudStyles.infoRight]}>
+
+      <View style={hudStyles.info}>
         <View style={hudStyles.nameRow}>
           {serving ? <View style={[hudStyles.serveDot, { backgroundColor: tint }]} /> : null}
           <Text style={hudStyles.name} numberOfLines={1}>{label}</Text>
         </View>
         <Text style={hudStyles.meta} numberOfLines={1}>{meta}</Text>
       </View>
+
+      {/* The live point sits directly beside "+", so the number that changes is
+          next to the button that changes it. */}
       <Animated.Text
         style={[hudStyles.point, { transform: [{ scale: pointScale }] }]}
         numberOfLines={1}
         adjustsFontSizeToFit
-        minimumFontScale={0.6}>
+        minimumFontScale={0.55}>
         {String(point)}
       </Animated.Text>
+
+      <TouchableOpacity
+        activeOpacity={0.8}
+        style={[
+          hudStyles.plusBtn,
+          { backgroundColor: tint },
+          disabled && hudStyles.btnDisabled,
+        ]}
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={`Add point to ${label}`}>
+        <PlusIcon size={22} color="#fff" strokeWidth={2.9} />
+      </TouchableOpacity>
     </View>
   );
 }
@@ -2170,7 +2354,7 @@ function HUDTeamControl({ align, label, point, meta, tint, serving, disabled, on
 // the host screen allows — and StreamScreen is NO LONGER landscape-only: it
 // locks to the stream's own orientation, so portrait must be listed too or the
 // sheet silently fails to present in a portrait broadcast.
-function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore, onEditPlayers, showChat, chatOpen, onToggleChat, notice, showNotice, manualNotice, onPickNotice, noticeMuted, onToggleNoticeMute }) {
+function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, isCourtSwapped, onToggleSwapSides, onResetScore, canShare, onShare, showFlags, teamA, teamB, flagA, flagB, onEditFlag, showScoring, servingName, onSwitchServer, onEditScore, onEditPlayers, showChat, chatOpen, onToggleChat, notice, showNotice, noticeOptions, manualNotice, onPickNotice, noticeMuted, onToggleNoticeMute }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -2180,8 +2364,8 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
       onRequestClose={onClose}
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <TouchableOpacity activeOpacity={1} style={sheetStyles.backdrop} onPress={onClose}>
-        <TouchableOpacity
-          activeOpacity={1}
+        <FrostedPanel
+          tone="dark"
           style={[
             sheetStyles.sheet,
             {
@@ -2264,7 +2448,7 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
               />
               {!noticeMuted ? (
                 <View style={sheetStyles.noticeRow}>
-                  {MANUAL_NOTICES.map(text => (
+                  {(noticeOptions || []).map(text => (
                     <TouchableOpacity
                       key={text}
                       accessibilityRole="button"
@@ -2330,7 +2514,7 @@ function MoreActionsSheet({ visible, onClose, overlayVisible, onToggleOverlay, i
           <TouchableOpacity style={sheetStyles.cancel} onPress={onClose}>
             <Text style={sheetStyles.cancelText}>Cancel</Text>
           </TouchableOpacity>
-        </TouchableOpacity>
+        </FrostedPanel>
       </TouchableOpacity>
     </Modal>
   );
@@ -2356,8 +2540,8 @@ function EditPlayersSheet({ visible, onClose, teamA, teamB, onSave }) {
       onRequestClose={onClose}
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <TouchableOpacity activeOpacity={1} style={sheetStyles.backdrop} onPress={onClose}>
-        <TouchableOpacity
-          activeOpacity={1}
+        <FrostedPanel
+          tone="dark"
           style={[
             sheetStyles.sheet,
             {
@@ -2398,7 +2582,7 @@ function EditPlayersSheet({ visible, onClose, teamA, teamB, onSave }) {
           <TouchableOpacity style={sheetStyles.cancel} onPress={onClose}>
             <Text style={sheetStyles.cancelText}>Cancel</Text>
           </TouchableOpacity>
-        </TouchableOpacity>
+        </FrostedPanel>
       </TouchableOpacity>
     </Modal>
   );
@@ -2429,54 +2613,75 @@ function SheetRow({ icon, label, sub, danger, onPress }) {
 }
 
 const hudStyles = StyleSheet.create({
-  // One team half of the score bar. row-reverse mirrors the layout so the
-  // "+" always sits at the outer (thumb) edge and the point faces the centre.
-  team: {
-    flex: 1,
+  // One team's control: "−" and "+" at the outer edges with the team between
+  // them. A surface rather than a bare row, so two of these stacked read as two
+  // separate teams instead of four loose buttons.
+  card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-  },
-  teamRight: { flexDirection: 'row-reverse' },
-  plusBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  plusBtnDisabled: { opacity: 0.4 },
-  minusBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    gap: 8,
+    // Symmetric now that both ends hold a real button. The 8pt gutter is what
+    // leaves the 3pt serve rail visible beside the "−".
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: 'rgba(255,255,255,0.09)',
+    overflow: 'hidden',
   },
-  info: { flex: 1, gap: 1 },
-  infoRight: { alignItems: 'flex-end' },
+  cardServing: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  rail: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 3,
+    backgroundColor: 'transparent',
+  },
+  // Both buttons carry the TEAM TINT — they are the same team's two controls,
+  // one at each end of its row, and colouring only one of them made the pair
+  // read as a button plus some chrome. Hierarchy comes from WIDTH instead:
+  // matched heights so the row stays level, with "+" the wider of the two
+  // because it is pressed constantly during a rally and "−" is a correction.
+  plusBtn: {
+    width: 54,
+    height: 46,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  minusBtn: {
+    width: 42,
+    height: 46,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnDisabled: { opacity: 0.35 },
+  info: { flex: 1, gap: 1, minWidth: 0 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   serveDot: { width: 6, height: 6, borderRadius: 3 },
   name: {
     color: '#F4F2EE',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.3,
     flexShrink: 1,
   },
   meta: { color: '#8A929C', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
-  // adjustsFontSizeToFit so word-points ("Deuce"/"Adv") shrink instead of
-  // overflowing the fixed slot.
+  // adjustsFontSizeToFit so a wide value ("AD", a tiebreak's two digits) shrinks
+  // instead of overflowing the fixed slot.
   point: {
     color: '#F4F2EE',
-    fontSize: 27,
+    fontSize: 28,
     fontWeight: '800',
     letterSpacing: 0.5,
     fontVariant: ['tabular-nums'],
-    minWidth: 46,
+    minWidth: 42,
     textAlign: 'center',
   },
 });
@@ -2503,7 +2708,9 @@ const sheetStyles = StyleSheet.create({
   flagPreviewImg: {width: 26, height: 18, borderRadius: 3},
   flagPreviewText: {fontSize: 18, color: '#F4F2EE'},
   sheet: {
-    backgroundColor: '#151C24',
+    // No backgroundColor: <FrostedPanel tone="dark"> supplies the surface, so
+    // the camera feed reads faintly through the sheet instead of being cut off
+    // by a solid plate.
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
@@ -2607,7 +2814,6 @@ const overlayPanelStyles = StyleSheet.create({
   panel: {
     width: 360,
     maxWidth: '85%',
-    backgroundColor: '#10161C',
     borderLeftWidth: 1,
     borderLeftColor: 'rgba(255,255,255,0.08)',
     paddingHorizontal: 16,
@@ -2893,6 +3099,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(242,59,71,0.9)',
     borderColor: 'rgba(242,59,71,0.9)',
   },
+  // Near-black, not pure black: a shutter over the shot, not the app dying.
+  flipVeil: {backgroundColor: '#05070A'},
   focusReticle: {
     position: 'absolute',
     width: 60,
@@ -3107,92 +3315,137 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   errorText: { color: '#fff', fontSize: 12 },
+  // ── Stream ended: the broadcast summary ────────────────────────────────
+  // A CARD on the frozen frame, not a wash over it. The old 95% flat fill hid
+  // the last thing you shot, which made the end of a broadcast look like an
+  // error dialog. A light scrim plus a frosted card keeps the frame readable
+  // underneath — "that is what you just put out" — while the summary stays
+  // legible over whatever it happens to be.
   endedOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: '100%',
-    height: '100%',
-    backgroundColor: 'rgba(8,10,14,0.95)',
-    justifyContent: 'center',
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(6,9,13,0.55)',
     alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
     zIndex: 100,
-    paddingHorizontal: 32
   },
-  endedIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  // WIDE. This screen is landscape-locked, and the column it replaced left two
+  // thirds of the frame empty — a shape that reads as a phone dialog dropped
+  // into a broadcast tool.
+  endedCard: {
+    width: '100%',
+    maxWidth: 620,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 22,
+    paddingTop: 16,
+    paddingBottom: 18,
+    gap: 16,
+  },
+
+  endedHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12},
+  endedStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    // A capsule because it is a STATUS badge — one of the few places the pill
+    // shape carries meaning (CLAUDE.md → Shape and depth).
+    borderRadius: 999,
     backgroundColor: 'rgba(242,59,71,0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(242,59,71,0.40)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 18,
+    borderColor: 'rgba(242,59,71,0.38)',
   },
-  endedStatsRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2},
-  endedStatsText: {color: '#8A97A5', fontSize: 13, fontWeight: '600', marginRight: 8},
-  endedTitle: {
+  endedStatusDot: {width: 7, height: 7, borderRadius: 999, backgroundColor: '#F23B47'},
+  endedStatusText: {color: '#FF8A91', fontSize: 11, fontWeight: '800', letterSpacing: 0.5},
+  endedDest: {flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1},
+  endedDestText: {color: '#C5CFD9', fontSize: 13, fontWeight: '600'},
+
+  // ── The result ──
+  // The reason this screen exists in a SCOREBOARD app. Team names flank the
+  // figure so it reads as a fixture rather than a statistic.
+  endedScore: {flexDirection: 'row', alignItems: 'center', gap: 14},
+  endedTeam: {flex: 1, minWidth: 0},
+  endedTeamName: {color: '#F4F2EE', fontSize: 16, fontWeight: '700'},
+  endedTeamNameRight: {textAlign: 'right'},
+  endedScoreMid: {alignItems: 'center', gap: 2},
+  endedScoreValue: {
     color: '#F4F2EE',
-    fontSize: 26,
-    fontWeight: '700',
-    letterSpacing: 4,
-    marginBottom: 6,
+    fontSize: 40,
+    fontWeight: '800',
+    // Tabular so a 2-1 and a 2-0 do not shift the dash between them.
+    fontVariant: ['tabular-nums'],
+    letterSpacing: 0.5,
   },
-  endedSubtitle: {
-    color: '#99A1AB',
-    fontSize: 13,
-    marginBottom: 28,
-  },
-  endedActions: {
+  endedScoreDash: {color: '#5C6672'},
+  endedScoreMeta: {color: '#8A97A5', fontSize: 12, fontWeight: '600'},
+  endedCommonTitle: {color: '#F4F2EE', fontSize: 22, fontWeight: '700', lineHeight: 27},
+
+  // ── The numbers ──
+  endedStats: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'center',
+    gap: 18,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.12)',
   },
+  endedStat: {gap: 1},
+  endedStatValue: {color: '#F4F2EE', fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums']},
+  endedStatLabel: {color: '#8A97A5', fontSize: 11, fontWeight: '600'},
+  endedStatRule: {width: StyleSheet.hairlineWidth, height: 26, backgroundColor: 'rgba(255,255,255,0.12)'},
+
+  // ── The actions ──
+  // One filled button, two ghosts, one plain link. Four equally-weighted
+  // buttons is four decisions; this is one obvious next step and three ways out.
+  endedActions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10},
+  endedActionsSpacer: {flex: 1},
+  endedPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    backgroundColor: '#F23B47',
+    paddingHorizontal: 20,
+    paddingVertical: 13,
+    borderRadius: 14,
+  },
+  endedPrimaryText: {color: '#fff', fontSize: 13, fontWeight: '800', letterSpacing: 0.4},
+  endedGhost: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  endedGhostText: {color: '#F4F2EE', fontSize: 13, fontWeight: '600'},
+  endedQuit: {paddingHorizontal: 8, paddingVertical: 13},
+  endedQuitText: {color: '#8A97A5', fontSize: 13, fontWeight: '600'},
+
+  // Shared by the two ERROR overlays below ("Couldn't prepare the broadcast",
+  // "Couldn't go live"), which are still plain centred dialogs — an error has
+  // no summary to present, so the card treatment above would be ceremony
+  // around bad news. `endedActions` lays them out.
   endedBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: '#F23B47',
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     paddingVertical: 13,
-    borderRadius: 12,
+    borderRadius: 14,
   },
   endedBtnSecondary: {
-    backgroundColor: '#1B232E',
+    backgroundColor: 'rgba(255,255,255,0.07)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.12)',
   },
-  endedBtnText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  endedLinks: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 18,
-    gap: 4,
-  },
-  endedLinkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  endedLinkText: {
-    color: '#F4F2EE',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  endedLinkDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 16,
-    backgroundColor: 'rgba(255,255,255,0.20)',
-  },
+  endedBtnText: {color: '#fff', fontSize: 13, fontWeight: '700', letterSpacing: 0.4},
   countdownOverlay: {
     position: 'absolute',
     top: 0,

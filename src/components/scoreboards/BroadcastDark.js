@@ -12,7 +12,7 @@ import Svg, {
 } from 'react-native-svg';
 import FlagMark from './FlagMark';
 import {boardCells} from './boardModel';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from '../overlays/overlayFonts';
 import {AnimatedEntrance, Pulse} from '../overlays/anim';
 
 /**
@@ -28,7 +28,7 @@ import {AnimatedEntrance, Pulse} from '../overlays/anim';
 const VIEWBOX_W = 607;
 const VIEWBOX_H = 150;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
-const FONT = FONT_FAMILY;
+const FONT = BROADCAST_BODY;
 
 // Colour slots exposed to the overlay inspector. Named for their role (rather
 // than the generic c1/c2 the auto-derived web arts get) because this art is

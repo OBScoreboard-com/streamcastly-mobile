@@ -15,6 +15,7 @@ import ScoreboardPreview from '../../../components/ScoreboardPreview';
 import {useTheme} from '../../../theme/ThemeContext';
 import {Chip, ChipRow, TextField, PlusIcon, MinusIcon, CheckIcon} from '../../../components/ui';
 import styles from './OverlayLibrarySheet.styles';
+import FrostedPanel from '../../../components/ui/FrostedPanel';
 
 // Only categories that actually hold something get a tab. Retiring the two
 // hand-built tickers emptied the "Tickers" section outright (the web types its
@@ -299,7 +300,7 @@ export default function OverlayLibrarySheet({
       <TouchableWithoutFeedback onPress={onClose}>
         <View style={[styles.backdrop, {backgroundColor: t.overlay}]}>
           <TouchableWithoutFeedback>
-            <View style={[styles.sheet, {backgroundColor: t.bg}]}>
+            <FrostedPanel style={styles.sheet}>
               <View style={[styles.grabber, {backgroundColor: t.borderStrong}]} />
               <View style={styles.header}>
                 <Text style={[styles.title, {color: t.text}]}>Add an Overlay</Text>
@@ -371,7 +372,7 @@ export default function OverlayLibrarySheet({
                   removeClippedSubviews
                 />
               )}
-            </View>
+            </FrostedPanel>
           </TouchableWithoutFeedback>
         </View>
       </TouchableWithoutFeedback>

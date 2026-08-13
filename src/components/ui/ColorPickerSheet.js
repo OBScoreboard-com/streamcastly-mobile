@@ -4,6 +4,7 @@ import Svg, {Defs, LinearGradient, Stop, Rect} from 'react-native-svg';
 import {useTheme} from '../../theme/ThemeContext';
 import Button from './Button';
 import TextField from './TextField';
+import FrostedPanel from './FrostedPanel';
 
 // Full custom-colour picker: saturation/value area + hue slider + hex field.
 // Pure JS + react-native-svg — no native picker dependency.
@@ -149,7 +150,7 @@ export default function ColorPickerSheet({
       onRequestClose={onClose}
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <View style={[styles.veil, {backgroundColor: t.overlay}]}>
-        <View style={[styles.card, {backgroundColor: t.elevated, borderColor: t.hairline}]}>
+        <FrostedPanel style={[styles.card, {borderColor: t.hairline}]}>
           <Text style={[styles.title, {color: t.text, fontFamily: t.fontFamily}]}>{title}</Text>
 
           <View
@@ -237,7 +238,7 @@ export default function ColorPickerSheet({
               style={styles.actionBtn}
             />
           </View>
-        </View>
+        </FrostedPanel>
       </View>
     </Modal>
   );

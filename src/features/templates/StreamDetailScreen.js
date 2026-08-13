@@ -17,6 +17,7 @@ import CameraPreviewView from '../streaming/CameraPreviewView';
 import useStreaming from '../streaming/useStreaming';
 import { ensureStreamPermissions } from '../streaming/permissions';
 import ScoringConfigEditor from '../streaming/scoring/ScoringConfigEditor';
+import { sampleScoreContext } from '../streaming/scoring';
 import {
   useOverlayStack,
   OverlayManager,
@@ -153,12 +154,9 @@ export default function StreamDetailScreen({ route, navigation }) {
   const previewContext = useMemo(
     () => ({
       sport,
-      board: {
-        columns: [{ a: 6, b: 4 }, { a: 3, b: 2, current: true }],
-        points: { pointsA: '40', pointsB: '30' },
-      },
-      display: { pointsA: '40', pointsB: '30' },
-      score: { gamesA: 3, gamesB: 2, setsA: 1, setsB: 0, servingTeam: 'A' },
+      // Sample score straight from the sport's own engine, so the preview's
+      // score boxes are the ones the live board will actually draw.
+      ...sampleScoreContext(sport),
       teamA: teamA || 'Team A',
       teamB: teamB || 'Team B',
       flagA,

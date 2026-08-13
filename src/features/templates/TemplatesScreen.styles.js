@@ -38,16 +38,46 @@ export default StyleSheet.create({
   loadingWrap: {flex: 1, justifyContent: 'center'},
   list: {paddingHorizontal: 20, paddingTop: 4, paddingBottom: 48},
 
-  // Status filter row (All / Live / Drafts / Previous)
-  tabsWrap: {paddingHorizontal: 20, paddingBottom: 12},
-  tabs: {gap: 8},
+  // Status filter (All / Live / Drafts / Previous). A header dropdown plus a
+  // sheet, not a chip row: the row spent a permanent band of vertical space on
+  // a control that is set once and rarely touched.
+  filterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 38,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    // The trigger states the ACTIVE filter and nothing else — no count. It
+    // shares the header with the title, and every point it takes comes off the
+    // subtitle; the counts live in the sheet, where there is room for them.
+    maxWidth: 128,
+  },
+  filterBtnLabel: {...type.subStrong, flexShrink: 1},
+  // Sheet rows. Taller than the ⋯ menu's rows because they carry one line, not
+  // two, and a 44pt target is the floor.
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  filterRowLabel: {...type.bodyStrong, flex: 1},
+  filterRowCount: type.caption,
   emptyFilterWrap: {paddingTop: 40, alignItems: 'center', paddingHorizontal: 24},
   emptyFilterText: {...type.body, textAlign: 'center'},
 
-  // ---- Lead card ---------------------------------------------------------
-  // No shadow here: depth is Card's `level`, so the one lifted thing on the
-  // page stays the one lifted thing.
-  card: {borderRadius: 14, borderWidth: 1, overflow: 'hidden'},
+  // ---- Stream card -------------------------------------------------------
+  // No shadow here: depth is Card's `level` — the lead card takes level 2 and
+  // every card behind it level 1, so the one lifted thing stays the one lifted
+  // thing even though the whole list is now open.
+  // marginBottom rather than a gap on the list: each card is wrapped in its own
+  // <Reveal>, so the spacing has to belong to the card itself.
+  card: {borderRadius: 14, borderWidth: 1, overflow: 'hidden', marginBottom: 12},
 
   // Preview band — the real scoreboard on a broadcast-style stage.
   // 16:9 broadcast stage (height set inline from the card width).
@@ -121,24 +151,8 @@ export default StyleSheet.create({
 
   metaLine: type.caption,
 
-  // ---- Compact rows ------------------------------------------------------
-  rows: {marginTop: 10, gap: 8},
-  row: {borderRadius: 12},
-  rowInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-  },
-  rowCrests: {flexDirection: 'row', alignItems: 'center'},
-  rowCrest: {width: 30, height: 30, borderRadius: 9, borderWidth: 2},
-  rowCrestBack: {marginLeft: -11},
-  rowCrestInitial: {...type.caption, fontWeight: '700'},
-  rowText: {flex: 1, gap: 2},
-  rowName: type.bodyStrong,
-  rowMeta: type.caption,
-  rowDot: {width: 7, height: 7, borderRadius: 3.5},
+  // (The compact-row styles went with StreamRow — every stream now renders as
+  // a full card. See the note in TemplatesScreen.js.)
 
   // ⋯ menu sheet rows (panel/grabber/title reuse the quick-create sheet styles)
   menuRows: {gap: 8},

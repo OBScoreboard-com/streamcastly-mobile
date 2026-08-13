@@ -1,7 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Svg, {Path, Mask, Defs, LinearGradient, Stop, Text as SvgText} from 'react-native-svg';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from './overlayFonts';
 import {AnimatedEntrance, Marquee} from './anim';
 
 /**
@@ -55,7 +55,7 @@ function TealChrome({width, height, badge}) {
       </Defs>
       <Path fill="url(#tt-bg)" d="M0 0h1920v91H0z" />
       <Path fill="url(#tt-badge)" d="M0 0h325.451v91H0V0Z" />
-      <SvgText x={d.badgeText.x} y={d.badgeText.y} fill={d.badgeText.fill} fontFamily={FONT_FAMILY} fontWeight={d.badgeText.weight} fontSize={d.badgeText.size}>
+      <SvgText x={d.badgeText.x} y={d.badgeText.y} fill={d.badgeText.fill} fontFamily={BROADCAST_BODY} fontWeight={d.badgeText.weight} fontSize={d.badgeText.size}>
         {badge}
       </SvgText>
     </Svg>
@@ -79,7 +79,7 @@ function MonoChrome({width, height, badge}) {
       </Mask>
       <Path fill="url(#mt-badge)" d="M0 10h337l-11.549 91H0V10Z" />
       <Path stroke="#151515" strokeWidth={20} d="M0 10h337l-11.549 91H0V10Z" mask="url(#mt-b)" />
-      <SvgText x={d.badgeText.x} y={d.badgeText.y} fill={d.badgeText.fill} fontFamily={FONT_FAMILY} fontWeight={d.badgeText.weight} fontSize={d.badgeText.size}>
+      <SvgText x={d.badgeText.x} y={d.badgeText.y} fill={d.badgeText.fill} fontFamily={BROADCAST_BODY} fontWeight={d.badgeText.weight} fontSize={d.badgeText.size}>
         {badge}
       </SvgText>
     </Svg>
@@ -117,7 +117,7 @@ const ScrollingTicker = forwardRef(function ScrollingTicker(
             height={laneH}
             tick={tick}
             enabled={animated}
-            textStyle={[styles.msgText, {color: d.msgColor, fontFamily: FONT_FAMILY, fontSize: msgFs}]}
+            textStyle={[styles.msgText, {color: d.msgColor, fontFamily: BROADCAST_BODY, fontSize: msgFs}]}
           />
         </View>
       </View>

@@ -55,6 +55,7 @@ import appJson from '../../../app.json';
 const appDisplayName = appJson.displayName;
 import styles from './SettingsScreen.styles';
 import useTabBarSpace from '../../navigation/useTabBarSpace';
+import FrostedPanel from '../../components/ui/FrostedPanel';
 
 const APPEARANCE_OPTIONS = [
   {value: THEME_MODES.SYSTEM, label: 'System'},
@@ -526,11 +527,10 @@ export default function SettingsScreen({navigation}) {
         supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
         onRequestClose={closeEditor}>
         <View style={[styles.modalBackdrop, {backgroundColor: t.overlay}]}>
-          <View
+          <FrostedPanel
             style={[
               styles.modalCard,
               {
-                backgroundColor: t.elevated,
                 borderColor: t.hairline,
                 shadowColor: t.shadow,
               },
@@ -553,7 +553,7 @@ export default function SettingsScreen({navigation}) {
               <Button variant="ghost" size="sm" label="Cancel" onPress={closeEditor} />
               <Button size="sm" label="Save" onPress={handleSaveKey} />
             </View>
-          </View>
+          </FrostedPanel>
         </View>
       </Modal>
     </Screen>
@@ -607,11 +607,10 @@ function DeleteAccountSheet({visible, email, onClose, onConfirm}) {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           pointerEvents="box-none"
           style={styles.sheetKav}>
-          <View
+          <FrostedPanel
             style={[
               styles.sheetPanel,
               {
-                backgroundColor: t.elevated,
                 borderColor: t.hairline,
                 paddingBottom: insets.bottom + 16,
               },
@@ -670,7 +669,7 @@ function DeleteAccountSheet({visible, email, onClose, onConfirm}) {
               disabled={busy}
               style={styles.deleteCancelBtn}
             />
-          </View>
+          </FrostedPanel>
         </KeyboardAvoidingView>
       </View>
     </Modal>

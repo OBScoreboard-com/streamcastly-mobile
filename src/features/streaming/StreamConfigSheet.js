@@ -24,6 +24,11 @@ import {
   CheckIcon,
 } from '../../components/ui';
 import {PlatformGlyph} from './platformIcons';
+import FrostedPanel from '../../components/ui/FrostedPanel';
+
+// Module scope: createAnimatedComponent inside render returns a NEW component
+// type each time, which remounts the subtree on every render.
+const AnimatedFrostedPanel = Animated.createAnimatedComponent(FrostedPanel);
 
 // Per-destination configuration bottom sheet. Replaces the inline key/URL
 // inputs with a focused, contextual form that slides up over the setup screen.
@@ -142,11 +147,10 @@ export default function StreamConfigSheet({
           style={styles.kav}
           pointerEvents="box-none"
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <Animated.View
+          <AnimatedFrostedPanel
             style={[
               styles.panel,
               {
-                backgroundColor: t.elevated,
                 borderColor: t.hairline,
                 shadowColor: t.shadow,
                 paddingBottom: insets.bottom + 16,
@@ -365,7 +369,7 @@ export default function StreamConfigSheet({
                 style={styles.saveBtn}
               />
             </View>
-          </Animated.View>
+          </AnimatedFrostedPanel>
         </KeyboardAvoidingView>
       </View>
     </Modal>

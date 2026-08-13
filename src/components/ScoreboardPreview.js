@@ -50,12 +50,36 @@ const RALLY_SAMPLE = {
   servingTeam: 'A',
 };
 
+/**
+ * The sample must carry the same BOX MODEL the live board will get, or the
+ * picker misrepresents the overlay: a padel tile would preview without its
+ * 15/30/40 box, and a table-tennis tile would preview with one box per game
+ * where the real board draws exactly two. See scoring/index.js#scoreCells.
+ */
 function sampleFor(tpl, sport) {
   const sports = tpl.sports || [];
   const rally = sport
     ? !['padel', 'tennis'].includes(sport)
     : !sports.some(s => s === 'padel' || s === 'tennis');
-  return rally ? RALLY_SAMPLE : TENNIS_SAMPLE;
+  if (!rally) {
+    return {
+      ...TENNIS_SAMPLE,
+      boxModel: 'frames',
+      cells: [...TENNIS_SAMPLE.sets.map(s => ({a: s.a, b: s.b})), {a: '40', b: '30'}],
+    };
+  }
+  if (sport === 'tabletennis') {
+    return {
+      ...RALLY_SAMPLE,
+      boxModel: 'wonAndLive',
+      cells: [{a: 1, b: 1}, {a: 11, b: 8}],
+    };
+  }
+  return {
+    ...RALLY_SAMPLE,
+    boxModel: 'perGame',
+    cells: RALLY_SAMPLE.sets.map(s => ({a: s.a, b: s.b})),
+  };
 }
 
 /**

@@ -1,7 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Svg, {Rect, Text as SvgText, Path, Circle} from 'react-native-svg';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from '../overlays/overlayFonts';
 
 /**
  * BroadcastRed — TV broadcast lower-third look. Red brand block with LIVE dot
@@ -11,7 +11,7 @@ import {FONT_FAMILY} from '../../theme/fonts';
 const VIEWBOX_W = 700;
 const VIEWBOX_H = 110;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
-const FONT = FONT_FAMILY;
+const FONT = BROADCAST_BODY;
 
 const NAME_MAX_WIDTH = 360;
 const NAME_SQUEEZE_AT = 20;

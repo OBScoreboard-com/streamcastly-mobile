@@ -1,7 +1,7 @@
 import React, {forwardRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Svg, {Path, Rect, Text as SvgText, Circle} from 'react-native-svg';
-import {FONT_FAMILY} from '../../theme/fonts';
+import {BROADCAST_BODY} from '../overlays/overlayFonts';
 
 /**
  * CourtBlue — blue/grey two-row template with two score columns.
@@ -12,7 +12,7 @@ const VIEWBOX_H = 98.96;
 const ASPECT = VIEWBOX_W / VIEWBOX_H;
 // Roboto is Android's system default; iOS uses Helvetica. Without this split,
 // iOS would log "Unrecognized font family 'Roboto'" on every render.
-const FONT = FONT_FAMILY;
+const FONT = BROADCAST_BODY;
 
 const NAME_MAX_WIDTH = 296;
 const NAME_SQUEEZE_AT = 18;

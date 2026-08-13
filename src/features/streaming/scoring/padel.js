@@ -33,6 +33,10 @@ export const TEAM = {A: 'A', B: 'B'};
 
 const POINT_LABELS = ['0', '15', '30', '40'];
 
+/** Web spellings — the frame stores the literal string 'AD', and ★ for a star point. */
+const ADVANTAGE = 'AD';
+const STAR = '★';
+
 /** Deuces played before the star point decides the game (web parity). */
 const STAR_POINT_DEUCE = 3;
 
@@ -124,8 +128,18 @@ export function starDeuceOrdinal(state, config) {
 }
 
 /**
- * Returns user-facing point strings, applying Ad / Deuce semantics for the
- * current game (or raw tiebreak counts during a tiebreak).
+ * Returns user-facing point strings for the current game (or raw tiebreak
+ * counts during a tiebreak).
+ *
+ * WEB PARITY, and it is load-bearing rather than cosmetic. The web stores the
+ * game frame as 0/15/30/40/'AD'/null and every board prints it verbatim, so:
+ *   • deuce reads 40 · 40, NOT the word "Deuce";
+ *   • advantage reads AD against a BLANK, because the web nulls the other cell;
+ *   • the deciding Star Point replaces both with ★ (the web does this in
+ *     pickleball-blue-svg's `isPadelStarPointDeuce`, keyed off the notice).
+ * Mobile printed "Deuce" and "Ad"/"40" instead. Those went unnoticed while the
+ * point never reached a board at all; now that the Pickleball family draws the
+ * live point box (~44px wide) "Deuce" would simply overrun its cell.
  */
 export function displayPoints(state, config = defaultConfig()) {
   if (state.inTiebreak) {
@@ -135,15 +149,17 @@ export function displayPoints(state, config = defaultConfig()) {
     };
   }
   const {pointsA, pointsB} = state;
+  if (pointsA === 3 && pointsB === 3 && isSuddenDeathDeuce(state, config)) {
+    // Golden point announces itself through the notice band and keeps 40-40;
+    // only the star point restyles the score itself.
+    if (pointModeOf(config) === 'star') return {pointsA: STAR, pointsB: STAR};
+  }
   if (pointModeOf(config) !== 'golden') {
-    if (pointsA === 3 && pointsB === 3) {
-      return {pointsA: 'Deuce', pointsB: 'Deuce'};
-    }
     if (pointsA === 4 && pointsB === 3) {
-      return {pointsA: 'Ad', pointsB: '40'};
+      return {pointsA: ADVANTAGE, pointsB: ''};
     }
     if (pointsA === 3 && pointsB === 4) {
-      return {pointsA: '40', pointsB: 'Ad'};
+      return {pointsA: '', pointsB: ADVANTAGE};
     }
   }
   return {

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ensureOnboardingStream,
   consumeFunnelHandoff,
+  resetFunnelRun,
   PROFILE_KEY,
 } from '../../src/features/onboarding/profile';
 import {createTemplate} from '../../src/features/templates/data';
@@ -338,5 +339,51 @@ describe('consumeFunnelHandoff', () => {
 
   test('does not fire with no stored profile at all', async () => {
     expect(await consumeFunnelHandoff()).toBe(false);
+  });
+});
+
+// Login → "Create one" runs the funnel again against the same stored profile.
+describe('resetFunnelRun', () => {
+  test('clears the previous run\'s verdict so an abandoned re-run seeds nothing', async () => {
+    await setProfile({...finishedProfile, signedUpInFunnel: true});
+    await consumeFunnelHandoff();
+
+    await resetFunnelRun();
+
+    expect(await readProfile()).toMatchObject({
+      completed: false,
+      signedUpInFunnel: false,
+      funnelHandoffDone: false,
+    });
+    // The half-finished re-run must not become a stream on the next sign-in.
+    expect(await ensureOnboardingStream(USER)).toBeNull();
+    expect(createTemplate).not.toHaveBeenCalled();
+  });
+
+  test('lets the account created by the new run be walked into its stream', async () => {
+    await setProfile({...finishedProfile, signedUpInFunnel: true});
+    await consumeFunnelHandoff();
+    expect(await consumeFunnelHandoff()).toBe(false);
+
+    await resetFunnelRun();
+    // The new run reaches its signup step and finishes.
+    const p = await readProfile();
+    await setProfile({...p, completed: true, signedUpInFunnel: true});
+
+    expect(await consumeFunnelHandoff()).toBe(true);
+  });
+
+  test('keeps the per-user ledger — those streams were already delivered', async () => {
+    await setProfile(finishedProfile);
+    await ensureOnboardingStream(USER);
+
+    await resetFunnelRun();
+
+    expect((await readProfile()).streams).toEqual({[USER]: 'tpl-1'});
+  });
+
+  test('is a no-op with no stored profile', async () => {
+    await resetFunnelRun();
+    expect(await AsyncStorage.getItem(PROFILE_KEY)).toBeNull();
   });
 });
