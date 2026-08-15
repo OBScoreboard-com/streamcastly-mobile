@@ -188,6 +188,8 @@ const BOARDS = [
     webFile: 'pickleball-blue-svg.tsx',
     webKey: 'PickleballBlue',
     viewBox: '0 0 629.09 98.96',
+    // Mobile sizes this one's canvas from the match, not from the art.
+    widthFromMatch: true,
     sports: ['padel', 'pickleball', 'tabletennis'],
     font: 'Roboto-Black',
     paths: ['M2.27 22.08h326.05c1.26 0 2.27 1.77 2.27 3.94v70.92c0 1.12-.52 2.03-1.17 2.03H2.27C1.01 98.97 0 97.2 0 95.03v-69c0-2.18 1.02-3.94 2.27-3.94Z'],
@@ -199,6 +201,8 @@ const BOARDS = [
     webFile: 'pickleball-green-svg.tsx',
     webKey: 'PickleballGreen',
     viewBox: '0 0 458.99 92.48',
+    // Mobile sizes this one's canvas from the match, not from the art.
+    widthFromMatch: true,
     sports: ['padel', 'pickleball', 'tabletennis'],
     font: 'Roboto-Medium',
     paths: ['M0 0h122.89v18.91H0z', 'M0 18.91h275.37v73.57H0z'],
@@ -210,6 +214,8 @@ const BOARDS = [
     webFile: 'pickleball-red-svg.tsx',
     webKey: 'PickleballRed',
     viewBox: '0 0 501.85 91.44',
+    // Mobile sizes this one's canvas from the match, not from the art.
+    widthFromMatch: true,
     sports: ['padel', 'pickleball', 'tabletennis'],
     font: 'Roboto-Bold',
     paths: ['M0 1h189.08v22.78H0z', 'M0 22.63h346.35v68.8H0z', 'M346.35 22.63h41.1v68.8h-41.1z',
@@ -309,7 +315,16 @@ describe.each(BOARDS)('$id', board => {
       expect(readWeb(board)).toContain(`viewBox="${board.viewBox}"`);
       const [, , w, h] = board.viewBox.split(' ');
       const mob = readMobile(board);
-      expect(mob).toContain(`VIEWBOX_W = ${w}`);
+      // The Pickleball family DELIBERATELY departs from the web here. The web
+      // draws a fixed canvas wide enough for about six score boxes and lets
+      // anything beyond it overflow (`overflow: visible`); react-native-svg
+      // clips instead, and a canvas a quarter wider than the art is a quarter
+      // of dead space in everything that MEASURES the layer — the placement
+      // editor's selection box, its drag bounds, its size ceiling. Mobile
+      // reserves for the format instead (boardModel#reserveCells), which is
+      // what the badminton boards already do. The height is still the web's.
+      if (board.widthFromMatch) expect(mob).toContain('reserveCells(');
+      else expect(mob).toContain(`VIEWBOX_W = ${w}`);
       expect(mob).toContain(`VIEWBOX_H = ${h}`);
     });
 

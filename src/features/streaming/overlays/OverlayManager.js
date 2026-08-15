@@ -14,7 +14,7 @@ import {
   MAX_OVERLAY_SCALE,
   MIN_OVERLAY_SCALE,
   OVERLAY_POSITIONS,
-  scaleOf,
+  placementOf,
 } from '../overlayPosition';
 import MediaPickerSheet from '../../media/MediaPickerSheet';
 import {useTheme} from '../../../theme/ThemeContext';
@@ -148,6 +148,11 @@ export default function OverlayManager({
     [stack, selectedId],
   );
   const selectedItem = selected ? getCatalogItem(selected.catalogId) : null;
+  // A layer holds one arrangement PER ORIENTATION and this manager edits the
+  // one belonging to the broadcast it is previewing — see
+  // overlayPosition#placementOf. Reading `selected.position` directly would
+  // show, and then overwrite, whichever arrangement happened to be top-level.
+  const selectedPlace = placementOf(selected, previewOrientation, selectedItem);
   // Only scoreboards are freely placeable on the 6 broadcast anchors; lower
   // thirds, sponsors, titles and matchup cards live at the fixed spot shown in
   // their preview, so they get text controls instead of a position grid.
@@ -169,16 +174,18 @@ export default function OverlayManager({
   selectedIdRef.current = selectedId;
   const selectedFullRef = useRef(false);
   selectedFullRef.current = !!selectedItem?.full;
+  const orientationRef = useRef(previewOrientation);
+  orientationRef.current = previewOrientation;
 
   // The layer's {x, y} when the drag began; moves apply a delta to it, so the
   // graphic tracks the finger instead of jumping its corner under it.
   const dragOriginRef = useRef(null);
   const selectedPosRef = useRef(null);
-  selectedPosRef.current = selected?.position ?? null;
+  selectedPosRef.current = selectedPlace.position ?? null;
   const selectedWidthFracRef = useRef(0.4);
   selectedWidthFracRef.current =
     (selectedItem?.layout ? selectedItem.layout.w : selectedItem?.widthFrac || 0.4) *
-    scaleOf(selected);
+    selectedPlace.scale;
 
   const canvasBox = useCallback(() => {
     const {width: stageW, height: stageH} = previewSize.current;
@@ -209,7 +216,7 @@ export default function OverlayManager({
         touchX: e.nativeEvent.locationX,
         touchY: e.nativeEvent.locationY,
       };
-      if (!isFreePosition(pos)) setFreePosition(selectedIdRef.current, start);
+      if (!isFreePosition(pos)) setFreePosition(selectedIdRef.current, start, orientationRef.current);
     },
     [canvasBox, setFreePosition],
   );
@@ -220,10 +227,14 @@ export default function OverlayManager({
       const origin = dragOriginRef.current;
       const id = selectedIdRef.current;
       if (!box || !origin || !id) return;
-      setFreePosition(id, {
-        x: origin.x + (e.nativeEvent.locationX - origin.touchX) / box.canvasW,
-        y: origin.y + (e.nativeEvent.locationY - origin.touchY) / box.canvasH,
-      });
+      setFreePosition(
+        id,
+        {
+          x: origin.x + (e.nativeEvent.locationX - origin.touchX) / box.canvasW,
+          y: origin.y + (e.nativeEvent.locationY - origin.touchY) / box.canvasH,
+        },
+        orientationRef.current,
+      );
     },
     [canvasBox, setFreePosition],
   );
@@ -729,20 +740,24 @@ export default function OverlayManager({
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel="Smaller"
-                  disabled={scaleOf(selected) <= MIN_OVERLAY_SCALE}
-                  onPress={() => setScale(selected.instanceId, scaleOf(selected) - 0.05)}
-                  style={[styles.scaleBtn, scaleOf(selected) <= MIN_OVERLAY_SCALE && styles.disabled]}>
+                  disabled={selectedPlace.scale <= MIN_OVERLAY_SCALE}
+                  onPress={() =>
+                    setScale(selected.instanceId, selectedPlace.scale - 0.05, previewOrientation)
+                  }
+                  style={[styles.scaleBtn, selectedPlace.scale <= MIN_OVERLAY_SCALE && styles.disabled]}>
                   <Text style={[styles.scaleBtnText, {color: t.text}]}>−</Text>
                 </TouchableOpacity>
                 <Text style={[styles.scaleValue, {color: t.text}]}>
-                  {Math.round(scaleOf(selected) * 100)}%
+                  {Math.round(selectedPlace.scale * 100)}%
                 </Text>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel="Larger"
-                  disabled={scaleOf(selected) >= MAX_OVERLAY_SCALE}
-                  onPress={() => setScale(selected.instanceId, scaleOf(selected) + 0.05)}
-                  style={[styles.scaleBtn, scaleOf(selected) >= MAX_OVERLAY_SCALE && styles.disabled]}>
+                  disabled={selectedPlace.scale >= MAX_OVERLAY_SCALE}
+                  onPress={() =>
+                    setScale(selected.instanceId, selectedPlace.scale + 0.05, previewOrientation)
+                  }
+                  style={[styles.scaleBtn, selectedPlace.scale >= MAX_OVERLAY_SCALE && styles.disabled]}>
                   <Text style={[styles.scaleBtnText, {color: t.text}]}>＋</Text>
                 </TouchableOpacity>
               </View>
@@ -754,11 +769,11 @@ export default function OverlayManager({
               <SectionLabel tone="sub">Position</SectionLabel>
               <View style={styles.anchorGrid}>
                 {OVERLAY_POSITIONS.map(pos => {
-                  const active = selected.position === pos;
+                  const active = selectedPlace.position === pos;
                   return (
                     <TouchableOpacity
                       key={pos}
-                      onPress={() => setPosition(selected.instanceId, pos)}
+                      onPress={() => setPosition(selected.instanceId, pos, previewOrientation)}
                       style={[
                         styles.anchorChip,
                         {
@@ -777,7 +792,7 @@ export default function OverlayManager({
                   );
                 })}
               </View>
-              {isFreePosition(selected.position) ? (
+              {isFreePosition(selectedPlace.position) ? (
                 <Text style={[styles.fixedPosNote, {color: t.textSubtle}]}>
                   Placed by hand — pick an anchor to snap it back.
                 </Text>
@@ -789,9 +804,9 @@ export default function OverlayManager({
               <Text style={[styles.fixedPosNote, {color: t.textSubtle}]}>
                 {selectedItem.full
                   ? 'Fullscreen · fills the frame'
-                  : isFreePosition(selected.position)
+                  : isFreePosition(selectedPlace.position)
                   ? 'Placed by hand — drag it on the preview.'
-                  : `${FIXED_PLACE_LABEL[selected.position] || selected.position} · drag on the preview to move it`}
+                  : `${FIXED_PLACE_LABEL[selectedPlace.position] || selectedPlace.position} · drag on the preview to move it`}
               </Text>
             </View>
           )}

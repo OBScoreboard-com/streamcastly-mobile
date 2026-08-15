@@ -1,4 +1,4 @@
-import {boardCells} from '../../src/components/scoreboards/boardModel';
+import {boardCells, reserveCells} from '../../src/components/scoreboards/boardModel';
 
 // `columns` is the sport-neutral board model from scoring/index.js#toBoard:
 // finished units first, the in-progress one last.
@@ -108,5 +108,38 @@ describe('boardCells — degenerate input', () => {
 
   test('a missing column list does not throw', () => {
     expect(() => boardCells({showPoints: true, pointsA: '0', pointsB: '0'})).not.toThrow();
+  });
+});
+
+// How wide a board's canvas is, in score boxes. The Pickleball family used to
+// reserve by taking Math.max with the width of the ART it was ported from —
+// room for about six boxes — so a best-of-3 padel board carried a quarter of
+// its canvas as dead space, which is what the placement editor measured.
+describe('reserveCells', () => {
+  test('table tennis is always two boxes, whatever the format', () => {
+    expect(reserveCells('wonAndLive', 3)).toBe(2);
+    expect(reserveCells('wonAndLive', 7)).toBe(2);
+  });
+
+  test('padel/tennis reserve every set plus the live point cell', () => {
+    expect(reserveCells('frames', 3)).toBe(4);
+    expect(reserveCells('frames', 5)).toBe(6);
+  });
+
+  test('a decided match drops the point cell rather than leaving a gap', () => {
+    expect(reserveCells('frames', 3, true)).toBe(3);
+  });
+
+  test('rally sports reserve one box per game', () => {
+    expect(reserveCells('perGame', 3)).toBe(3);
+    expect(reserveCells('perGame', 5)).toBe(5);
+  });
+
+  // A board is sized from this, so a zero would collapse the canvas and a
+  // missing value must land on the common format rather than on nothing.
+  test('junk falls back to a best-of-3 shape', () => {
+    expect(reserveCells('perGame', undefined)).toBe(3);
+    expect(reserveCells('perGame', 0)).toBe(3);
+    expect(reserveCells('frames', null)).toBe(4);
   });
 });

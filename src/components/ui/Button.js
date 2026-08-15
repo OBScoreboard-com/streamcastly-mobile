@@ -118,15 +118,15 @@ function resolveVariant(variant, t, color) {
 // doesn't look tighter-cornered than a small one at the same value.
 const SIZES = {
   sm: {
-    btn: {paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10},
+    btn: {paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10},
     text: type.buttonSm,
   },
   md: {
-    btn: {paddingHorizontal: 20, paddingVertical: 13, borderRadius: 12},
+    btn: {paddingHorizontal: 20, paddingVertical: 16, borderRadius: 12},
     text: type.button,
   },
   lg: {
-    btn: {paddingHorizontal: 26, paddingVertical: 16, borderRadius: 14},
+    btn: {paddingHorizontal: 26, paddingVertical: 19, borderRadius: 14},
     text: type.buttonLg,
   },
 };

@@ -4,6 +4,7 @@ import Svg, {Path, Rect, Ellipse, Text as SvgText} from 'react-native-svg';
 import {AnimatedEntrance} from '../overlays/anim';
 import {resolveFontFamily} from '../overlays/overlayFonts';
 import {Crest, mergeColors} from './webBoardKit';
+import {reserveCells} from './boardModel';
 
 /**
  * PickleballGreen — port of the web overlay of the same name
@@ -16,7 +17,9 @@ import {Crest, mergeColors} from './webBoardKit';
  * The art squeezes its text horizontally with `matrix(.96 0 0 1 …)`; that is
  * carried through as a scaleX so the names sit exactly where the web puts them.
  */
-const VIEWBOX_W = 458.99;
+// Height only. The WIDTH is worked out per render from the boxes the match can
+// reach (see `slots` below); the art's own width held room for more than any
+// format this board is offered to can fill.
 const VIEWBOX_H = 92.48;
 
 const FONT = resolveFontFamily('Roboto-Medium');
@@ -84,6 +87,8 @@ const PickleballGreen = forwardRef(function PickleballGreen(
     // Sport-shaped score boxes; see scoring/index.js#scoreCells.
     cells: boxes = [],
     boxModel = 'perGame',
+    bestOf = 3,
+    matchOver = false,
     servingTeam = null,
     flagA = null,
     flagB = null,
@@ -106,13 +111,16 @@ const PickleballGreen = forwardRef(function PickleballGreen(
 
   // Sport-shaped box list; `sets` is the fallback for callers predating it.
   const cells = boxes && boxes.length ? boxes : sets && sets.length ? sets : [{a: 0, b: 0}];
-  // The art's own viewBox holds only as many score boxes as the web's layout
-  // was drawn for, and the web simply lets extras overflow (`overflow: visible`
-  // on the <svg>). react-native-svg CLIPS to the viewBox instead, so a long
-  // format would silently lose its right-most box — grow the box rather than
-  // drop the score.
-  const vbWidth = Math.max(VIEWBOX_W, COL_X0 + COL_STEP * (cells.length - 1) + COL_W);
-  const height = (width * VIEWBOX_H) / vbWidth;
+  // Scale from the MATCH, canvas from what is drawn — see the long note in
+  // PickleballBlue. The reserve (boardModel#reserveCells) holds the board's
+  // scale steady as games finish; the view hugs the boxes that exist, so the
+  // placement editor measures the art and not an empty tail.
+  const slots = Math.max(cells.length, reserveCells(boxModel, bestOf, matchOver));
+  const colsEnd = n => COL_X0 + COL_STEP * (n - 1) + COL_W;
+  const unit = width / colsEnd(slots);
+  const vbWidth = colsEnd(cells.length);
+  const boardW = vbWidth * unit;
+  const height = VIEWBOX_H * unit;
   const noticeVisible = showNotice && !!notice;
 
   // The art condenses its text to 96% width; matched here.
@@ -131,9 +139,9 @@ const PickleballGreen = forwardRef(function PickleballGreen(
   );
 
   return (
-    <AnimatedEntrance enabled={animated} from="left" style={{width, height}}>
-      <View ref={ref} style={{width, height}} collapsable={false}>
-        <Svg width={width} height={height} viewBox={`0 0 ${vbWidth} ${VIEWBOX_H}`}>
+    <AnimatedEntrance enabled={animated} from="left" style={{width: boardW, height}}>
+      <View ref={ref} style={{width: boardW, height}} collapsable={false}>
+        <Svg width={boardW} height={height} viewBox={`0 0 ${vbWidth} ${VIEWBOX_H}`}>
           {noticeVisible ? (
             <>
               <Path d="M0 0h122.89v18.91H0z" fill={c.c1} />

@@ -60,4 +60,43 @@ export function boardCells({columns, pointsA, pointsB, showPoints}) {
   };
 }
 
+/**
+ * HOW MANY SCORE BOXES A BOARD RESERVES ROOM FOR — the width of its canvas,
+ * expressed in boxes.
+ *
+ * A board that sized itself to the boxes it is drawing RIGHT NOW would re-fit
+ * every time a set or game finished: same width on screen, one more box in it,
+ * so every element inside shrinks mid-broadcast. The fix is to reserve the
+ * whole match up front, which is what the badminton designs already do
+ * (BadmintonScoreboard1#maxHist).
+ *
+ * The Pickleball family used to reserve by taking `Math.max` with the width of
+ * the ART IT WAS PORTED FROM — 629 units for Snow Blue Tier, room for about six
+ * boxes. A best-of-3 padel match can only ever reach four, so a quarter of that
+ * board's canvas was permanently empty: invisible on air, but it is what the
+ * placement editor measures, so the selection box, the drag bounds and the size
+ * ceiling were all a quarter too big, and the board itself drew a quarter
+ * smaller than its `widthFrac` asked for. Reserving from the MATCH instead
+ * keeps the stability and drops the dead space.
+ *
+ *   wonAndLive  table tennis — always [games won][live points], however many
+ *               games have been played.
+ *   frames      padel/tennis — [finished sets…][current set][live point]. A
+ *               best-of-N reaches N sets plus that point cell; once the match
+ *               is decided the point cell goes (scoring/index.js#scoreCells),
+ *               so the reserve goes with it rather than leaving a trailing gap.
+ *   perGame     badminton/pickleball — one box per game, at most N.
+ */
+export function reserveCells(boxModel, bestOf = 3, matchOver = false) {
+  const n = Math.max(1, Number(bestOf) || 3);
+  switch (boxModel) {
+    case 'wonAndLive':
+      return 2;
+    case 'frames':
+      return matchOver ? n : n + 1;
+    default:
+      return n;
+  }
+}
+
 export {val as cellValue};

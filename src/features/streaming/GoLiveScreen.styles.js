@@ -44,6 +44,31 @@ export default StyleSheet.create({
   // and a gap on top of that double-spaced every boundary.
   paneScrollContent: {paddingBottom: 28},
 
+  // ── Overlays pane ───────────────────────────────────────────────────────
+  // The title block scrolls WITH the grid (it is the list's header) rather than
+  // sitting above it: forty tiles is a lot of list, and a pinned two-line
+  // explanation would eat the top of every scroll for a sentence that is only
+  // read once.
+  pickerHead: {gap: 2, paddingBottom: 6},
+  // The step after browsing, pinned under the grid. Full width and accent-
+  // filled because it is the pane's one forward action — everything else here
+  // is a toggle.
+  previewCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 14,
+    marginTop: 10,
+    backgroundColor: '#1C7ED6',
+  },
+  // Dimmed rather than hidden: the button is how you learn placement exists,
+  // and a control that appears only once you have done the right thing cannot
+  // teach you to do it. Its label says what is missing.
+  previewCtaOff: {backgroundColor: 'rgba(255,255,255,0.10)'},
+  previewCtaText: {...type.button, color: '#FFFFFF'},
+
   // ── Settings pane: grouped cards ────────────────────────────────────────
   // A surface, not a divider list. On a BLURRED background a bare divider list
   // has nothing to sit on and the fields read as floating text; the card is
@@ -103,6 +128,12 @@ export default StyleSheet.create({
     gap: 6,
   },
   dot: {width: 18, height: 6, borderRadius: 3, backgroundColor: '#F5F8FB'},
+
+  // The pager before its opening offset is confirmed. Invisible rather than
+  // unmounted: it has to be laid out and scrolled to be positioned at all. One
+  // frame of camera with no controls is a screen still coming up; one frame of
+  // the wrong page is a screen that jumped. See `positioned` in the screen.
+  pagerHidden: {opacity: 0},
 
   // Tap-to-focus / pinch surface. Absolute so it layers over the in-flow
   // camera without taking flow space, and declared BEFORE the controls in the
@@ -167,6 +198,31 @@ export default StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.10)',
   },
 
+  // ── The panel while the phone is HELD SIDEWAYS ──────────────────────────
+  //
+  // The window does not rotate (GoLiveScreen: "the layout does not rotate"),
+  // but a landscape hold means the operator is framing a wide shot on a tall
+  // screen, and the stacked panel — status line, card, chips, button, Cancel —
+  // takes a third of that frame. Two columns instead: the FACTS on the left
+  // (status line, then the chips it shares a job with), the CARD on the right
+  // (where it is going, what it is called). Same controls, same words, about
+  // half the height.
+  //
+  // Nothing here rotates and nothing changes sides: the primary stays under the
+  // thumb that was already on it, it just stops being a wide bar of text.
+  bottomLand: {paddingHorizontal: 12, gap: 8},
+  landTop: {flexDirection: 'row', alignItems: 'flex-start', gap: 10},
+  // The facts column. flex, not a fixed width — the chips are the compressible
+  // half of the row, and the card's platform name is not.
+  landCol: {flex: 1, gap: 8},
+  // Wider than the facts beside it: the destination is the fact this whole card
+  // exists for, and it is the one that truncates worst.
+  landCard: {flex: 1.35},
+  // The chips out of the card and under the status line. They wrap the same way
+  // they do inside it; what they lose is the card's own padding, which is what
+  // paid for the extra row.
+  landFacts: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 2},
+
   // ── "You turned the phone" notice ──────────────────────────────────────
   // Centred on the viewfinder, not pinned to an edge: it confirms an action the
   // operator just took, so it belongs where they are already looking. Its own
@@ -226,6 +282,9 @@ export default StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.16)',
   },
   railBtnOn: {backgroundColor: '#1C7ED6', borderColor: '#4DABF7'},
+  // Spent, not hidden: a control that comes and goes as graphics are added is
+  // harder to find again than one that is always in the same place.
+  railBtnOff: {opacity: 0.4},
   railText: {...type.caption, color: '#C5CFD9', fontWeight: '700'},
   railTextOn: {color: '#FFFFFF'},
 
@@ -446,6 +505,11 @@ export default StyleSheet.create({
     gap: 22,
     paddingTop: 2,
   },
+  // Sideways the primary is a square rather than a bar, so the row would bunch
+  // into a 230pt cluster in the middle of the panel. Widening the gap keeps the
+  // three controls as far apart under a sideways grip as they were under an
+  // upright one — the point of the spacing is thumb separation, not symmetry.
+  actionRowLand: {gap: 44},
   // Bare glyphs, no chrome. They sit on the bottom panel, which already gives
   // them their contrast, and a ring around each one turns two quiet shortcuts
   // into two more buttons competing with the primary. This is how the reference
@@ -492,6 +556,12 @@ export default StyleSheet.create({
     paddingHorizontal: 28,
     borderRadius: 16,
   },
+  // HELD SIDEWAYS: a square with a glyph in it. The 190pt minimum existed to
+  // fit the word; with the word gone it would only be dead white space, and a
+  // bar that wide with a single small glyph in the middle reads as a button
+  // that lost its label. Still 60pt on the short side — well over the 44pt
+  // target minimum, and this is the one control that must not be missed.
+  primaryLand: {minWidth: 0, width: 76, height: 60, paddingHorizontal: 0, paddingVertical: 0},
   // AT REST: white, and it says READY. A neutral state that claims nothing —
   // the button is not the trigger yet, so it does not wear the trigger colour.
   primaryIdle: {backgroundColor: '#FFFFFF'},

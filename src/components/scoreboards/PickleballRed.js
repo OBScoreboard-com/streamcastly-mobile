@@ -4,6 +4,7 @@ import Svg, {Path, Rect, Text as SvgText} from 'react-native-svg';
 import {AnimatedEntrance} from '../overlays/anim';
 import {resolveFontFamily} from '../overlays/overlayFonts';
 import {Crest, mergeColors} from './webBoardKit';
+import {reserveCells} from './boardModel';
 
 /**
  * PickleballRed — port of the web overlay of the same name
@@ -13,7 +14,7 @@ import {Crest, mergeColors} from './webBoardKit';
  * box per game to the right. See PickleballBlue for why these three are
  * hand-drawn rather than rendered from the exported art.
  */
-const VIEWBOX_W = 501.85;
+// Height only — see the note on `rightSlots` for why the width is per-render.
 const VIEWBOX_H = 91.44;
 
 const FONT = resolveFontFamily('Roboto-Bold');
@@ -75,6 +76,8 @@ const PickleballRed = forwardRef(function PickleballRed(
     // Sport-shaped score boxes; see scoring/index.js#scoreCells.
     cells: boxes = [],
     boxModel = 'perGame',
+    bestOf = 3,
+    matchOver = false,
     servingTeam = null,
     flagA = null,
     flagB = null,
@@ -113,13 +116,20 @@ const PickleballRed = forwardRef(function PickleballRed(
   const twoBox = boxModel === 'wonAndLive';
   const primary = twoBox ? cells[0] : cells[cells.length - 1];
   const boxesRight = twoBox ? cells.slice(1) : cells.slice(0, -1).reverse();
-  // The art's own viewBox holds only as many score boxes as the web's layout
-  // was drawn for, and the web simply lets extras overflow (`overflow: visible`
-  // on the <svg>). react-native-svg CLIPS to the viewBox instead, so a long
-  // format would silently lose its right-most box — grow the box rather than
-  // drop the score.
-  const vbWidth = Math.max(VIEWBOX_W, BOX_X0 + BOX_STEP * (boxesRight.length - 1) + BOX_W);
-  const height = (width * VIEWBOX_H) / vbWidth;
+  // Scale from the MATCH, canvas from what is drawn — see the long note in
+  // PickleballBlue. The reserve is one box SHORT of the others', because this
+  // board's first box lives inside the red block rather than in the row to the
+  // right of it; with no box in that row the art simply ends at the block.
+  const rightSlots = Math.max(
+    1,
+    boxesRight.length,
+    reserveCells(boxModel, bestOf, matchOver) - 1,
+  );
+  const boxesEnd = n => (n > 0 ? BOX_X0 + BOX_STEP * (n - 1) + BOX_W : BOX_X0);
+  const unit = width / boxesEnd(rightSlots);
+  const vbWidth = boxesEnd(boxesRight.length);
+  const boardW = vbWidth * unit;
+  const height = VIEWBOX_H * unit;
   const noticeVisible = showNotice && !!notice;
 
   const text = (x, y, fill, value, size = NAME_SIZE, anchor) => (
@@ -129,9 +139,9 @@ const PickleballRed = forwardRef(function PickleballRed(
   );
 
   return (
-    <AnimatedEntrance enabled={animated} from="left" style={{width, height}}>
-      <View ref={ref} style={{width, height}} collapsable={false}>
-        <Svg width={width} height={height} viewBox={`0 0 ${vbWidth} ${VIEWBOX_H}`}>
+    <AnimatedEntrance enabled={animated} from="left" style={{width: boardW, height}}>
+      <View ref={ref} style={{width: boardW, height}} collapsable={false}>
+        <Svg width={boardW} height={height} viewBox={`0 0 ${vbWidth} ${VIEWBOX_H}`}>
           {noticeVisible ? (
             <>
               <Path d="M0 1h189.08v22.78H0z" fill={c.c1} />

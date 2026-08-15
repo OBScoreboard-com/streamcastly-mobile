@@ -54,9 +54,14 @@ export function overlayStackHash(stack = [], ctx = {}) {
       o =>
         `${o.instanceId}:${o.visible ? 1 : 0}:${JSON.stringify(o.position)}:${
           o.scale ?? 1
-        }:${o.theme || ''}:${o.catalogId}:${JSON.stringify(o.fields || {})}:${JSON.stringify(
-          o.customColors || {},
-        )}`,
+          // `placements` is where every editor writes now — one {position,
+          // scale} per orientation (overlayPosition#placementOf). The top-level
+          // pair above is only the legacy fallback, so hashing it alone would
+          // make every drag and every resize look like a no-op to the capture
+          // cache and none of them would reach the burned frame.
+        }:${JSON.stringify(o.placements || null)}:${o.theme || ''}:${
+          o.catalogId
+        }:${JSON.stringify(o.fields || {})}:${JSON.stringify(o.customColors || {})}`,
     )
     .join('|');
 

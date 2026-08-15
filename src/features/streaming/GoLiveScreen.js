@@ -27,7 +27,13 @@ import CameraPreviewView from './CameraPreviewView';
 import {ensureStreamPermissions} from './permissions';
 import useStreaming from './useStreaming';
 import useCameraGestures from './useCameraGestures';
-import {useOverlayStack, OverlayLibrarySheet, OverlayManager} from './overlays';
+import {
+  useOverlayStack,
+  OverlayPicker,
+  OverlayPlacementEditor,
+  OverlayInspector,
+  useOverlayScaleCap,
+} from './overlays';
 import {getCatalogItem} from '../../components/overlays/catalog';
 import FrostedPanel from '../../components/ui/FrostedPanel';
 // The panes and the app's modals share one blur recipe — see FrostedPanel.
@@ -35,7 +41,12 @@ import {PANEL_BLUR_AMOUNT, panelBlurType} from '../../components/ui/FrostedPanel
 import useDeviceOrientation from './useDeviceOrientation';
 import {PlatformGlyph} from './platformIcons';
 import {SPORTS, getSport, formatControls, formatValue, matchLengthKey, sampleScoreContext} from './scoring';
-import {ORIENTATION, ORIENTATION_META, videoDimensions} from './orientation';
+import {
+  ORIENTATION,
+  ORIENTATION_META,
+  aspectFor,
+  videoDimensions,
+} from './orientation';
 import {DEFAULT_OVERLAY_POSITION} from './overlayPosition';
 import {switchCamera, setTorch, getCameraCapabilities, isRotationLocked} from './StreamingBridge';
 import {deriveLensStops, formatLens} from './cameraLenses';
@@ -77,6 +88,7 @@ import {
   ChevronRightIcon,
   EditIcon,
   GlobeIcon,
+  LiveIcon,
   dialog,
 } from '../../components/ui';
 import styles from './GoLiveScreen.styles';
@@ -105,25 +117,42 @@ import styles from './GoLiveScreen.styles';
 // is the thing you actually do first — and a black rectangle would make the
 // screen feel like a form.
 
-// ── The three pages ────────────────────────────────────────────────────────
+// ── The four pages ─────────────────────────────────────────────────────────
 //
-// One screen, three panes side by side, with the LIVE pane in the middle and
-// the camera running full-bleed under all of them. The side panes sit on a
-// blurred, dimmed version of the same feed rather than an opaque sheet, so the
-// shot never goes away while you set the broadcast up — you are still framing
-// while you choose graphics.
+// One screen, four panes side by side, with the LIVE pane among them and the
+// camera running full-bleed under all of them. The SETTINGS and OVERLAYS panes
+// sit on a blurred, dimmed version of the same feed rather than an opaque
+// sheet, so the shot never goes away while you set the broadcast up — you are
+// still framing while you choose graphics.
 //
-// This is what lets the middle pane stay minimal: everything that used to be a
+// This is what lets the LIVE pane stay minimal: everything that used to be a
 // modal sheet stacked over the viewfinder (sport, format, quality, recording)
 // now lives one swipe away instead.
 //
-// Order is left to right, so a finger moving RIGHT reveals OVERLAYS and a
-// finger moving LEFT reveals SETTINGS. Swap these two numbers to flip that; the
-// panes are rendered from this order and nothing else encodes a side.
+// Order is left to right, so a finger moving RIGHT walks OVERLAYS then PREVIEW
+// and a finger moving LEFT reveals SETTINGS. The panes are rendered from this
+// order and nothing else encodes a side.
+//
+// PLACEMENT HAS NO PAGE OF ITS OWN — it happens HERE, on the viewfinder.
+// It had two homes before this and both were the same mistake in different
+// clothes: a transparent modal opened from the Overlays pane (which stacked it
+// on the grid it came from), then a fourth pager page beyond Overlays (which
+// fixed the stacking but kept the real problem). Arranging graphics anywhere
+// other than the screen the operator broadcasts from means placing a board,
+// leaving, and taking that screen's word for it. The layers are now dragged and
+// pinched on the LIVE pane itself, over the running preview, where "what the
+// viewer sees" and "what I am looking at" are the same picture.
 const PAGE_OVERLAYS = 0;
 const PAGE_LIVE = 1;
 const PAGE_SETTINGS = 2;
 const PAGE_COUNT = 3;
+
+// For the dots' accessibility labels — the only place the pages need names.
+const PAGE_LABEL = {
+  [PAGE_OVERLAYS]: 'Overlays',
+  [PAGE_LIVE]: 'Go live',
+  [PAGE_SETTINGS]: 'Settings',
+};
 
 /**
  * A spring-animated counter-rotation for the viewfinder's glyphs.
@@ -323,12 +352,17 @@ export default function GoLiveScreen({navigation}) {
   // (`staged: false`) because nothing is on air yet — there is no Program to
   // protect, so a pick applies immediately.
   const overlayStore = useOverlayStack({initialStack: [], staged: false});
-  const [overlayPickerOpen, setOverlayPickerOpen] = useState(false);
-  // True while a layer row is being drag-reordered — freezes the pane's own
-  // vertical scroll so the drag isn't fighting it (same reason StreamScreen's
-  // overlay panel does this).
-  const [overlayDragging, setOverlayDragging] = useState(false);
   const pickedOverlays = overlayStore.stack;
+  // The grid's tiles are a binary added/not-added per CATALOG item, so it wants
+  // ids rather than instances. Memoised: it is a dependency of every memoised
+  // tile, and a fresh array each render would re-render forty of them.
+  const pickedOverlayIds = useMemo(
+    () => pickedOverlays.map(o => o.catalogId),
+    [pickedOverlays],
+  );
+  // The PREVIEW page edits this same store — which is what `overlays` in the
+  // stream params is built from — so a graphic dragged there is burned exactly
+  // where it was dropped, with no apply step in between.
 
   // Sport is still changeable after graphics are picked, and the catalog is
   // sport-tagged (a padel scoreboard cannot score badminton). Drop anything the
@@ -449,14 +483,129 @@ export default function GoLiveScreen({navigation}) {
   const centredRef = useRef(false);
   const pageW = root.width;
 
-  // Open on the LIVE pane. Done imperatively after the first real measurement
-  // rather than through `contentOffset`, which needs a width we do not have on
-  // the first render and behaves differently across the two platforms.
+  // Height of the bottom control panel, measured. The staged-overlay frame is
+  // fitted into the band above it — see `stagedBox`.
+  const [panelH, setPanelH] = useState(0);
+
+  // WHICH GRAPHIC IS BEING PLACED, owned here rather than inside the placement
+  // editor. On a viewfinder the thing that CLEARS a selection is a tap on the
+  // shot — which is tap-to-focus, and that press belongs to this screen. A
+  // selection the editor owned privately could be set but never dismissed
+  // without adding a second full-screen press surface that would swallow focus.
+  const [placing, setPlacing] = useState(null);
+
+  // ── EDIT MODE ────────────────────────────────────────────────────────────
+  //
+  // A MODE, because the two jobs want the same screen and the same fingers.
+  // The graphics are always drawn on the shot — that is the operator's monitor
+  // of what goes out — but until EDIT is tapped on the camera rail they are not
+  // touchable, so framing a court cannot pick up a scoreboard by accident, and
+  // the control panel stays what it is at rest: readiness, the go-live button
+  // and the two panes either side of it.
+  //
+  // Tapping EDIT hands the whole bottom panel to the selected layer instead.
+  // That is the trade the mode buys: the layer controls used to FLOAT over the
+  // panel, so at the moment of an edit the screen carried two stacked control
+  // surfaces — one of them a live GO LIVE button — over a shot the operator was
+  // trying to judge a graphic against. One panel, one job at a time.
+  //
+  // AND IT CLEARS THE SCREEN. The pager, its dots, the Advanced button and the
+  // whole camera rail are all chrome for setting the BROADCAST up; none of it
+  // belongs to placing a graphic, and every piece of it sits over the picture
+  // that graphic is being judged against. See the note by the rail.
+  const [editing, setEditing] = useState(false);
+  // Mirrored into a ref for `holdPager`, which is handed to the placement
+  // editor and must stay referentially stable — see the note there.
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  // Nothing to edit once the last graphic is removed (the picker is a swipe
+  // away and the stack is filtered when the sport changes), and a mode with no
+  // subject is a panel of spent buttons.
+  useEffect(() => {
+    if (!pickedOverlays.length) setEditing(false);
+  }, [pickedOverlays.length]);
+  const endEditing = useCallback(() => {
+    setEditing(false);
+    setPlacing(null);
+  }, []);
+  // AND IT ENDS WITH THE PANE. Edit mode is a mode of the VIEWFINDER — it hands
+  // that pane's panel to a graphic — so it has no meaning anywhere else, and
+  // leaving it on was its own bug: pick a board on the Overlays pane, swipe
+  // back, and the middle pane opened on the layer inspector instead of on
+  // READY. The mode outlived the visit that started it. Same rule the arm
+  // follows (see the effect that stands `armed` down on `page`), for the same
+  // reason: a state the operator set while looking at one screen should not be
+  // waiting for them on another. Coming back in is one tap on EDIT, or the
+  // Overlays pane's own "Place on the shot", which turns the page AND the mode
+  // on together — so this cannot cancel it, since `page` is already LIVE by the
+  // time the effect runs.
+  useEffect(() => {
+    if (page !== PAGE_LIVE) endEditing();
+  }, [page, endEditing]);
+  // Entering the mode with exactly ONE graphic in the stack opens with it
+  // already selected: there is only one thing the mode could be about, and a
+  // panel of spent buttons asking the operator to tap the board they just came
+  // here for is a step that exists only because the code did not look. With
+  // several, the choice is real and the hint asks for it.
+  const beginEditing = useCallback(() => {
+    setEditing(true);
+    // The PRO strip is manual CAMERA control and it lives in the panel edit
+    // mode takes over. Closed rather than hidden: its own button goes with the
+    // rail, so a strip left open would be a tier of controls in the panel with
+    // nothing on screen able to dismiss it.
+    setProOpen(false);
+    setPlacing(p => p ?? (pickedOverlays.length === 1 ? pickedOverlays[0].instanceId : null));
+  }, [pickedOverlays]);
+  const toggleEdit = useCallback(() => {
+    if (editing) endEditing();
+    else beginEditing();
+  }, [editing, endEditing, beginEditing]);
+
+  // A drag on a graphic in Preview and a swipe to the next page are the same
+  // gesture, and the pager is the one that wins by default — a board dragged
+  // sideways turned the page instead of moving. So the editor holds the pager
+  // still for the length of a placement touch, from the moment a finger lands
+  // on a graphic (before the pan recogniser has anything to start from) to the
+  // moment it lifts.
+  //
+  // IMPERATIVE, not a state flip: this is per-touch, and re-rendering a screen
+  // this size twice a drag to change one boolean prop is a cost the gesture
+  // would feel. `setNativeProps` reaches the ScrollView directly.
+  //
+  // It has to read EDIT MODE as well, through a ref rather than a dependency so
+  // the callback stays stable for the editor holding it: in edit mode the pager
+  // is locked outright (`scrollEnabled={!editing}` below), and a release that
+  // handed scrolling back unconditionally would quietly unlock it after the
+  // first drag — the mode's own lock undone by the gesture it exists for.
+  const holdPager = useCallback(held => {
+    pagerRef.current?.setNativeProps({scrollEnabled: !held && !editingRef.current});
+  }, []);
+
+  // ── Opening on the LIVE pane ─────────────────────────────────────────────
+  //
+  // A paged ScrollView starts at offset 0, and offset 0 is PREVIEW. So the app
+  // opened on the placement page for the frames it took the imperative scroll to
+  // land, then slid to the viewfinder — the screen appearing to start somewhere
+  // it does not. (It was always doing this; while page 0 was the overlay grid it
+  // read as a flicker rather than as the wrong screen.)
+  //
+  // TWO THINGS FIX IT, because neither is enough alone:
+  //   1. `contentOffset` on the pager, which is a starting position rather than
+  //      a scroll — no frame exists at 0 for it to be seen at. The old comment
+  //      here said the width was not known on the first render; that stopped
+  //      being true when the pager was gated on `pageW > 0`, so by the time it
+  //      mounts at all the number is real. It is not honoured everywhere,
+  //      though, which is why it is not the whole answer.
+  //   2. `positioned` — the pager stays invisible until the offset is known to
+  //      be right. A frame of camera with no controls is a screen still coming
+  //      up; a frame of the WRONG PAGE is a screen that jumped.
+  //
+  // Only the FIRST measurement opens on LIVE. A later width change (a split
+  // view, an iPad resize) re-aligns to whichever page is showing, because a
+  // paged offset computed against the old width lands between pages.
+  const [positioned, setPositioned] = useState(false);
   useEffect(() => {
     if (!pageW) return;
-    // First real measurement opens on LIVE; any LATER change of width (a split
-    // view, an iPad resize) re-aligns to whichever page is currently showing,
-    // because a paged offset computed against the old width lands between pages.
     const target = centredRef.current ? page : PAGE_LIVE;
     centredRef.current = true;
     // Next frame: the ScrollView has to have laid its content out first, or the
@@ -464,6 +613,7 @@ export default function GoLiveScreen({navigation}) {
     const id = requestAnimationFrame(() => {
       pagerRef.current?.scrollTo({x: target * pageW, animated: false});
       scrollX.setValue(target * pageW);
+      setPositioned(true);
     });
     return () => cancelAnimationFrame(id);
     // `page` deliberately absent: this re-aligns on WIDTH changes, and reacting
@@ -484,7 +634,9 @@ export default function GoLiveScreen({navigation}) {
   // driven straight off the scroll offset on the native thread, so the blur
   // arrives WITH the finger rather than after it — that continuity is most of
   // what makes the swipe feel like moving one surface rather than opening a
-  // modal.
+  // modal. LIVE takes none of it: it is the viewfinder, and also where graphics
+  // are judged against the actual picture, both of which a defocused or dimmed
+  // feed would lie about.
   const sideOpacity = useMemo(
     () =>
       pageW
@@ -513,6 +665,73 @@ export default function GoLiveScreen({navigation}) {
   const overlayPreviewContext = useMemo(
     () => ({sport, ...sampleScoreContext(sport), teamA: 'TEAM A', teamB: 'TEAM B'}),
     [sport],
+  );
+  // ── The staged overlays, on the viewfinder ───────────────────────────────
+  //
+  // THE GRAPHICS ARE SHOWN — AND ARRANGED — HERE, over the shot, exactly where
+  // they will burn in. This box is the encoded frame's rect on screen, and it is
+  // what `OverlayPlacementEditor` lays its draggable layers into.
+  //
+  // GEOMETRY IS THE POINT: the encoded picture is 16:9 or 9:16 while the screen
+  // is ~19.5:9, so the frame that actually goes out is a box, not the screen —
+  // a graphic drawn to the screen's own edges would sit outside it.
+  //
+  // IT IS FITTED TO WHAT CAN BE SEEN, NOT TO THE SCREEN. Sized against the full
+  // root and centred there, the frame ran from under the status bar to behind
+  // the control panel and the tab bar — so a graphic placed low in the frame,
+  // which is where a scoreboard usually goes, was hidden behind the GO LIVE
+  // button on the one screen meant to show it. The band between the safe area
+  // and the top of the panel is the only part of this screen that is actually
+  // looked at, so the frame is fitted into THAT and centred in it: a smaller
+  // picture, whole, instead of a full-size one with its most-used edge cut off.
+  //
+  // The cost is that it no longer maps 1:1 onto the camera's centre crop, which
+  // is the honest trade — it is a monitor of what goes out, and a monitor that
+  // clips the lower third is not one. The Preview page, whose whole job IS
+  // judging a graphic against the real shot, keeps the untouched fit.
+  //
+  // `panelH` is measured rather than assumed: the panel grows when the button is
+  // armed and the broadcast card appears, when the PRO strip opens, and it is a
+  // different shape again held sideways.
+  //
+  // No border, no ticks, no crop tag: the frame guide that used to live here was
+  // removed by request as permanent chrome over the shot (see the note on the
+  // middle pane below), and this puts back the part that is content rather than
+  // instrumentation. Nothing renders at all until something has been added, so a
+  // cold start — camera up, court being framed — pays nothing for it.
+  //
+  // PLACED FROM `root`, NOT BY FLEX. The box computes its own top-left rather
+  // than being centred inside the pane: every other child of the LIVE pane is
+  // absolutely positioned, so what that pane's own height resolves to is not
+  // something this should depend on — centring inside it silently top-aligned.
+  const stagedBox = useMemo(() => {
+    const ar = aspectFor(orientation);
+    // The visible band: below the safe area, above the panel. A little breathing
+    // room at each end so the frame is not wedged against either.
+    const top = insets.top + 8;
+    const avail = Math.max(0, root.height - panelH - top - 8);
+    const w = Math.floor(Math.min(root.width, avail * ar));
+    const h = Math.round(w / ar);
+    return {
+      width: w,
+      height: h,
+      left: Math.round((root.width - w) / 2),
+      top: Math.round(top + (avail - h) / 2),
+    };
+  }, [root.width, root.height, panelH, insets.top, orientation]);
+
+  // The docked inspector's size ceiling. It reads the SAME measurements the
+  // pinch caps itself with (overlays/OverlayPlacementEditor#useOverlayScaleCap)
+  // — two ceilings from two measurements is how a stepper and a pinch end up
+  // disagreeing about what fits the broadcast frame.
+  const {measure: measureLayer, fitFor} = useOverlayScaleCap(
+    stagedBox.width,
+    stagedBox.height,
+    orientation,
+  );
+  const placingInst = useMemo(
+    () => pickedOverlays.find(o => o.instanceId === placing) || null,
+    [pickedOverlays, placing],
   );
   // Sport changes what the controls MEAN (a padel point mode is meaningless for
   // badminton), so start the next sport from its own defaults rather than
@@ -549,6 +768,18 @@ export default function GoLiveScreen({navigation}) {
   // jumps 90° reads as a glitch while one that swings reads as the UI keeping
   // up. Native-driven, so it costs nothing on the preview.
   const glyphRot = useAnimatedRotation(glyphRotation);
+
+  // WHAT A SIDEWAYS HOLD DOES CHANGE: the bottom panel's arrangement.
+  //
+  // The window stays portrait (the rule above), but a phone held in landscape
+  // is being used to frame a wide shot on a tall screen, and the panel that
+  // was a comfortable three tiers in the hand is now a slab across the most
+  // useful part of the frame. So while the hold is sideways the panel goes
+  // TWO-COLUMN — the status line and the fact chips on the left, the broadcast
+  // card on the right — and the primary drops its word for an upright glyph.
+  // Nothing moves side to side and nothing rotates: the button stays where the
+  // thumb left it, it just stops being 190pt of horizontal text.
+  const sideways = device.isLandscape;
 
   // ── Camera lifecycle ────────────────────────────────────────────────────
   // Live preview while this tab is focused; handed back when it isn't, so the
@@ -1161,10 +1392,14 @@ export default function GoLiveScreen({navigation}) {
   // no longer a confirmation of anything. Depends on the destination's IDENTITY
   // rather than the object, which is re-fetched on every focus and would
   // otherwise disarm on its own.
+  //
+  // `editing` is in here for a different reason: edit mode takes the panel the
+  // armed card and the Cancel live in, so an arm that survived it would be a
+  // review state with nothing left on screen to review.
   const destKey = `${destination?.platform?.id ?? ''}:${destination?.account?.name ?? ''}`;
   useEffect(() => {
     setArmed(false);
-  }, [page, sport, destKey, formatMode, resLabel, fps, bitrate, adaptive, recordLocally]);
+  }, [page, editing, sport, destKey, formatMode, resLabel, fps, bitrate, adaptive, recordLocally]);
 
   const handlePrimary = useCallback(() => {
     if (!configured) {
@@ -1190,6 +1425,95 @@ export default function GoLiveScreen({navigation}) {
     : armed
     ? 'GO LIVE'
     : 'READY';
+
+  // ── The panel's pieces ───────────────────────────────────────────────────
+  //
+  // Built once here and PLACED by the two arrangements below, rather than
+  // written twice. They are the same controls either way — a sideways hold
+  // changes where they sit, never what they are or what they say, so a
+  // duplicated tree would only be two things to keep in step.
+  const readinessStrip = (
+    <ReadinessStrip
+      checks={checks}
+      overall={overall}
+      probing={probing}
+      expanded={readinessOpen}
+      onToggle={() => setReadinessOpen(v => !v)}
+      onRecheck={() => {
+        invalidateProbe();
+        runProbe(true);
+      }}
+    />
+  );
+
+  // WHERE — the headline fact, and the one that costs the most to get wrong.
+  // Platform on its own line, account and privacy under it. Tapping opens the
+  // destination sheet.
+  const destinationRow = (
+    <TouchableOpacity
+      activeOpacity={0.8}
+      onPress={() => setSheet('destination')}
+      accessibilityRole="button"
+      accessibilityLabel={`Destination: ${destCaption}. Change`}
+      style={styles.cardHeader}>
+      <View style={[styles.destTile, !configured && !checking && styles.destTileWarn]}>
+        {checking ? (
+          <ActivityIndicator size="small" color="#8A97A5" />
+        ) : configured ? (
+          <PlatformGlyph id={destination.platform.id} size={22} />
+        ) : (
+          <GlobeIcon size={18} color="#F59E0B" />
+        )}
+      </View>
+      <View style={styles.cardHeaderText}>
+        <Text
+          style={[styles.cardTitle, !configured && !checking && styles.cardCaptionWarn]}
+          numberOfLines={1}>
+          {platformLabel}
+        </Text>
+        <Text
+          style={[styles.cardCaption, !configured && !checking && styles.cardCaptionWarn]}
+          numberOfLines={1}>
+          {destDetail}
+        </Text>
+      </View>
+      <ChevronRightIcon size={18} color="#8A97A5" />
+    </TouchableOpacity>
+  );
+
+  // WHAT it will be called.
+  const titleRow = (
+    <TouchableOpacity
+      activeOpacity={0.8}
+      onPress={openTitleSheet}
+      accessibilityRole="button"
+      accessibilityLabel={`Broadcast title: ${shownTitle}. Edit`}
+      style={styles.cardTitleRow}>
+      <Text style={styles.cardBroadcastTitle} numberOfLines={1}>
+        {shownTitle}
+      </Text>
+      <EditIcon size={15} color="#8A97A5" />
+    </TouchableOpacity>
+  );
+
+  // HOW — the rest of the pre-flight, each fact a chip that opens the pane
+  // that owns it. Chips rather than a paragraph because these are scanned, not
+  // read: the operator is checking that nothing has drifted since last time,
+  // and a wrong one has to be findable in a glance.
+  const factChips = preflightFacts.map(f => (
+    <TouchableOpacity
+      key={f.key}
+      activeOpacity={0.75}
+      onPress={() => goToPage(f.to)}
+      accessibilityRole="button"
+      accessibilityLabel={`${f.label}. Change`}
+      style={styles.fact}>
+      <Text style={[styles.factText, f.muted && styles.factTextMuted]} numberOfLines={1}>
+        {f.label}
+      </Text>
+      <ChevronRightIcon size={11} color="#61707F" />
+    </TouchableOpacity>
+  ));
 
   return (
     <View
@@ -1243,10 +1567,11 @@ export default function GoLiveScreen({navigation}) {
         </View>
       )}
 
-      {/* Blurred, dimmed copy of the feed that the SIDE panes ride on. One
-          layer for both of them, faded by scroll position, so the transition is
-          continuous in either direction and there is nothing to mount or
-          unmount mid-swipe. Never interactive — the panes above it own touch. */}
+      {/* Blurred, dimmed copy of the feed that OVERLAYS and SETTINGS ride on.
+          One layer for both of them, faded by scroll position, so the
+          transition is continuous in either direction and there is nothing to
+          mount or unmount mid-swipe. LIVE and PREVIEW take none of it — see
+          `sideOpacity`. Never interactive: the panes above it own touch. */}
       <Animated.View
         style={[StyleSheet.absoluteFill, {opacity: sideOpacity}]}
         pointerEvents="none">
@@ -1275,10 +1600,19 @@ export default function GoLiveScreen({navigation}) {
           decelerationRate="fast"
           overScrollMode="never"
           showsHorizontalScrollIndicator={false}
-          // A layer being drag-reordered on the overlays pane must not also
-          // page the whole screen sideways.
-          scrollEnabled={!overlayDragging}
-          style={StyleSheet.absoluteFill}
+          // The pages are held still for as long as edit mode is on. A sideways
+          // drag in here is a graphic being moved, and the two gestures are the
+          // same one — the editor already takes the pager away for the length
+          // of a touch (`holdPager`), which leaves only the drags that START on
+          // bare shot, and those are the ones that used to turn the page out
+          // from under an operator halfway through arranging a board.
+          scrollEnabled={!editing}
+          // Where the pager STARTS, rather than somewhere it scrolls to — and
+          // hidden until that is confirmed. Both are about opening on LIVE
+          // rather than on whichever page happens to sit at offset 0; see the
+          // note by `positioned`.
+          contentOffset={{x: PAGE_LIVE * pageW, y: 0}}
+          style={[StyleSheet.absoluteFill, !positioned && styles.pagerHidden]}
           scrollEventThrottle={16}
           onScroll={Animated.event([{nativeEvent: {contentOffset: {x: scrollX}}}], {
             useNativeDriver: true,
@@ -1286,29 +1620,67 @@ export default function GoLiveScreen({navigation}) {
           onMomentumScrollEnd={e =>
             setPage(Math.round(e.nativeEvent.contentOffset.x / pageW))
           }>
-          {/* ── LEFT: overlays, over the live feed ── */}
+          {/* ── LEFT: overlays, over the live feed ──
+              THE LIBRARY ITSELF, not a way to reach it. This pane used to be
+              the layer editor with an "Add overlay" button that opened the
+              library in a modal on top of it, which meant the graphics — the
+              thing being chosen — sat two taps behind a menu, and the first
+              thing a new operator saw was an empty list. Tapping a tile adds,
+              tapping it again removes, and WHERE each one sits is the next step
+              rather than a set of anchor chips: Preview puts them on the actual
+              shot to be dragged. See overlays/OverlayPicker.js. */}
           <View style={[styles.pane, {width: pageW}]}>
             <View style={[styles.paneBody, {paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE + insets.bottom + 10}]}>
-              <Text style={styles.paneTitle}>Overlays</Text>
-              <Text style={styles.paneSub}>
-                Graphics burned into the broadcast. Everything here goes out from
-                the first frame.
-              </Text>
-              <ScrollView
-                style={styles.paneScroll}
-                contentContainerStyle={styles.paneScrollContent}
-                showsVerticalScrollIndicator={false}
-                scrollEnabled={!overlayDragging}>
-                <OverlayManager
-                  overlay={overlayStore}
-                  sport={sport}
-                  onAddPress={() => setOverlayPickerOpen(true)}
-                  previewContext={overlayPreviewContext}
-                  previewWidth={Math.min(pageW - 56, 320)}
-                  previewOrientation={orientation}
-                  onDragActiveChange={setOverlayDragging}
-                />
-              </ScrollView>
+              <OverlayPicker
+                sport={sport}
+                addedIds={pickedOverlayIds}
+                onAdd={overlayStore.addOverlay}
+                onRemove={overlayStore.removeByCatalogId}
+                header={
+                  <View style={styles.pickerHead}>
+                    <Text style={styles.paneTitle}>Overlays</Text>
+                    <Text style={styles.paneSub}>
+                      Tap to add or remove. Everything you pick is burned into the
+                      broadcast from the first frame.
+                    </Text>
+                  </View>
+                }
+              />
+              {/* The way from WHICH to WHERE. Pinned under the grid rather than
+                  scrolling with it: it is the step after browsing, and an
+                  operator who has just added a board should not have to scroll
+                  43 tiles back to find it. It goes to the VIEWFINDER, which is
+                  both where the graphics now are and where the next swipe
+                  leads — a button and a gesture that land somewhere different
+                  would be two ways forward, not one. Disabled with a reason on
+                  it when the stack is empty: the shot is still one swipe away,
+                  but there is nothing on it to place and a button should not
+                  promise otherwise. */}
+              <TouchableOpacity
+                onPress={() => {
+                  // It says "place", so it arrives IN edit mode — landing on
+                  // the viewfinder with the graphics shown but frozen would
+                  // make the button a page turn with a promise on it.
+                  beginEditing();
+                  goToPage(PAGE_LIVE);
+                }}
+                disabled={!pickedOverlays.length}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  pickedOverlays.length
+                    ? `Place ${pickedOverlays.length} overlays on the shot`
+                    : 'Add an overlay to place it'
+                }
+                accessibilityState={{disabled: !pickedOverlays.length}}
+                style={[styles.previewCta, !pickedOverlays.length && styles.previewCtaOff]}>
+                <LayersIcon size={18} color="#FFFFFF" />
+                <Text style={styles.previewCtaText}>
+                  {pickedOverlays.length
+                    ? `Place on the shot (${pickedOverlays.length})`
+                    : 'Add an overlay to place it'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -1317,17 +1689,56 @@ export default function GoLiveScreen({navigation}) {
             {/* Gesture surface: tap to focus, pinch to zoom. It lives INSIDE
                 this pane so the pager owns horizontal drags and the two never
                 argue; the pane is screen-sized, so the coordinates it measures
-                still map onto the full-bleed preview underneath. */}
+                still map onto the full-bleed preview underneath.
+
+                A TAP ON THE SHOT ALSO DESELECTS. Placement lives on this screen
+                now, so a selection needs somewhere to be dismissed — and on a
+                viewfinder that is the same gesture as "focus here". Adding a
+                second full-screen press surface for it would have swallowed
+                tap-to-focus, which is why the selection is held by this screen
+                rather than privately by the editor. */}
             <View
               style={styles.gestureLayer}
               onLayout={gestures.onLayout}
               {...gestures.panHandlers}>
               <Pressable
                 style={StyleSheet.absoluteFill}
-                onPress={gestures.focusAtEvent}
+                onPress={e => {
+                  setPlacing(null);
+                  gestures.focusAtEvent(e);
+                }}
                 accessibilityLabel="Tap to focus"
               />
             </View>
+
+            {/* THE STAGED GRAPHICS, ON THE SHOT AND DRAGGABLE — see `stagedBox`
+                for the geometry. Declared AFTER the gesture surface on purpose:
+                the topmost view is hit first, so a touch that lands on a graphic
+                has to reach the graphic, and everything else falls through
+                (`box-none`) to focus and zoom underneath. Everything declared
+                below this — the rail, Advanced, the control panel — still paints
+                over it, because a button the operator needs must never end up
+                behind a title card. */}
+            {pickedOverlays.length && stagedBox.width > 0 ? (
+              <OverlayPlacementEditor
+                overlay={overlayStore}
+                context={overlayPreviewContext}
+                orientation={orientation}
+                box={stagedBox}
+                selected={placing}
+                onSelect={setPlacing}
+                // OFF until EDIT is tapped on the rail: the graphics are drawn
+                // on the shot either way, but only edit mode makes them
+                // touchable — otherwise every tap-to-focus on a court behind a
+                // scoreboard picks the scoreboard up instead.
+                editable={editing}
+                // The layer controls are DOCKED in the panel below rather than
+                // floated over it — see the edit-mode note by `editing`.
+                inspector={false}
+                onMeasure={measureLayer}
+                onGestureActive={holdPager}
+              />
+            ) : null}
 
             {gestures.reticle ? (
               <Animated.View
@@ -1372,19 +1783,32 @@ export default function GoLiveScreen({navigation}) {
               </Animated.View>
             ) : null}
 
+            {/* ── EDIT MODE CLEARS THE SHOT ────────────────────────────────
+                Everything from here to the control panel is chrome for setting
+                the BROADCAST up — Advanced, the camera rail, and (below) the
+                page dots and the pager itself. None of it is edit mode's, and
+                all of it sits over the picture a graphic is being placed
+                against, which is the one judgement this mode exists to make. So
+                while `editing` is on the screen is the shot, the graphics and
+                the inspector, and nothing else. The way out is the inspector's
+                Done, which is a labelled control in the panel the operator is
+                already looking at — not another glyph over the frame. */}
+
             {/* Advanced setup — the escape hatch to the full form (teams, simulcast,
                 hand-tuned encode). A quiet corner control: everything the common
                 path needs lives in the broadcast card below. */}
-            <TouchableOpacity
-              onPress={handleAdvanced}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Advanced setup"
-              style={[styles.topBtn, {top: insets.top + 8}]}>
-              <Animated.View style={glyphRot}>
-                <SlidersIcon size={18} color="#F5F8FB" />
-              </Animated.View>
-            </TouchableOpacity>
+            {editing ? null : (
+              <TouchableOpacity
+                onPress={handleAdvanced}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Advanced setup"
+                style={[styles.topBtn, {top: insets.top + 8}]}>
+                <Animated.View style={glyphRot}>
+                  <SlidersIcon size={18} color="#F5F8FB" />
+                </Animated.View>
+              </TouchableOpacity>
+            )}
 
             {/* Camera rail — flip, torch and the real lens set, thumb-reachable
                 on the right edge. CAMERA controls only: the overlays button used
@@ -1392,6 +1816,7 @@ export default function GoLiveScreen({navigation}) {
                 beside the thing it affects (what goes out) instead of beside the
                 things that change the shot. Anchored to the safe area; it clears
                 the Advanced button and the page dots opposite it. */}
+            {editing ? null : (
             <View style={[styles.rail, {top: insets.top + 56}]}>
               <TouchableOpacity
                 onPress={handleFlip}
@@ -1449,7 +1874,49 @@ export default function GoLiveScreen({navigation}) {
                   PRO
                 </Animated.Text>
               </TouchableOpacity>
+
+              {/* EDIT — the way into placement, under PRO. It belongs on this
+                  rail and not in the action row below: the row is about the
+                  BROADCAST (where it goes, what it carries), the rail is what
+                  you reach for while looking at the shot, and arranging
+                  graphics on the picture is that.
+
+                  A GLYPH, not the word. Four letters turned 90° are unreadable
+                  in the time anyone gives them, which is why only `1×` and
+                  `PRO` are text on this rail (CLAUDE.md → the viewfinder does
+                  not rotate). Spent when there is nothing to place: the panel
+                  it opens would be a row of dead buttons.
+
+                  It is a way IN and not a toggle: the rail it lives on is gone
+                  once the mode is on, so `editing` here is only ever false. The
+                  lit state and the "Done editing" label are kept for the frame
+                  or two between the tap and the rail unmounting, and because
+                  `toggleEdit` is still the honest handler for a control whose
+                  meaning is "switch this mode". */}
+              <TouchableOpacity
+                onPress={toggleEdit}
+                disabled={!pickedOverlays.length}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityState={{selected: editing, disabled: !pickedOverlays.length}}
+                accessibilityLabel={
+                  !pickedOverlays.length
+                    ? 'Add an overlay to place it'
+                    : editing
+                    ? 'Done editing overlays'
+                    : 'Edit overlay placement'
+                }
+                style={[
+                  styles.railBtn,
+                  editing && styles.railBtnOn,
+                  !pickedOverlays.length && styles.railBtnOff,
+                ]}>
+                <Animated.View style={glyphRot}>
+                  <EditIcon size={17} color={editing ? '#FFFFFF' : '#F5F8FB'} />
+                </Animated.View>
+              </TouchableOpacity>
             </View>
+            )}
 
             {/* ── Bottom controls ──
                 A FROSTED panel, not the flat near-black slab it was. That slab
@@ -1461,8 +1928,14 @@ export default function GoLiveScreen({navigation}) {
                 ui/FrostedPanel.js. */}
             <FrostedPanel
               tone="dark"
+              // Measured because the staged-overlay frame is fitted ABOVE it —
+              // see `stagedBox`. Its height is not a constant: the card appears
+              // when the button is armed, the PRO strip opens, and the sideways
+              // arrangement is a different shape altogether.
+              onLayout={e => setPanelH(e.nativeEvent.layout.height)}
               style={[
                 styles.bottom,
+                sideways && styles.bottomLand,
                 // The tab bar FLOATS (absolutely positioned pill), so unlike the old
                 // docked bar it reserves no layout space — `bottom: 0` now means the
                 // true screen edge, and the pill would sit on top of the GO LIVE
@@ -1470,17 +1943,6 @@ export default function GoLiveScreen({navigation}) {
                 {paddingBottom: TAB_BAR_SPACE + Math.max(insets.bottom, 10)},
               ]}>
               {proOpen ? <CameraProStrip key={cameraGen} caps={caps} /> : null}
-              <ReadinessStrip
-                checks={checks}
-                overall={overall}
-                probing={probing}
-                expanded={readinessOpen}
-                onToggle={() => setReadinessOpen(v => !v)}
-                onRecheck={() => {
-                  invalidateProbe();
-                  runProbe(true);
-                }}
-              />
 
               {/* The broadcast card — WHO and WHERE, shown only once the button
                   is armed (or when there is no destination yet and it has to
@@ -1489,90 +1951,52 @@ export default function GoLiveScreen({navigation}) {
                   appears exactly at the moment it becomes the thing you must
                   check — "am I about to publish this, there?". The Settings
                   pane's Broadcast group states the same facts for anyone who
-                  wants them without arming. */}
-              {armVisible ? (
-                <Animated.View style={[styles.card, armStyle]}>
-                  {/* WHERE — the headline fact, and the one that costs the most
-                      to get wrong. Platform on its own line, account and privacy
-                      under it. Tapping opens the destination sheet. */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setSheet('destination')}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Destination: ${destCaption}. Change`}
-                    style={styles.cardHeader}>
-                    <View style={[styles.destTile, !configured && !checking && styles.destTileWarn]}>
-                      {checking ? (
-                        <ActivityIndicator size="small" color="#8A97A5" />
-                      ) : configured ? (
-                        <PlatformGlyph id={destination.platform.id} size={22} />
-                      ) : (
-                        <GlobeIcon size={18} color="#F59E0B" />
-                      )}
-                    </View>
-                    <View style={styles.cardHeaderText}>
-                      <Text
-                        style={[
-                          styles.cardTitle,
-                          !configured && !checking && styles.cardCaptionWarn,
-                        ]}
-                        numberOfLines={1}>
-                        {platformLabel}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.cardCaption,
-                          !configured && !checking && styles.cardCaptionWarn,
-                        ]}
-                        numberOfLines={1}>
-                        {destDetail}
-                      </Text>
-                    </View>
-                    <ChevronRightIcon size={18} color="#8A97A5" />
-                  </TouchableOpacity>
+                  wants them without arming.
 
-                  <View style={styles.cardDivider} />
+                  TWO ARRANGEMENTS, one set of controls. Held upright the panel
+                  stacks — status line, then card, then button — because a
+                  portrait phone has height to spend and reading down a column
+                  is how the check is made. Held SIDEWAYS the same panel would
+                  be four stacked tiers across the middle of a wide shot, so it
+                  goes two-column instead: the facts (status + chips) on the
+                  left, the card (where + what) on the right, which is roughly
+                  half the height for the same information.
 
-                  {/* WHAT it will be called. */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={openTitleSheet}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Broadcast title: ${shownTitle}. Edit`}
-                    style={styles.cardTitleRow}>
-                    <Text style={styles.cardBroadcastTitle} numberOfLines={1}>
-                      {shownTitle}
-                    </Text>
-                    <EditIcon size={15} color="#8A97A5" />
-                  </TouchableOpacity>
-
-                  <View style={styles.cardDivider} />
-
-                  {/* HOW — the rest of the pre-flight, each fact a chip that
-                      opens the pane that owns it. Chips rather than a paragraph
-                      because these are scanned, not read: the operator is
-                      checking that nothing has drifted since last time, and a
-                      wrong one has to be findable in a glance. */}
-                  <View style={styles.factRow}>
-                    {preflightFacts.map(f => (
-                      <TouchableOpacity
-                        key={f.key}
-                        activeOpacity={0.75}
-                        onPress={() => goToPage(f.to)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${f.label}. Change`}
-                        style={styles.fact}>
-                        <Text
-                          style={[styles.factText, f.muted && styles.factTextMuted]}
-                          numberOfLines={1}>
-                          {f.label}
-                        </Text>
-                        <ChevronRightIcon size={11} color="#61707F" />
-                      </TouchableOpacity>
-                    ))}
+                  NONE OF IT IN EDIT MODE. The panel has one subject at a time,
+                  and in edit mode that subject is the selected graphic — see
+                  the inspector at the end of this panel. */}
+              {editing ? null : sideways ? (
+                <View style={styles.landTop}>
+                  <View style={styles.landCol}>
+                    {readinessStrip}
+                    {armVisible ? (
+                      <Animated.View style={[styles.landFacts, armStyle]}>
+                        {factChips}
+                      </Animated.View>
+                    ) : null}
                   </View>
-                </Animated.View>
-              ) : null}
+                  {armVisible ? (
+                    <Animated.View style={[styles.card, styles.landCard, armStyle]}>
+                      {destinationRow}
+                      <View style={styles.cardDivider} />
+                      {titleRow}
+                    </Animated.View>
+                  ) : null}
+                </View>
+              ) : (
+                <>
+                  {readinessStrip}
+                  {armVisible ? (
+                    <Animated.View style={[styles.card, armStyle]}>
+                      {destinationRow}
+                      <View style={styles.cardDivider} />
+                      {titleRow}
+                      <View style={styles.cardDivider} />
+                      <View style={styles.factRow}>{factChips}</View>
+                    </Animated.View>
+                  ) : null}
+                </>
+              )}
 
               {/* ── The action row ──────────────────────────────────────────
                   A small centred primary flanked by the two side panes, instead
@@ -1584,83 +2008,140 @@ export default function GoLiveScreen({navigation}) {
                     swiping or by tapping a 6pt page dot, which is a gesture and
                     a hairline — neither is an affordance;
                   · the two icons balance the button, so a centred control does
-                    not read as an orphan floating in the middle of the bar. */}
-              <View style={styles.actionRow}>
-                <RoundAction
-                  icon={<LayersIcon size={20} color="#F5F8FB" />}
-                  label="Overlays"
-                  badge={pickedOverlays.length}
-                  glyphRot={glyphRot}
-                  onPress={() => goToPage(PAGE_OVERLAYS)}
+                    not read as an orphan floating in the middle of the bar.
+
+                  IN EDIT MODE THIS ROW IS THE INSPECTOR INSTEAD. Overlays,
+                  READY and Settings all go: none of them is what the operator
+                  is doing, and leaving a live GO LIVE button under the thumb
+                  that is dragging a scoreboard around is the accident the
+                  arm-then-commit pattern exists to prevent. The way back is the
+                  inspector's own Done — and the lit EDIT button on the rail,
+                  which is where the mode was entered. */}
+              {editing ? (
+                <OverlayInspector
+                  overlay={overlayStore}
+                  selected={placing}
+                  // Which arrangement the buttons edit: turning the phone hands
+                  // them the other one, and neither can disturb the other.
+                  orientation={orientation}
+                  // The same ceiling and geometry the pinch works from — see
+                  // `fitFor`.
+                  fit={fitFor(placingInst)}
+                  onDone={endEditing}
+                  docked
                 />
+              ) : (
+                <View style={[styles.actionRow, sideways && styles.actionRowLand]}>
+                  <RoundAction
+                    icon={<LayersIcon size={20} color="#F5F8FB" />}
+                    label="Overlays"
+                    badge={pickedOverlays.length}
+                    glyphRot={glyphRot}
+                    onPress={() => goToPage(PAGE_OVERLAYS)}
+                  />
 
-                {/* ARM, THEN COMMIT — the Prism Live pattern. Going live is not
-                    undoable (it publishes to a real audience the moment it
-                    connects) and this button sits under the thumb on a screen
-                    you are also using to frame a shot.
+                  {/* ARM, THEN COMMIT — the Prism Live pattern. Going live is not
+                      undoable (it publishes to a real audience the moment it
+                      connects) and this button sits under the thumb on a screen
+                      you are also using to frame a shot.
 
-                    At rest it is WHITE and says READY: a neutral, quiet state
-                    that claims nothing. The first tap reveals the broadcast card
-                    above — who and where — and turns the button RED with GO
-                    LIVE on it. Red is this app's "you are live" colour, so the
-                    button only wears it while it genuinely is the trigger.
+                      At rest it is WHITE and says READY: a neutral, quiet state
+                      that claims nothing. The first tap reveals the broadcast card
+                      above — who and where — and turns the button RED with GO
+                      LIVE on it. Red is this app's "you are live" colour, so the
+                      button only wears it while it genuinely is the trigger.
 
-                    No glyph. The word is the whole message at this size, and a
-                    dot beside it competes with the LIVE indicator the broadcast
-                    itself will raise. */}
-                <Animated.View
-                  style={{transform: [{scale: primaryPop}, {scale: primaryPress}]}}>
-                  <TouchableOpacity
-                    activeOpacity={1}
-                    onPress={handlePrimary}
-                    onPressIn={() => pressPrimary(true)}
-                    onPressOut={() => pressPrimary(false)}
-                    disabled={preparing}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      !configured
-                        ? 'Connect a destination'
-                        : armed
-                        ? `Go live on ${destName}`
-                        : 'Ready. Tap to review and go live'
-                    }
-                    accessibilityState={{disabled: preparing, busy: preparing}}
-                    style={[
-                      styles.primary,
-                      !configured
-                        ? styles.primarySetup
-                        : armed
-                        ? styles.primaryArmed
-                        : styles.primaryIdle,
-                      preparing && styles.primaryBusy,
-                    ]}>
-                    {preparing ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
-                    <Text
+                      No glyph. The word is the whole message at this size, and a
+                      dot beside it competes with the LIVE indicator the broadcast
+                      itself will raise. */}
+                  <Animated.View
+                    style={{transform: [{scale: primaryPop}, {scale: primaryPress}]}}>
+                    <TouchableOpacity
+                      activeOpacity={1}
+                      onPress={handlePrimary}
+                      onPressIn={() => pressPrimary(true)}
+                      onPressOut={() => pressPrimary(false)}
+                      disabled={preparing}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        !configured
+                          ? 'Connect a destination'
+                          : armed
+                          ? `Go live on ${destName}`
+                          : 'Ready. Tap to review and go live'
+                      }
+                      accessibilityState={{disabled: preparing, busy: preparing}}
                       style={[
-                        styles.primaryText,
-                        armed && !preparing && styles.primaryTextOnDark,
+                        styles.primary,
+                        // Sideways: a square, not a 190pt bar. The word is what
+                        // made it that wide, and the word is the one thing a
+                        // sideways reader cannot use.
+                        sideways && styles.primaryLand,
+                        !configured
+                          ? styles.primarySetup
+                          : armed
+                          ? styles.primaryArmed
+                          : styles.primaryIdle,
+                        preparing && styles.primaryBusy,
                       ]}>
-                      {ctaLabel}
-                    </Text>
-                  </TouchableOpacity>
-                </Animated.View>
+                      {preparing ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={sideways && !armed ? '#0B0E13' : '#FFFFFF'}
+                        />
+                      ) : null}
+                      {/* HELD SIDEWAYS THE WORD BECOMES A GLYPH. A 190pt READY
+                          turned 90° in the reader's head is unreadable in the
+                          time anyone gives it, so the label goes and the state is
+                          carried by the fill alone — white at rest, red armed,
+                          amber when there is no destination — which is what the
+                          eye reads first on this button anyway. The glyph
+                          counter-rotates with the phone like every other one on
+                          the screen, so it lands upright in the operator's hands.
+                          The accessibility label is unchanged: it still says
+                          which state the button is in and what a press does. */}
+                      {sideways ? (
+                        preparing ? null : (
+                          <Animated.View style={glyphRot}>
+                            {configured ? (
+                              <LiveIcon
+                                size={24}
+                                color={armed ? '#FFFFFF' : '#0B0E13'}
+                              />
+                            ) : (
+                              <GlobeIcon size={24} color="#0B0E13" />
+                            )}
+                          </Animated.View>
+                        )
+                      ) : (
+                        <Text
+                          style={[
+                            styles.primaryText,
+                            armed && !preparing && styles.primaryTextOnDark,
+                          ]}>
+                          {ctaLabel}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  </Animated.View>
 
-                {/* SettingsIcon, not SlidersIcon: the Advanced button in the
-                    top corner already owns the sliders glyph, and two different
-                    destinations behind one icon is a lie in the UI. */}
-                <RoundAction
-                  icon={<SettingsIcon size={20} color="#F5F8FB" />}
-                  label="Settings"
-                  glyphRot={glyphRot}
-                  onPress={() => goToPage(PAGE_SETTINGS)}
-                />
-              </View>
+                  {/* SettingsIcon, not SlidersIcon: the Advanced button in the
+                      top corner already owns the sliders glyph, and two different
+                      destinations behind one icon is a lie in the UI. */}
+                  <RoundAction
+                    icon={<SettingsIcon size={20} color="#F5F8FB" />}
+                    label="Settings"
+                    glyphRot={glyphRot}
+                    onPress={() => goToPage(PAGE_SETTINGS)}
+                  />
+                </View>
+              )}
 
               {/* The way out, centred under the button and nowhere else. A hot
                   go-live button with no visible exit is how an accidental
                   broadcast happens, and burying the exit in a corner is the same
                   thing with extra steps. */}
-              {armed && !preparing ? (
+              {!editing && armed && !preparing ? (
                 <Animated.View style={armStyle}>
                   <TouchableOpacity
                     onPress={disarm}
@@ -1833,8 +2314,12 @@ export default function GoLiveScreen({navigation}) {
       {/* Page dots. The only thing on screen that says the side panes exist, so
           they sit above the shot rather than tucked under the controls, and each
           is a target in its own right — a swipe is a shortcut, never the only
-          way through. */}
-      {pageW > 0 ? (
+          way through.
+
+          GONE IN EDIT MODE, with the pages themselves: they would advertise a
+          move the pager will not make, and they are the last piece of chrome
+          left over the shot a graphic is being judged against. */}
+      {pageW > 0 && !editing ? (
         <View style={[styles.dots, {top: insets.top + 14}]} pointerEvents="box-none">
           {Array.from({length: PAGE_COUNT}, (_, i) => (
             <TouchableOpacity
@@ -1843,13 +2328,7 @@ export default function GoLiveScreen({navigation}) {
               hitSlop={{top: 10, bottom: 10, left: 6, right: 6}}
               accessibilityRole="button"
               accessibilityState={{selected: page === i}}
-              accessibilityLabel={
-                i === PAGE_OVERLAYS
-                  ? 'Overlays'
-                  : i === PAGE_SETTINGS
-                  ? 'Settings'
-                  : 'Go live'
-              }>
+              accessibilityLabel={PAGE_LABEL[i]}>
               {/* scaleX, not an animated `width`: `scrollX` is driven by the
                   native animated module (that is what keeps the dots in step
                   with the finger), and width is not a prop it can animate —
@@ -2065,17 +2544,6 @@ export default function GoLiveScreen({navigation}) {
         />
       </ControlSheet>
 
-      {/* Overlay picker — opened by the Layers rail button or by swiping left
-          across the viewfinder. Stays open after each pick so several graphics
-          can be chosen in one go; the operator dismisses it with Done. */}
-      <OverlayLibrarySheet
-        visible={overlayPickerOpen}
-        onClose={() => setOverlayPickerOpen(false)}
-        sport={sport}
-        addedIds={pickedOverlays.map(o => o.catalogId)}
-        onAdd={id => overlayStore.addOverlay(id)}
-        onRemove={id => overlayStore.removeByCatalogId(id)}
-      />
     </View>
   );
 }

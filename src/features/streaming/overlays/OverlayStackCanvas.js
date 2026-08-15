@@ -1,4 +1,4 @@
-import React, {forwardRef} from 'react';
+import React, {forwardRef, useMemo} from 'react';
 import {View, StyleSheet} from 'react-native';
 import {
   getCatalogItem,
@@ -7,7 +7,7 @@ import {
 } from '../../../components/overlays/catalog';
 import {resolveOverlayColors} from '../../../components/overlays/overlayColors';
 import {ORIENTATION, frameHeight} from '../orientation';
-import {clampFreePosition, isFreePosition, scaleOf} from '../overlayPosition';
+import {clampFreePosition, isFreePosition, placementOf} from '../overlayPosition';
 import OverlayBoundary from '../../../components/overlays/OverlayBoundary';
 import {getPlaceholderCrest} from '../../../assets/placeholder-crests';
 
@@ -34,6 +34,40 @@ import {getPlaceholderCrest} from '../../../assets/placeholder-crests';
  *     graphics data:   tick, triggers
  *   animated whether overlay components animate (false for the captured copy)
  */
+/**
+ * The render context for an OFF-AIR copy of a stack — the Preview page and the
+ * Go Live viewfinder.
+ *
+ * Triggered graphics (the ones that only appear once fired during a broadcast)
+ * render nothing without a trigger, so a title card would be invisible in every
+ * preview and an operator would have no way to place it or to see that they had
+ * added it. Fire them all: none of this reaches the encoder, which builds its
+ * own context from the live match.
+ *
+ * KEYED ON THE SET OF CATALOG IDS, not on the stack. Every drag commits a new
+ * stack array, and hanging the context off that would hand each layer a fresh
+ * one on every gesture — a re-render of every graphic in the frame, mid-drag.
+ *
+ * Shared so the two previews cannot drift: what the Preview page shows and what
+ * the viewfinder shows have to be the same claim about what is going out.
+ */
+export function usePreviewContext(context, stack) {
+  const triggerKey = useMemo(
+    () => [...new Set(stack.map(o => o.catalogId))].sort().join(','),
+    [stack],
+  );
+  return useMemo(
+    () => ({
+      ...context,
+      tick: 0,
+      triggers: Object.fromEntries(
+        triggerKey.split(',').filter(Boolean).map(id => [id, true]),
+      ),
+    }),
+    [context, triggerKey],
+  );
+}
+
 const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
   {
     stack = [],
@@ -48,10 +82,7 @@ const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
   // The frame's aspect MUST equal the encoded video's. Native burns this canvas
   // in edge-to-edge; a 16:9 canvas over a 9:16 encode composites stretched.
   const height = frameHeight(width, orientation);
-  // Pad off the SHORT edge so the inset looks the same in both orientations —
-  // 3% of a portrait frame's height would be a far bigger gap than 3% of its
-  // width, and the boards would sit noticeably lower than they do landscape.
-  const pad = Math.round(Math.min(width, height) * 0.03);
+  const pad = framePadding(width, height);
   const frameStyle = fillParent ? StyleSheet.absoluteFill : {width, height};
 
   // index 0 = front -> render reversed so it paints on top.
@@ -62,7 +93,7 @@ const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
       {ordered.map(inst => {
         const item = getCatalogItem(inst.catalogId);
         if (!item) return null;
-        const node = renderInstance(item, inst, context, width, animated, orientation);
+        const node = renderOverlayInstance(item, inst, context, width, animated, orientation);
         if (!node) return null;
         // Three placement modes, most specific first:
         //  1. the instance was DRAGGED  -> absolute {x, y} fraction of the frame
@@ -71,7 +102,12 @@ const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
         //     instead of stacking on a shared anchor)
         //  3. otherwise the named anchor, flex-aligned — which is what keeps a
         //     bar hugging the frame edge whatever height its art works out to.
-        const free = isFreePosition(inst.position) ? clampFreePosition(inst.position) : null;
+        // WHERE it sits is per-orientation (overlayPosition#placementOf): a
+        // fraction of a 9:16 frame is a different place in a 16:9 one, so each
+        // shape carries its own arrangement and this canvas asks for the one
+        // belonging to the frame it is drawing.
+        const {position} = placementOf(inst, orientation, item);
+        const free = isFreePosition(position) ? clampFreePosition(position) : null;
         const wrapStyle = free
           ? {position: 'absolute', left: `${free.x * 100}%`, top: `${free.y * 100}%`}
           : item.layout
@@ -80,7 +116,7 @@ const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
               left: `${item.layout.x * 100}%`,
               top: `${item.layout.y * 100}%`,
             }
-          : [StyleSheet.absoluteFill, placeStyle(inst.position, item.full, pad)];
+          : [StyleSheet.absoluteFill, placeStyle(position, item.full, pad)];
         return (
           <View key={inst.instanceId} style={wrapStyle} pointerEvents="none">
             <OverlayBoundary>{node}</OverlayBoundary>
@@ -92,6 +128,19 @@ const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
 });
 
 // ── placement ───────────────────────────────────────────────────────────────
+//
+// EXPORTED, because the placement editor (OverlayPlacementEditor) has to lay a
+// layer out exactly as this canvas does or the drag-and-pinch preview would be
+// showing the operator something the burned frame will not reproduce. Anything
+// here that changes has to change for both, which is why there is one copy.
+//
+// Pad off the SHORT edge so the inset looks the same in both orientations — 3%
+// of a portrait frame's height would be a far bigger gap than 3% of its width,
+// and the boards would sit noticeably lower than they do landscape.
+export function framePadding(width, height) {
+  return Math.round(Math.min(width, height) * 0.03);
+}
+
 // Unifies the 6-point anchors (overlayPosition.js) with the common-overlay
 // anchors (center / bottom / top). Full-bleed items ignore position and centre.
 const ALIGN = {
@@ -106,7 +155,7 @@ const ALIGN = {
   bottom: {ai: 'center', jc: 'flex-end'},
 };
 
-function placeStyle(position, full, pad) {
+export function placeStyle(position, full, pad) {
   if (full) return {alignItems: 'center', justifyContent: 'center'};
   const a = ALIGN[position] || ALIGN['bottom-left'];
   return {alignItems: a.ai, justifyContent: a.jc, padding: pad};
@@ -132,12 +181,16 @@ function scaleFrac(frac, orientation) {
   return Math.min(PORTRAIT_WIDTH_MAX, frac * PORTRAIT_WIDTH_SCALE);
 }
 
-function renderInstance(item, inst, ctx, frameWidth, animated, orientation) {
+export function renderOverlayInstance(item, inst, ctx, frameWidth, animated, orientation) {
   const Comp = item.component;
   const frac = item.layout ? item.layout.w : item.widthFrac || 0.4;
   // Per-instance scale multiplies the catalog width, so resizing a layer works
-  // the same whether it sits on an anchor or has been dragged.
-  const w = Math.round(frameWidth * scaleFrac(frac, orientation) * scaleOf(inst));
+  // the same whether it sits on an anchor or has been dragged — and like the
+  // position it belongs to ONE orientation, since the same multiple of a
+  // portrait frame's width is a different size in a landscape one.
+  const w = Math.round(
+    frameWidth * scaleFrac(frac, orientation) * placementOf(inst, orientation, item).scale,
+  );
   // Merged defaults + the user's per-instance overrides, or null when the
   // overlay exposes no colour slots at all.
   const colors = resolveOverlayColors(item, inst);

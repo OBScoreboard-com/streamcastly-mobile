@@ -1,6 +1,12 @@
 import {useCallback, useState} from 'react';
 import {createOverlayInstance} from '../../../components/overlays/catalog';
-import {clampFreePosition, clampScale} from '../overlayPosition';
+import {
+  clampFreePosition,
+  clampScale,
+  placementOf,
+  placementPatch,
+} from '../overlayPosition';
+import {getCatalogItem} from '../../../components/overlays/catalog';
 
 /**
  * Overlay-stack store — the Program / Preview model from the streams redesign
@@ -22,11 +28,14 @@ import {clampFreePosition, clampScale} from '../overlayPosition';
  * `pgm !== pvw` is exactly "preview has un-taken changes".
  *
  * Overlay instance shape (see catalog.createOverlayInstance):
- *   { instanceId, catalogId, category, position, scale, theme, visible,
- *     fields, customColors }
+ *   { instanceId, catalogId, category, position, scale, placements, theme,
+ *     visible, fields, customColors }
  * `position` is either a named anchor or a dragged {x, y} fraction of the
  * frame; `scale` multiplies the catalog width; `customColors` holds only the
  * colour slots the user changed (see components/overlays/overlayColors.js).
+ * `placements` holds one {position, scale} PER ORIENTATION and is what every
+ * editor writes now — the top-level pair is the fallback for stacks saved
+ * before a broadcast could be arranged twice (overlayPosition#placementOf).
  */
 export default function useOverlayStack({initialStack = [], staged = false} = {}) {
   const [pgm, setPgm] = useState(initialStack);
@@ -104,21 +113,45 @@ export default function useOverlayStack({initialStack = [], staged = false} = {}
     [patchInstance],
   );
 
+  /**
+   * Write ONE FIELD of a layer's placement, in ONE orientation.
+   *
+   * Placement is per-orientation (overlayPosition#placementOf), so every one of
+   * these takes the orientation being edited and rewrites only that slot. The
+   * current placement is resolved first and the change spread over it, because
+   * a slot holds a complete {position, scale} — writing a bare scale into an
+   * empty slot would drop the layer back to its default position.
+   */
+  const setPlacement = useCallback(
+    (instanceId, orientation, change) =>
+      edit(prev =>
+        prev.map(o => {
+          if (o.instanceId !== instanceId) return o;
+          const cur = placementOf(o, orientation, getCatalogItem(o.catalogId));
+          return {...o, ...placementPatch(o, orientation, {...cur, ...change})};
+        }),
+      ),
+    [edit],
+  );
+
   const setPosition = useCallback(
-    (instanceId, position) => patchInstance(instanceId, {position}),
-    [patchInstance],
+    (instanceId, position, orientation) =>
+      setPlacement(instanceId, orientation, {position}),
+    [setPlacement],
   );
 
   // Drop the layer at a fractional {x, y} of the frame — switches it out of
   // anchor mode. `setPosition` with an anchor name puts it back.
   const setFreePosition = useCallback(
-    (instanceId, xy) => patchInstance(instanceId, {position: clampFreePosition(xy)}),
-    [patchInstance],
+    (instanceId, xy, orientation) =>
+      setPlacement(instanceId, orientation, {position: clampFreePosition(xy)}),
+    [setPlacement],
   );
 
   const setScale = useCallback(
-    (instanceId, scale) => patchInstance(instanceId, {scale: clampScale(scale)}),
-    [patchInstance],
+    (instanceId, scale, orientation) =>
+      setPlacement(instanceId, orientation, {scale: clampScale(scale)}),
+    [setPlacement],
   );
 
   // Per-instance colour overrides. Only the slots the user actually moved are
@@ -192,6 +225,7 @@ export default function useOverlayStack({initialStack = [], staged = false} = {}
     updateFields,
     toggleVisible,
     setTheme,
+    setPlacement,
     setPosition,
     setFreePosition,
     setScale,

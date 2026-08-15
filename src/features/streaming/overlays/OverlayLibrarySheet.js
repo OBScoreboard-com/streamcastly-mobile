@@ -1,4 +1,4 @@
-import React, {useState, useMemo, useCallback, useRef, useEffect, memo} from 'react';
+import React, {useState, useMemo, useCallback, useRef, useEffect} from 'react';
 import {
   View,
   Text,
@@ -10,10 +10,9 @@ import {
   InteractionManager,
 } from 'react-native';
 import {CATALOG, catalogFor, getCatalogItem, OVERLAY_CATEGORIES} from '../../../components/overlays/catalog';
-import OverlayBoundary from '../../../components/overlays/OverlayBoundary';
-import ScoreboardPreview from '../../../components/ScoreboardPreview';
+import OverlayTile from './OverlayTile';
 import {useTheme} from '../../../theme/ThemeContext';
-import {Chip, ChipRow, TextField, PlusIcon, MinusIcon, CheckIcon} from '../../../components/ui';
+import {Chip, ChipRow, TextField} from '../../../components/ui';
 import styles from './OverlayLibrarySheet.styles';
 import FrostedPanel from '../../../components/ui/FrostedPanel';
 
@@ -35,126 +34,6 @@ function chunk(arr, n) {
   for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
   return out;
 }
-
-// Renders the real overlay art with its DEFAULT content so each tile shows what
-// the graphic looks like — not just its name. Mirrors CommonOverlayLayer's
-// field→prop mapping so timed/cycling graphics still get a sensible static frame
-// (a clock value / the first ticker line). Kept as a plain function component so
-// it can sit behind the memoized tile (the SVG render is the expensive bit).
-function OverlayPreview({item, sport, t}) {
-  if (item.kind === 'scoreboard') {
-    return <ScoreboardPreview scoreboardId={item.id} sport={sport} width={130} />;
-  }
-
-  // If the component throws (or there isn't one), show a label chip instead.
-  const labelFallback = (
-    <View>
-      <Text style={[styles.previewLabel, {color: t.text}]} numberOfLines={2}>
-        {item.name}
-      </Text>
-      <Text style={[styles.previewSub, {color: t.textSubtle}]}>
-        {(item.behaviour || 'graphic').toUpperCase()}
-      </Text>
-    </View>
-  );
-
-  const Comp = item.component;
-  if (!Comp) return labelFallback;
-
-  const props = {
-    width: item.full ? 150 : 172,
-    animated: false,
-    fullBleed: item.full,
-  };
-  for (const f of item.fields || []) props[f.key] = f.default;
-  if (item.themes && item.themes.length) props.theme = item.themes[0];
-  if (item.behaviour === 'timed') {
-    const secs = Math.max(0, Number(props.countdownSeconds) || 0);
-    props.time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  } else if (item.behaviour === 'cycling') {
-    const first = String(props.messages || '')
-      .split('\n')
-      .map(l => l.trim())
-      .filter(Boolean)[0];
-    if (first) props.message = first;
-  }
-
-  return (
-    <OverlayBoundary fallback={labelFallback}>
-      <Comp {...props} />
-    </OverlayBoundary>
-  );
-}
-
-// One catalog tile. Memoised so re-renders triggered by adding an overlay (which
-// flips one tile's `added` flag) don't re-rasterise every other tile's SVG —
-// `item`, `sport`, `t` and `onAdd` are all referentially stable, so only the
-// tile whose `added` actually changed re-renders.
-const OverlayTile = memo(function OverlayTile({item, added, removable, sport, t, onAdd, onRemove}) {
-  // The tile is a TOGGLE: tap to add, tap again to remove. An added tile is
-  // outlined in the accent colour so "already in your stack" still reads at a
-  // glance, and the pill says Remove rather than Added — a pill that only
-  // reports state gives no clue that tapping does anything.
-  //
-  // The exception is the LAST scoreboard: every sport stream is meant to keep
-  // one (adding a board swaps rather than appends, and an empty stack seeds
-  // one), so that tile stays on the old "Added" state rather than offering a
-  // Remove that would leave the stream with no board.
-  const canRemove = added && removable;
-  const toggle = () => {
-    if (!added) return onAdd(item.id);
-    if (canRemove) return onRemove(item.id);
-  };
-  return (
-    <TouchableOpacity
-      activeOpacity={0.85}
-      onPress={toggle}
-      accessibilityRole="button"
-      accessibilityLabel={
-        added ? (canRemove ? `Remove ${item.name}` : `${item.name}, added`) : `Add ${item.name}`
-      }
-      accessibilityState={{selected: added, disabled: added && !canRemove}}
-      // No press feedback on the last scoreboard: an opacity flash for a tap
-      // that cannot do anything reads as the action having failed.
-      disabled={added && !canRemove}
-      style={[
-        styles.tile,
-        {backgroundColor: t.elevated, borderColor: added ? t.accent : t.hairline},
-      ]}>
-      <View style={[styles.preview, {backgroundColor: t.surfaceMuted}]}>
-        <OverlayPreview item={item} sport={sport} t={t} />
-      </View>
-      <View style={[styles.tileFooter, {borderTopColor: t.hairline}]}>
-        {/* Two lines, because several web names share a long prefix — the
-            five "Title Fullscreen …" cards were indistinguishable on one
-            line, all truncating to the same string. */}
-        <Text style={[styles.tileName, {color: t.text}]} numberOfLines={2}>
-          {item.name}
-        </Text>
-        <View
-          style={[
-            styles.addPill,
-            {backgroundColor: added ? t.surfaceMuted : t.accent},
-          ]}>
-          {!added ? (
-            <PlusIcon size={13} color={t.accentOn} strokeWidth={3} />
-          ) : canRemove ? (
-            <MinusIcon size={13} color={t.danger} strokeWidth={3} />
-          ) : (
-            <CheckIcon size={13} color={t.success} strokeWidth={3} />
-          )}
-          <Text
-            style={[
-              styles.addText,
-              {color: !added ? t.accentOn : canRemove ? t.danger : t.textSubtle},
-            ]}>
-            {!added ? 'Add' : canRemove ? 'Remove' : 'Added'}
-          </Text>
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-});
 
 /**
  * Add-an-Overlay library — categorized, searchable grid over the unified
@@ -255,6 +134,26 @@ export default function OverlayLibrarySheet({
   onRemoveRef.current = onRemove;
   const handleRemove = useCallback(id => onRemoveRef.current?.(id), []);
 
+  // The tile draws from a flat colour map rather than the palette, because the
+  // Go Live pane renders the same tile on a fixed viewfinder dark (see
+  // OverlayTile.js). Memoised so the memoised tiles keep their identity.
+  const tileColors = useMemo(
+    () => ({
+      surface: t.elevated,
+      border: t.hairline,
+      borderActive: t.accent,
+      previewBg: t.surfaceMuted,
+      text: t.text,
+      textSubtle: t.textSubtle,
+      addBg: t.accent,
+      addOn: t.accentOn,
+      removeBg: t.surfaceMuted,
+      danger: t.danger,
+      success: t.success,
+    }),
+    [t],
+  );
+
   const renderEntry = useCallback(
     ({item: entry}) => {
       if (entry.type === 'header') {
@@ -278,7 +177,7 @@ export default function OverlayLibrarySheet({
               added={addedSet.has(it.id)}
               removable={it.id !== lastBoardId}
               sport={sport}
-              t={t}
+              colors={tileColors}
               onAdd={handleAdd}
               onRemove={handleRemove}
             />
@@ -287,7 +186,7 @@ export default function OverlayLibrarySheet({
         </View>
       );
     },
-    [addedSet, lastBoardId, sport, t, handleAdd, handleRemove],
+    [addedSet, lastBoardId, sport, t, tileColors, handleAdd, handleRemove],
   );
 
   return (
