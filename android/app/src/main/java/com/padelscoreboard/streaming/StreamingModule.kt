@@ -2,6 +2,7 @@ package com.padelscoreboard.streaming
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.Log
 import com.facebook.react.bridge.*
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.pedro.common.ConnectChecker
@@ -29,6 +30,42 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
 
     companion object {
         const val NAME = "StreamingModule"
+
+        // The camera the on-screen preview renders through, held statically so
+        // CameraPreviewManager can push a rotation at it without a JS round
+        // trip. The VIEW is only a surface — the renderer is the camera, and
+        // this module owns that.
+        @Volatile
+        private var previewCamera: GenericCamera2? = null
+
+        /**
+         * Point the GL preview at the BROADCAST's rotation rather than the
+         * display's.
+         *
+         * Go Live pins its activity portrait while the encode follows how the
+         * phone is held, so the display rotation — which is what RootEncoder
+         * renders the preview at by default — is the wrong answer there: the
+         * operator watched a portrait-upright scene while the encoder was
+         * already producing landscape. Called when the prop changes and again
+         * when a preview starts, since either can happen first.
+         *
+         * Silent no-op when no orientation has been declared: the live screen
+         * and the standalone preview rotate WITH the broadcast, so the library
+         * default is already right for them.
+         */
+        fun applyPreviewRotation() {
+            val rotation = CameraPreviewManager.previewRotation() ?: return
+            val cam = previewCamera ?: return
+            UiThreadUtil.runOnUiThread {
+                try {
+                    cam.glInterface.setRotation(rotation)
+                } catch (e: Exception) {
+                    // A rotation the renderer will not take is a cosmetic loss,
+                    // never a reason to bring a broadcast down.
+                    Log.w(NAME, "Could not set preview rotation: ${e.message}")
+                }
+            }
+        }
         private const val EVENT_CONNECTED = "onStreamConnected"
         private const val EVENT_DISCONNECTED = "onStreamDisconnected"
         private const val EVENT_RECONNECTING = "onStreamReconnecting"
@@ -141,6 +178,7 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
     private fun ensureCamera(view: com.pedro.library.view.OpenGlView): GenericCamera2 {
         val cam = camera ?: GenericCamera2(view, connectChecker).also {
             camera = it
+            previewCamera = it
             boundSurface = view
         }
         if (boundSurface !== view) {
@@ -199,6 +237,9 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                 if (!cam.isOnPreview) {
                     cam.startPreview()
                 }
+                // The prop may have arrived before the camera existed, in which
+                // case nothing has carried it yet.
+                applyPreviewRotation()
                 promise.resolve(null)
             } catch (e: Exception) {
                 promise.reject("PREVIEW_FAIL", e.message ?: "Failed to start preview")
@@ -424,6 +465,7 @@ class StreamingModule(private val reactContext: ReactApplicationContext) :
                 camera?.glInterface?.clearFilters()
                 overlayFilter = null
                 camera = null
+                previewCamera = null
                 boundSurface = null
                 // RootEncoder's onDisconnect callback only fires if a connection
                 // was actually established. Emit explicitly so a stop while still

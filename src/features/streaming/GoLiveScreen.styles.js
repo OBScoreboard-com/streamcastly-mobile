@@ -22,6 +22,13 @@ export default StyleSheet.create({
   // startPreview still resolving true. StreamScreen never hit this because its
   // preview sits inside a flex parent. Keep this flex:1 and in the flow.
   camera: {flex: 1},
+  // ...UNTIL the broadcast frame has been measured, after which the feed is
+  // given that box instead (width/height/left/top inline) so the picture on
+  // screen IS the picture going out. The warning above still holds and is the
+  // reason this carries no size of its own: an explicit box is a real layout
+  // box, `flex: 1` with nothing to fill is not, and the screen falls back to
+  // the in-flow style until there are real numbers to hand it.
+  cameraBox: {position: 'absolute'},
 
   // ── The three-pane pager ────────────────────────────────────────────────
   // Panes are transparent: the camera runs underneath ALL of them, and the side

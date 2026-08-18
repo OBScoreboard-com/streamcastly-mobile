@@ -93,6 +93,8 @@ export default function OverlayPlacementEditor({
   context = {},
   orientation = ORIENTATION.LANDSCAPE,
   box,
+  turn = null,
+  rotation = 0,
   selected = null,
   onSelect,
   inspectorBottom = 0,
@@ -153,7 +155,7 @@ export default function OverlayPlacementEditor({
     // and the pager all still reach it.
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {frameW > 0 ? (
-        <View pointerEvents="box-none" style={[styles.frame, box]}>
+        <View pointerEvents="box-none" style={[styles.frame, box, turn]}>
           {painted.map(inst => {
             const item = getCatalogItem(inst.catalogId);
             if (!item) return null;
@@ -172,6 +174,7 @@ export default function OverlayPlacementEditor({
                 onChange={commit}
                 onMeasure={measureLayer}
                 onGestureActive={onGestureActive}
+                rotation={rotation}
               />
             );
           })}
@@ -476,6 +479,10 @@ function PlacementLayer({
   onChange,
   onMeasure,
   onGestureActive,
+  // The turn the FRAME wears on screen. A finger's travel arrives in screen
+  // coordinates and has to be rotated back into the frame's own before it can
+  // move a layer — see the note in the move handler.
+  rotation = 0,
 }) {
   const pan = useRef(new Animated.ValueXY({x: 0, y: 0})).current;
   const zoom = useRef(new Animated.Value(1)).current;
@@ -528,6 +535,7 @@ function PlacementLayer({
     onChange,
     onSelect,
     onGestureActive,
+    rotation,
   };
 
   // Built ONCE, lazily. `useRef(PanResponder.create(...))` would re-create the
@@ -577,6 +585,19 @@ function PlacementLayer({
           : {x: measured.current.x, y: measured.current.y};
       },
       onPanResponderMove: (evt, gs) => {
+        // THE FINGER MOVES IN SCREEN SPACE, THE LAYER LIVES IN A TURNED FRAME.
+        // `pan` is a translate on a child of the rotated view, so it is read in
+        // the frame's own coordinates — feeding it raw screen travel would send
+        // a graphic sideways when the finger went up. Rotating the delta back by
+        // the frame's own turn is the whole correction (RN rotates clockwise, so
+        // the frame's local +x points DOWN the screen at +90°).
+        const t = live.current.rotation;
+        const travel =
+          t === 90
+            ? {dx: gs.dy, dy: -gs.dx}
+            : t === -90
+            ? {dx: -gs.dy, dy: gs.dx}
+            : {dx: gs.dx, dy: gs.dy};
         const touches = evt.nativeEvent.touches;
         if (touches.length >= 2) {
           const d = Math.hypot(
@@ -619,8 +640,8 @@ function PlacementLayer({
           const hi = Math.max(0, frame - extent) - origin;
           return Math.min(hi, Math.max(lo, d));
         };
-        g.dx = bound(gs.dx, originX, w, live.current.frameW);
-        g.dy = bound(gs.dy, originY, h, live.current.frameH);
+        g.dx = bound(travel.dx, originX, w, live.current.frameW);
+        g.dy = bound(travel.dy, originY, h, live.current.frameH);
         pan.setValue({x: g.dx, y: g.dy});
       },
       onPanResponderRelease: () => finish(true),

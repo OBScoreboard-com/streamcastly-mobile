@@ -56,6 +56,13 @@ export function isSwipeLeft({dx = 0, dy = 0} = {}) {
 export default function useCameraGestures({
   minZoom = 1,
   maxZoom = 5,
+  // The preview's RECT within the gesture surface, when the two are not the
+  // same thing. Go Live confines the feed to the broadcast frame's box while
+  // the touch surface stays the whole screen, so a tap has to be normalised
+  // against the box or every focus point lands somewhere the camera is not.
+  // Omitted (the live screen, the standalone preview) means "the feed fills
+  // the surface", and the measured layout is used as before.
+  previewRect = null,
   // Called with the settled factor after a pinch ends, for UI that displays it.
   onZoomSettled,
   // Swipe left across the viewfinder. Both camera screens use it to open their
@@ -103,6 +110,10 @@ export default function useCameraGestures({
     layoutRef.current = {width, height};
   }, []);
 
+  // Read at gesture time, never captured — same rule as the layout above.
+  const rectRef = useRef(previewRect);
+  rectRef.current = previewRect;
+
   // Jump straight to a factor (the lens buttons on the rail).
   const applyZoom = useCallback(factor => {
     const {minZoom: lo, maxZoom: hi} = boundsRef.current;
@@ -142,11 +153,18 @@ export default function useCameraGestures({
   // any more — see the note on the responder below.
   const runFocus = useCallback(
     (locationX, locationY) => {
-      const {width, height} = layoutRef.current;
+      // The rect the FEED occupies, which is the surface unless a host says
+      // otherwise. The reticle is still drawn in surface coordinates — it marks
+      // where the finger went, and that is what the operator is looking at.
+      const rect = rectRef.current;
+      const width = rect?.width || layoutRef.current.width;
+      const height = rect?.height || layoutRef.current.height;
+      const left = rect?.left || 0;
+      const top = rect?.top || 0;
       if (width <= 0 || height <= 0) return;
       focusAt(
-        Math.max(0, Math.min(1, locationX / width)),
-        Math.max(0, Math.min(1, locationY / height)),
+        Math.max(0, Math.min(1, (locationX - left) / width)),
+        Math.max(0, Math.min(1, (locationY - top) / height)),
       );
       showReticle(locationX, locationY);
     },

@@ -325,6 +325,29 @@ export default function GoLiveScreen({navigation}) {
         : ORIENTATION.PORTRAIT
       : formatMode;
 
+  const sideways = device.isLandscape;
+
+  // ── THE PICTURE TURNS WITH THE HAND ──────────────────────────────────────
+  //
+  // The layout does not rotate (see the orientation story below) and the
+  // control glyphs counter-rotate so they stay upright in the operator's hands.
+  // The PICTURE has to do the same thing, and for a while it was the one part
+  // that did not: turning the phone gave the frame landscape proportions, but
+  // it was still drawn upright against a portrait screen, so the operator —
+  // now holding the phone sideways — was looking at a scoreboard lying on its
+  // side. A monitor that has to be read with your head tilted is not one.
+  //
+  // So the composite (the camera box AND the graphics in it) takes exactly the
+  // glyphs' rotation. Same mapping deliberately: everything on this screen that
+  // stays upright in the hand turns by the same number, and a picture that
+  // disagreed with the glyphs beside it would read as a bug in one of them.
+  const previewRotation =
+    device.orientation === 'landscape-right'
+      ? 90
+      : device.orientation === 'landscape-left'
+      ? -90
+      : 0;
+
   // Which SIDE the live screen locks to (and the encoder captures in) — a
   // landscape broadcast follows the hand that holds it, so the console comes
   // up right-side-up whichever way round the phone is.
@@ -378,6 +401,83 @@ export default function GoLiveScreen({navigation}) {
     if (kept.length !== pickedOverlays.length) setOverlayStack(kept);
   }, [sport, pickedOverlays, setOverlayStack]);
 
+  // Height of the bottom control panel, measured. The staged-overlay frame is
+  // fitted into the band above it — see `stagedBox`.
+  const [panelH, setPanelH] = useState(0);
+
+  // ── The staged overlays, on the viewfinder ───────────────────────────────
+  //
+  // THE GRAPHICS ARE SHOWN — AND ARRANGED — HERE, over the shot, exactly where
+  // they will burn in. This box is the encoded frame's rect on screen, and it is
+  // what `OverlayPlacementEditor` lays its draggable layers into.
+  //
+  // GEOMETRY IS THE POINT: the encoded picture is 16:9 or 9:16 while the screen
+  // is ~19.5:9, so the frame that actually goes out is a box, not the screen —
+  // a graphic drawn to the screen's own edges would sit outside it.
+  //
+  // IT IS FITTED TO WHAT CAN BE SEEN, NOT TO THE SCREEN. Sized against the full
+  // root and centred there, the frame ran from under the status bar to behind
+  // the control panel and the tab bar — so a graphic placed low in the frame,
+  // which is where a scoreboard usually goes, was hidden behind the GO LIVE
+  // button on the one screen meant to show it. The band between the safe area
+  // and the top of the panel is the only part of this screen that is actually
+  // looked at, so the frame is fitted into THAT and centred in it: a smaller
+  // picture, whole, instead of a full-size one with its most-used edge cut off.
+  //
+  // The cost is that it no longer maps 1:1 onto the camera's centre crop, which
+  // is the honest trade — it is a monitor of what goes out, and a monitor that
+  // clips the lower third is not one. The Preview page, whose whole job IS
+  // judging a graphic against the real shot, keeps the untouched fit.
+  //
+  // `panelH` is measured rather than assumed: the panel grows when the button is
+  // armed and the broadcast card appears, when the PRO strip opens, and it is a
+  // different shape again held sideways.
+  //
+  // No border, no ticks, no crop tag: the frame guide that used to live here was
+  // removed by request as permanent chrome over the shot (see the note on the
+  // middle pane below), and this puts back the part that is content rather than
+  // instrumentation. Nothing renders at all until something has been added, so a
+  // cold start — camera up, court being framed — pays nothing for it.
+  //
+  // PLACED FROM `root`, NOT BY FLEX. The box computes its own top-left rather
+  // than being centred inside the pane: every other child of the LIVE pane is
+  // absolutely positioned, so what that pane's own height resolves to is not
+  // something this should depend on — centring inside it silently top-aligned.
+  const stagedBox = useMemo(() => {
+    const ar = aspectFor(orientation);
+    // The visible band: below the safe area, above the panel. A little breathing
+    // room at each end so the frame is not wedged against either.
+    const top = insets.top + 8;
+    const avail = Math.max(0, root.height - panelH - top - 8);
+
+    // FITTED IN THE SPACE THE BOX WILL OCCUPY ONCE TURNED. A rotated box swaps
+    // which screen edge each of its sides has to clear, so fitting it upright
+    // and then rotating it is how a landscape picture ends up as a 440×247
+    // strip across a screen with 400pt of unused height above and below it.
+    // Fitting against the swapped extents instead lets the same picture fill
+    // the screen the way the operator is now holding it.
+    const turned = previewRotation !== 0;
+    const limitW = turned ? avail : root.width;
+    const limitH = turned ? root.width : avail;
+    const w = Math.floor(Math.min(limitW, limitH * ar));
+    const h = Math.round(w / ar);
+    // Centred on the band either way: RN rotates a view about its own centre,
+    // so an upright box centred here is a turned box centred in the same place.
+    return {
+      width: w,
+      height: h,
+      left: Math.round((root.width - w) / 2),
+      top: Math.round(top + (avail - h) / 2),
+    };
+  }, [root.width, root.height, panelH, insets.top, orientation, previewRotation]);
+
+  // The transform both halves of the composite wear. Kept as a style object so
+  // the camera and the graphics can never be handed different numbers.
+  const previewTurn = useMemo(
+    () => (previewRotation ? {transform: [{rotate: `${previewRotation}deg`}]} : null),
+    [previewRotation],
+  );
+
   const gestures = useCameraGestures({
     minZoom: caps?.minZoom ?? 1,
     maxZoom: Math.min(caps?.maxZoom ?? 5, 10),
@@ -385,6 +485,9 @@ export default function GoLiveScreen({navigation}) {
     // and a second reader of the same drag would fight it. The live screen,
     // which has no pager, still uses the swipe to open its overlay panel.
     onDoubleTap: () => handleFlip(),
+    // The touch surface is the whole screen; the FEED is only the frame box, so
+    // a tap has to be normalised against the box or focus lands off-picture.
+    previewRect: stagedBox,
   });
 
   // ── "You turned the phone" notice ────────────────────────────────────────
@@ -483,10 +586,6 @@ export default function GoLiveScreen({navigation}) {
   const centredRef = useRef(false);
   const pageW = root.width;
 
-  // Height of the bottom control panel, measured. The staged-overlay frame is
-  // fitted into the band above it — see `stagedBox`.
-  const [panelH, setPanelH] = useState(0);
-
   // WHICH GRAPHIC IS BEING PLACED, owned here rather than inside the placement
   // editor. On a viewfinder the thing that CLEARS a selection is a tap on the
   // shot — which is tap-to-focus, and that press belongs to this screen. A
@@ -535,10 +634,9 @@ export default function GoLiveScreen({navigation}) {
   // READY. The mode outlived the visit that started it. Same rule the arm
   // follows (see the effect that stands `armed` down on `page`), for the same
   // reason: a state the operator set while looking at one screen should not be
-  // waiting for them on another. Coming back in is one tap on EDIT, or the
-  // Overlays pane's own "Place on the shot", which turns the page AND the mode
-  // on together — so this cannot cancel it, since `page` is already LIVE by the
-  // time the effect runs.
+  // waiting for them on another. Coming back in is one tap on EDIT, which is
+  // now the ONLY way in — the Overlays pane's button turns the page and leaves
+  // the mode alone, so nothing can arrive here already editing.
   useEffect(() => {
     if (page !== PAGE_LIVE) endEditing();
   }, [page, endEditing]);
@@ -666,59 +764,6 @@ export default function GoLiveScreen({navigation}) {
     () => ({sport, ...sampleScoreContext(sport), teamA: 'TEAM A', teamB: 'TEAM B'}),
     [sport],
   );
-  // ── The staged overlays, on the viewfinder ───────────────────────────────
-  //
-  // THE GRAPHICS ARE SHOWN — AND ARRANGED — HERE, over the shot, exactly where
-  // they will burn in. This box is the encoded frame's rect on screen, and it is
-  // what `OverlayPlacementEditor` lays its draggable layers into.
-  //
-  // GEOMETRY IS THE POINT: the encoded picture is 16:9 or 9:16 while the screen
-  // is ~19.5:9, so the frame that actually goes out is a box, not the screen —
-  // a graphic drawn to the screen's own edges would sit outside it.
-  //
-  // IT IS FITTED TO WHAT CAN BE SEEN, NOT TO THE SCREEN. Sized against the full
-  // root and centred there, the frame ran from under the status bar to behind
-  // the control panel and the tab bar — so a graphic placed low in the frame,
-  // which is where a scoreboard usually goes, was hidden behind the GO LIVE
-  // button on the one screen meant to show it. The band between the safe area
-  // and the top of the panel is the only part of this screen that is actually
-  // looked at, so the frame is fitted into THAT and centred in it: a smaller
-  // picture, whole, instead of a full-size one with its most-used edge cut off.
-  //
-  // The cost is that it no longer maps 1:1 onto the camera's centre crop, which
-  // is the honest trade — it is a monitor of what goes out, and a monitor that
-  // clips the lower third is not one. The Preview page, whose whole job IS
-  // judging a graphic against the real shot, keeps the untouched fit.
-  //
-  // `panelH` is measured rather than assumed: the panel grows when the button is
-  // armed and the broadcast card appears, when the PRO strip opens, and it is a
-  // different shape again held sideways.
-  //
-  // No border, no ticks, no crop tag: the frame guide that used to live here was
-  // removed by request as permanent chrome over the shot (see the note on the
-  // middle pane below), and this puts back the part that is content rather than
-  // instrumentation. Nothing renders at all until something has been added, so a
-  // cold start — camera up, court being framed — pays nothing for it.
-  //
-  // PLACED FROM `root`, NOT BY FLEX. The box computes its own top-left rather
-  // than being centred inside the pane: every other child of the LIVE pane is
-  // absolutely positioned, so what that pane's own height resolves to is not
-  // something this should depend on — centring inside it silently top-aligned.
-  const stagedBox = useMemo(() => {
-    const ar = aspectFor(orientation);
-    // The visible band: below the safe area, above the panel. A little breathing
-    // room at each end so the frame is not wedged against either.
-    const top = insets.top + 8;
-    const avail = Math.max(0, root.height - panelH - top - 8);
-    const w = Math.floor(Math.min(root.width, avail * ar));
-    const h = Math.round(w / ar);
-    return {
-      width: w,
-      height: h,
-      left: Math.round((root.width - w) / 2),
-      top: Math.round(top + (avail - h) / 2),
-    };
-  }, [root.width, root.height, panelH, insets.top, orientation]);
 
   // The docked inspector's size ceiling. It reads the SAME measurements the
   // pinch caps itself with (overlays/OverlayPlacementEditor#useOverlayScaleCap)
@@ -779,7 +824,6 @@ export default function GoLiveScreen({navigation}) {
   // card on the right — and the primary drops its word for an upright glyph.
   // Nothing moves side to side and nothing rotates: the button stays where the
   // thumb left it, it just stops being 190pt of horizontal text.
-  const sideways = device.isLandscape;
 
   // ── Camera lifecycle ────────────────────────────────────────────────────
   // Live preview while this tab is focused; handed back when it isn't, so the
@@ -1533,7 +1577,22 @@ export default function GoLiveScreen({navigation}) {
           the notification, and rendered black forever — on device only, since
           the Simulator has no camera to expose the difference. Never make the
           preview's existence depend on the call that hands it its session. */}
-      <CameraPreviewView style={styles.camera} />
+      <CameraPreviewView
+        // SIZED TO THE BROADCAST FRAME, not to the screen. The feed and the
+        // graphics now occupy exactly the same box, so the viewfinder is a
+        // literal monitor of what goes out — turn the phone and the picture
+        // becomes the 16:9 one a viewer will get, letterboxed on the root's
+        // black rather than filling a portrait screen with a shot that is not
+        // the shot. Until the box has been measured it stays full-bleed: a
+        // camera with no established size attaches its layer at 0x0 and renders
+        // black forever (see `camera` in the styles — that failure is silent
+        // and device-only).
+        style={stagedBox.width > 0 ? [styles.cameraBox, stagedBox, previewTurn] : styles.camera}
+        // Which way the ENCODE is going out. The interface here is pinned
+        // portrait, so the native view cannot work this out for itself — see
+        // CameraPreviewManager.swift.
+        broadcastOrientation={orientation}
+      />
 
       {/* Over the picture, under every control: a flip should hide the feed,
           not the buttons. */}
@@ -1657,28 +1716,32 @@ export default function GoLiveScreen({navigation}) {
                   but there is nothing on it to place and a button should not
                   promise otherwise. */}
               <TouchableOpacity
-                onPress={() => {
-                  // It says "place", so it arrives IN edit mode — landing on
-                  // the viewfinder with the graphics shown but frozen would
-                  // make the button a page turn with a promise on it.
-                  beginEditing();
-                  goToPage(PAGE_LIVE);
-                }}
+                // TURNS THE PAGE, NOTHING ELSE. It used to enter edit mode on
+                // the way, on the reasoning that a button saying "place" should
+                // arrive able to place. By request that is wrong: EDIT is a mode
+                // of the viewfinder and the pencil is the only thing that opens
+                // it, so arriving from here with a graphic already picked up —
+                // the panel replaced, the rail gone — is the screen deciding
+                // something the operator did not ask for. They came to SEE the
+                // graphics on the shot; moving them is a second decision, and it
+                // has its own button. The label was changed to match rather than
+                // leaving the promise on it.
+                onPress={() => goToPage(PAGE_LIVE)}
                 disabled={!pickedOverlays.length}
                 activeOpacity={0.85}
                 accessibilityRole="button"
                 accessibilityLabel={
                   pickedOverlays.length
-                    ? `Place ${pickedOverlays.length} overlays on the shot`
-                    : 'Add an overlay to place it'
+                    ? `Show ${pickedOverlays.length} overlays on the shot`
+                    : 'Add an overlay to see it on the shot'
                 }
                 accessibilityState={{disabled: !pickedOverlays.length}}
                 style={[styles.previewCta, !pickedOverlays.length && styles.previewCtaOff]}>
                 <LayersIcon size={18} color="#FFFFFF" />
                 <Text style={styles.previewCtaText}>
                   {pickedOverlays.length
-                    ? `Place on the shot (${pickedOverlays.length})`
-                    : 'Add an overlay to place it'}
+                    ? `Show on the shot (${pickedOverlays.length})`
+                    : 'Add an overlay to see it'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1725,6 +1788,10 @@ export default function GoLiveScreen({navigation}) {
                 context={overlayPreviewContext}
                 orientation={orientation}
                 box={stagedBox}
+                // The same turn the camera under it wears — and the number the
+                // editor needs to map a finger's travel back into frame space.
+                turn={previewTurn}
+                rotation={previewRotation}
                 selected={placing}
                 onSelect={setPlacing}
                 // OFF until EDIT is tapped on the rail: the graphics are drawn
