@@ -481,6 +481,117 @@ export default StyleSheet.create({
   segmentText: {...type.subStrong, color: '#8A97A5', fontWeight: '600'},
   segmentTextOn: {color: '#FFFFFF'},
 
+  // ── The settings pane's inline controls ─────────────────────────────────
+  //
+  // The pane used to be one control repeated: 32 pill chips in wrapped rows,
+  // every setting the same shape, ~2.4 viewports tall. Each setting now takes
+  // the SHAPE OF ITS DATA — a glyph rail for the sport, a segmented tray for
+  // small exclusive sets, a −/+ stepper for ordered values whose labels are too
+  // long to show all at once — and hangs off the row's right edge beside its
+  // label. Fewer, larger shapes also hold up better over the blurred live
+  // camera than many small detached ones: a tray reads as one object.
+
+  // One setting, one line: label left, control right. The note spans under the
+  // whole row. NOT pressable itself (unlike settingsRow) — the control is the
+  // target, and making the row a button too would put two answers under one
+  // finger.
+  controlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  controlRowLabel: {...type.subStrong, color: '#F5F8FB', flexShrink: 1},
+  controlNote: {
+    ...type.caption,
+    color: '#8A97A5',
+    lineHeight: 17,
+    paddingHorizontal: 14,
+    paddingBottom: 11,
+    marginTop: -4,
+  },
+
+  // Content-hugging variant of the segmented bar, for sitting inside a row.
+  // The sheet's own segmentBar stretches (flex:1 cells) and its selected cell
+  // is solid #1C7ED6 — five solid blue blocks down one pane would shout, so
+  // the inline cells take the pane's quieter selected-chip language instead.
+  // Every cell carries a transparent border so selection swaps colour without
+  // shifting the text a pixel.
+  segmentBarHug: {
+    flexDirection: 'row',
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    padding: 3,
+    gap: 3,
+  },
+  segmentBtnHug: {
+    minWidth: 44,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  segmentBtnHugOn: {backgroundColor: 'rgba(28,126,214,0.30)', borderColor: '#4DABF7'},
+
+  // The [−  value  +] pill, for ordered sets whose labels cannot all be shown
+  // at once ("Best of 5", "2.5 Mbps", five-option point targets). It steps over
+  // the OPTION ARRAY, never arithmetic, so it can only land on legal values.
+  // The 32pt buttons are under the 44pt target floor — the component carries
+  // hitSlop to make up the difference; do not remove one without the other.
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  stepBtn: {width: 32, height: 32, alignItems: 'center', justifyContent: 'center'},
+  stepBtnText: {...type.bodyStrong, color: '#C5CFD9', lineHeight: 20},
+  stepBtnDim: {opacity: 0.35},
+  stepValue: {
+    ...type.subStrong,
+    color: '#F5F8FB',
+    minWidth: 68,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+
+  // The sport rail: five glyph tiles in ONE non-scrolling row, between the
+  // Match caption and its card. Outside the card because the sport GENERATES
+  // the rows below it (formatControls), so it should not read as their peer.
+  // Deliberately not a nested horizontal ScrollView — this pane lives inside a
+  // horizontal pager, and this file is already scarred by that fight (see the
+  // gesture-surface and holdPager notes). Equal-flex tiles always fit.
+  sportRail: {flexDirection: 'row', gap: 8, marginBottom: 10},
+  sportTile: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  sportTileOn: {backgroundColor: 'rgba(28,126,214,0.22)', borderColor: '#4DABF7'},
+  sportTileLabel: {
+    ...type.caption,
+    fontSize: 10,
+    lineHeight: 12,
+    color: '#8A97A5',
+    textAlign: 'center',
+  },
+  sportTileLabelOn: {color: '#F5F8FB'},
+
   sheetBusyRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
   sheetRow: {
     flexDirection: 'row',

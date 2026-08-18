@@ -15,7 +15,8 @@ import IconButton from './IconButton';
 //  - align="center" (default): back circle ╎ centred title ╎ right slot.
 //    Best for pushed screens that have a back button.
 //  - align="left": big left-aligned title with the right slot pinned to the
-//    far edge. Best for root/tab screens with no back button.
+//    far edge. Written for root/tab screens, but it carries a back button
+//    properly too — see the note on `rowLeft`.
 //
 // For screens that need multiple right-side buttons pass them as a fragment
 // into the `right` prop; the slot lays them out in a row with a gap.
@@ -34,8 +35,8 @@ export default function ScreenHeader({title, subtitle, onBack, right, align = 'c
   if (align === 'left') {
     return (
       <View style={styles.rowLeft}>
+        {onBack ? backButton : null}
         <View style={styles.leftBlock}>
-          {onBack ? <View style={styles.backCircle}>{backButton}</View> : null}
           <Text style={[styles.titleLeft, {color: t.text}]} numberOfLines={1}>
             {title}
           </Text>
@@ -86,7 +87,15 @@ const styles = StyleSheet.create({
   title: {...type.subheading, fontSize: 19, textAlign: 'center'},
   subtitle: {...type.caption, marginTop: 1},
 
-  // align="left" — big root-screen title with actions pinned right.
+  // align="left" — big title with actions pinned right.
+  //
+  // ONE ROW: back button, title block, actions, all on the same baseline band.
+  // The back button used to sit ABOVE the title, stacked, because this layout
+  // was written for tab screens that never had one — and once four pushed
+  // screens started passing `onBack` it read as two half-finished headers on
+  // top of each other and spent ~50pt of every screen saying nothing. Centred
+  // against the title block rather than pinned to its top, so it lines up with
+  // the title whether or not there is a subtitle under it.
   rowLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -95,8 +104,9 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     gap: 12,
   },
-  leftBlock: {flex: 1},
-  backCircle: {alignSelf: 'flex-start', marginBottom: 12},
+  // `minWidth: 0` lets the title actually shrink: without it a long title in a
+  // row refuses to compress and pushes the right-hand actions off the edge.
+  leftBlock: {flex: 1, minWidth: 0},
   titleLeft: type.title,
   subtitleLeft: {...type.sub, marginTop: 2},
   rightSlot: {flexDirection: 'row', alignItems: 'center', gap: 8},

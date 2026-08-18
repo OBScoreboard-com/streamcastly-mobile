@@ -132,7 +132,12 @@ export const TickerMono = forwardRef((p, ref) => <ScrollingTicker ref={ref} vari
 
 const styles = StyleSheet.create({
   lane: {position: 'absolute', overflow: 'hidden'},
-  msgText: {fontWeight: '600'},
+  // Named here even though every call site also passes it: this is a modifier
+  // composed into a style array, and the global patch would otherwise fill in
+  // the APP's face (theme/fonts.js). It happens to be overridden downstream
+  // today — which makes it a trap, not a safeguard, since the protection lives
+  // in a different file from the risk.
+  msgText: {fontFamily: BROADCAST_BODY, fontWeight: '600'},
 });
 
 export default ScrollingTicker;

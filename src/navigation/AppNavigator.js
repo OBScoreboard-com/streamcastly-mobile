@@ -22,6 +22,7 @@ import LoginScreen from '../features/auth/LoginScreen';
 import RegisterScreen from '../features/auth/RegisterScreen';
 import SettingsScreen from '../features/settings/SettingsScreen';
 import MatchHistoryScreen from '../features/history/MatchHistoryScreen';
+import AnalyticsScreen from '../features/history/AnalyticsScreen';
 import TeamsScreen from '../features/teams/TeamsScreen';
 import MediaScreen from '../features/media/MediaScreen';
 import GoLiveScreen from '../features/streaming/GoLiveScreen';
@@ -141,8 +142,13 @@ function MainTabs({ navigation }) {
       // scope so the bar is not remounted on every render.
       tabBar={renderTabBar}
       screenOptions={{ headerShown: false }}>
+      {/* THREE TABS, NOT FIVE. Teams and Media were tabs and are now cards in
+          the Streams tab's dashboard, because they are places you go, do one
+          thing, and leave — the shape of a push, not of a mode. They live on
+          the root stack instead (see below), which also gives them a back
+          button they never had. What is left is the three surfaces an operator
+          genuinely moves between while working. */}
       <Tab.Screen name="Templates" component={TemplatesScreen} options={{ title: 'Streams' }} />
-      <Tab.Screen name="Teams" component={TeamsScreen} options={{ title: 'Teams' }} />
       {/* The viewfinder, and the tab the app opens on. Presented as a plain tab
           like every other one: it used to be a raised accent circle, which made
           the bar carry two different kinds of control. */}
@@ -151,7 +157,6 @@ function MainTabs({ navigation }) {
         component={GoLiveScreen}
         options={{ title: 'Camera' }}
       />
-      <Tab.Screen name="Media" component={MediaScreen} options={{ title: 'Media' }} />
       <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
     </Tab.Navigator>
   );
@@ -311,6 +316,12 @@ export default function AppNavigator() {
                 animationDuration: 150,
               })}
             />
+            {/* Reached from the Streams tab's summary line — the rest of the
+                dashboard, which is too much to sit above the stream list. */}
+            <Stack.Screen name="Analytics" component={AnalyticsScreen} options={{ orientation: 'portrait' }} />
+            {/* Former tabs, now pushed from the Streams dashboard. */}
+            <Stack.Screen name="Teams" component={TeamsScreen} options={{ orientation: 'portrait' }} />
+            <Stack.Screen name="Media" component={MediaScreen} options={{ orientation: 'portrait' }} />
             <Stack.Screen name="TeamEditor" component={TeamEditorScreen} options={{ orientation: 'portrait' }} />
             {/* No longer a tab — reached from Settings. Match history is where
                 you go after a broadcast, not one of the app's four verbs. */}

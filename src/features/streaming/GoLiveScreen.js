@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Animated,
   Image,
+  InteractionManager,
   Platform,
   Pressable,
   ScrollView,
@@ -51,6 +52,7 @@ import {DEFAULT_OVERLAY_POSITION} from './overlayPosition';
 import {switchCamera, setTorch, getCameraCapabilities, isRotationLocked} from './StreamingBridge';
 import {deriveLensStops, formatLens} from './cameraLenses';
 import CameraProStrip from './CameraProStrip';
+import SportGlyph from '../onboarding/SportGlyph';
 import {listReadyDestinations, beginIngest} from './destination';
 import {prewarmYouTube, listUpcomingBroadcasts} from './youtubeLive';
 import {launchImageLibrary} from 'react-native-image-picker';
@@ -174,6 +176,7 @@ function useAnimatedRotation(deg) {
     Animated.spring(v, {
       toValue: turns,
       useNativeDriver: true,
+      isInteraction: false,
       speed: 12,
       bounciness: 6,
     }).start();
@@ -202,6 +205,21 @@ const BLURS = Platform.OS === 'ios';
 
 // How often the cheap device readings refresh while the tab is on screen.
 const DEVICE_POLL_MS = 20_000;
+
+// How long a blurred Camera tab keeps its capture session before releasing it.
+// Long enough that tab flips and a quick look at Streams never pay a session
+// rebuild; short enough that the camera (and its privacy indicator) does not
+// linger once the operator has actually left.
+const TEARDOWN_GRACE_MS = 2000;
+
+// How long focus-time housekeeping waits before running. Pressing the Camera
+// tab used to fire the config reload, the destination check, the device-status
+// read and the bandwidth probe all in the same beat as the switch itself —
+// every one of them landing state updates into this (very large) screen while
+// it was trying to appear. The camera start is NOT deferred: it is the
+// content. Everything else can arrive a beat later without anyone noticing,
+// and the probe's own cache makes the delay free.
+const FOCUS_SETTLE_MS = 300;
 
 // How long the "you turned the phone" notice stays up. Two lines to read, and
 // it is confirming something the operator just did rather than asking for a
@@ -401,6 +419,57 @@ export default function GoLiveScreen({navigation}) {
     if (kept.length !== pickedOverlays.length) setOverlayStack(kept);
   }, [sport, pickedOverlays, setOverlayStack]);
 
+  // ── THE FIRST FRAME IS THE VIEWFINDER, AND ONLY THE VIEWFINDER ──────────
+  //
+  // This is a LAZY tab: the first press on Camera pays this whole screen's
+  // mount before react-navigation can switch to it, synchronously, on the JS
+  // thread. That bill used to include all three panes — and the Overlays pane
+  // renders the catalog grid, which is real SVG art per tile. So the tab simply
+  // did not respond until it was done: no screen, no camera, no spinner, just a
+  // tab that looked broken.
+  //
+  // The side panes are therefore not part of the first render. They mount once
+  // interactions have settled, which is a frame or two later and long before
+  // anyone can swipe to them. Their PLACEHOLDERS keep their width, so the
+  // pager's geometry — and the `contentOffset` that opens it on LIVE — is
+  // exactly the same either way.
+  //
+  // What this buys is the thing being asked for: the screen appears at once,
+  // with the camera under it if it is ready and the waiting spinner over it if
+  // it is not (see `cameraReady` / `cameraFallback`), rather than nothing at
+  // all until everything is ready.
+  //
+  // AND IT CANNOT BE HELD HOSTAGE BY THE INTERACTION QUEUE. `runAfterInteractions`
+  // fires only once every interaction handle is released, and Animated creates
+  // one per animation unless told not to. This screen animates constantly — a
+  // flip veil, glyphs turning, the primary settling — and an animation
+  // interrupted mid-flight can leak its handle, at which point the queue never
+  // drains and the callback never runs. That is a screen whose side panes are
+  // permanently blank: not a crash, no error, just stuck.
+  //
+  // Two defences, because one of them is a guess about someone else's code:
+  // every animation here now declares `isInteraction: false` so it never takes
+  // a handle in the first place, and the timer below mounts the panes anyway if
+  // the queue is jammed by something outside this file. Whichever fires first
+  // wins; `done` keeps it to one state update.
+  const [panesReady, setPanesReady] = useState(false);
+  useEffect(() => {
+    let done = false;
+    const ready = () => {
+      if (done) return;
+      done = true;
+      setPanesReady(true);
+    };
+    const handle = InteractionManager.runAfterInteractions(ready);
+    // Long enough that the first frame is never contended, short enough that a
+    // swipe cannot beat it.
+    const timer = setTimeout(ready, 250);
+    return () => {
+      handle.cancel();
+      clearTimeout(timer);
+    };
+  }, []);
+
   // Height of the bottom control panel, measured. The staged-overlay frame is
   // fitted into the band above it — see `stagedBox`.
   const [panelH, setPanelH] = useState(0);
@@ -570,9 +639,9 @@ export default function GoLiveScreen({navigation}) {
     if (!holdNotice) return undefined;
     clearTimeout(holdTimerRef.current);
     holdAnim.setValue(0);
-    Animated.timing(holdAnim, {toValue: 1, duration: 180, useNativeDriver: true}).start();
+    Animated.timing(holdAnim, {toValue: 1, duration: 180, useNativeDriver: true, isInteraction: false}).start();
     holdTimerRef.current = setTimeout(() => {
-      Animated.timing(holdAnim, {toValue: 0, duration: 260, useNativeDriver: true}).start(
+      Animated.timing(holdAnim, {toValue: 0, duration: 260, useNativeDriver: true, isInteraction: false}).start(
         ({finished}) => finished && setHoldNotice(null),
       );
     }, HOLD_NOTICE_MS);
@@ -719,9 +788,28 @@ export default function GoLiveScreen({navigation}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageW, scrollX]);
 
+  // ── The blur is only mounted when something needs it ────────────────────
+  //
+  // The side panes' backdrop is a real UIVisualEffectView over a LIVE CAMERA
+  // FEED, and it used to be mounted for the whole life of the screen, faded to
+  // opacity 0 on the viewfinder. Opacity 0 is not free for a backdrop filter:
+  // CoreAnimation can still sample and blur what is beneath it, so the phone
+  // was blurring 30 camera frames a second to show none of them — on the one
+  // page where the camera is the whole point.
+  //
+  // Mounted while the pager is MOVING or settled anywhere but LIVE, not merely
+  // while `page` says a side pane: `page` only updates at momentum end, so
+  // gating on it alone would pop the blur in at the end of every swipe instead
+  // of it being there as the pane arrives. Cleared only on momentum end, which
+  // fails safe — a missed event leaves it mounted, which costs, where the
+  // reverse would flash.
+  const [pagerMoving, setPagerMoving] = useState(false);
+  const blurMounted = pagerMoving || page !== PAGE_LIVE;
+
   const goToPage = useCallback(
     i => {
       if (!pageW) return;
+      setPagerMoving(true);
       setPage(i);
       pagerRef.current?.scrollTo({x: i * pageW, animated: true});
     },
@@ -828,9 +916,46 @@ export default function GoLiveScreen({navigation}) {
   // ── Camera lifecycle ────────────────────────────────────────────────────
   // Live preview while this tab is focused; handed back when it isn't, so the
   // Streams tab and the live screen can take the camera without contention.
+  // THE TEARDOWN IS DEFERRED, NOT IMMEDIATE. Blur used to stop the capture
+  // session on the spot, so every Streams→Camera flip paid a full native
+  // session rebuild — which is most of what "the camera tab lags" was. Now the
+  // teardown waits TEARDOWN_GRACE_MS; a refocus inside the window cancels it,
+  // startPreview's already-running fast path re-posts the session-ready
+  // notification, and the picture is simply still there. Leave for longer than
+  // the grace and the session is released exactly as before (privacy dot,
+  // battery, heat — the camera must not run while the app sits on Streams).
+  //
+  // The torch is turned off NATIVELY at blur: the immediate teardown used to
+  // kill it as a side effect, and a lamp that keeps burning through the grace
+  // window because the session it rides on now outlives the screen would be a
+  // regression no one asked for.
+  const teardownTimerRef = useRef(null);
+  const cancelPendingTeardown = useCallback(() => {
+    if (teardownTimerRef.current) {
+      clearTimeout(teardownTimerRef.current);
+      teardownTimerRef.current = null;
+    }
+  }, []);
+  // A pending teardown must not outlive the component: flush it immediately on
+  // a real unmount, or the camera leaks until the timer fires into nothing.
+  useEffect(
+    () => () => {
+      if (teardownTimerRef.current) {
+        clearTimeout(teardownTimerRef.current);
+        teardownTimerRef.current = null;
+        previewFns.current.stopStream();
+      }
+    },
+    [],
+  );
+
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      // Refocused inside the grace window: the session was never torn down and
+      // the feed is still attached — nothing to rebuild, nothing to show a
+      // spinner for. `cameraReady` was left true for the same reason.
+      cancelPendingTeardown();
       // Re-arm on every focus: coming back from the live screen must once
       // again release the camera when the user leaves for a normal tab.
       handingOverRef.current = false;
@@ -858,17 +983,24 @@ export default function GoLiveScreen({navigation}) {
       })();
       return () => {
         cancelled = true;
-        setCameraReady(false);
-        // The torch does not survive the session; make sure the UI agrees.
+        // The torch dies with the SCREEN, not with the session — see above.
+        setTorch(false);
         setTorchOn(false);
         // Skip the teardown when the live screen is taking over — see
         // handingOverRef above.
         if (!handingOverRef.current) {
-          previewFns.current.stopStream();
+          teardownTimerRef.current = setTimeout(() => {
+            teardownTimerRef.current = null;
+            previewFns.current.stopStream();
+            // Only now is the feed actually gone. Flipping this at blur made
+            // every quick return open on a spinner over a picture that had
+            // never left.
+            setCameraReady(false);
+          }, TEARDOWN_GRACE_MS);
         }
       };
       // Intentionally empty: start on focus, stop on blur, and nothing else.
-    }, []),
+    }, [cancelPendingTeardown]),
   );
 
   // ── Config ──────────────────────────────────────────────────────────────
@@ -877,7 +1009,8 @@ export default function GoLiveScreen({navigation}) {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      (async () => {
+      // Deferred past the tab switch — see FOCUS_SETTLE_MS.
+      const settle = setTimeout(async () => {
         const [p, vf] = await Promise.all([getPreferences(), getViewfinderPrefs()]);
         if (cancelled) return;
         setPrefs(p);
@@ -913,9 +1046,10 @@ export default function GoLiveScreen({navigation}) {
         if (ready.some(d => d.platform.id === 'youtube')) {
           prewarmYouTube();
         }
-      })();
+      }, FOCUS_SETTLE_MS);
       return () => {
         cancelled = true;
+        clearTimeout(settle);
       };
     }, []),
   );
@@ -927,15 +1061,20 @@ export default function GoLiveScreen({navigation}) {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      let id = null;
       const readDevice = async () => {
         const s = await readDeviceStatus();
         if (!cancelled) setDeviceStatus(s);
       };
-      readDevice();
-      const id = setInterval(readDevice, DEVICE_POLL_MS);
+      // First read deferred past the tab switch; the interval starts with it.
+      const settle = setTimeout(() => {
+        readDevice();
+        id = setInterval(readDevice, DEVICE_POLL_MS);
+      }, FOCUS_SETTLE_MS);
       return () => {
         cancelled = true;
-        clearInterval(id);
+        clearTimeout(settle);
+        if (id) clearInterval(id);
       };
     }, []),
   );
@@ -955,7 +1094,11 @@ export default function GoLiveScreen({navigation}) {
 
   useFocusEffect(
     useCallback(() => {
-      runProbe(false);
+      // Deferred: `runProbe` sets `probing` SYNCHRONOUSLY, which was a full
+      // re-render of this screen in the same frame as the tab switch — for a
+      // probe whose result is cached for two minutes anyway.
+      const settle = setTimeout(() => runProbe(false), FOCUS_SETTLE_MS);
+      return () => clearTimeout(settle);
     }, [runProbe]),
   );
 
@@ -1076,9 +1219,9 @@ export default function GoLiveScreen({navigation}) {
   const flipVeil = useRef(new Animated.Value(0)).current;
   const handleFlip = useCallback(async () => {
     Animated.sequence([
-      Animated.timing(flipVeil, {toValue: 1, duration: 90, useNativeDriver: true}),
+      Animated.timing(flipVeil, {toValue: 1, duration: 90, useNativeDriver: true, isInteraction: false}),
       Animated.delay(70),
-      Animated.timing(flipVeil, {toValue: 0, duration: 260, useNativeDriver: true}),
+      Animated.timing(flipVeil, {toValue: 0, duration: 260, useNativeDriver: true, isInteraction: false}),
     ]).start();
     try {
       gestures.resetZoom();
@@ -1383,6 +1526,7 @@ export default function GoLiveScreen({navigation}) {
       toValue: showBroadcastCard ? 1 : 0,
       duration: showBroadcastCard ? 220 : 140,
       useNativeDriver: true,
+      isInteraction: false,
     }).start(({finished}) => {
       if (finished && !showBroadcastCard) setArmVisible(false);
     });
@@ -1409,6 +1553,7 @@ export default function GoLiveScreen({navigation}) {
     Animated.spring(primaryPop, {
       toValue: 1,
       useNativeDriver: true,
+      isInteraction: false,
       speed: 14,
       bounciness: 9,
     }).start();
@@ -1425,6 +1570,7 @@ export default function GoLiveScreen({navigation}) {
       Animated.spring(primaryPress, {
         toValue: down ? 0.95 : 1,
         useNativeDriver: true,
+      isInteraction: false,
         speed: 22,
         bounciness: 6,
       }).start(),
@@ -1634,7 +1780,7 @@ export default function GoLiveScreen({navigation}) {
       <Animated.View
         style={[StyleSheet.absoluteFill, {opacity: sideOpacity}]}
         pointerEvents="none">
-        {BLURS ? (
+        {BLURS && blurMounted ? (
           <BlurView
             style={StyleSheet.absoluteFill}
             blurType={panelBlurType(true)}
@@ -1673,12 +1819,15 @@ export default function GoLiveScreen({navigation}) {
           contentOffset={{x: PAGE_LIVE * pageW, y: 0}}
           style={[StyleSheet.absoluteFill, !positioned && styles.pagerHidden]}
           scrollEventThrottle={16}
+          onScrollBeginDrag={() => setPagerMoving(true)}
           onScroll={Animated.event([{nativeEvent: {contentOffset: {x: scrollX}}}], {
             useNativeDriver: true,
+      isInteraction: false,
           })}
-          onMomentumScrollEnd={e =>
-            setPage(Math.round(e.nativeEvent.contentOffset.x / pageW))
-          }>
+          onMomentumScrollEnd={e => {
+            setPage(Math.round(e.nativeEvent.contentOffset.x / pageW));
+            setPagerMoving(false);
+          }}>
           {/* ── LEFT: overlays, over the live feed ──
               THE LIBRARY ITSELF, not a way to reach it. This pane used to be
               the layer editor with an "Add overlay" button that opened the
@@ -1689,6 +1838,7 @@ export default function GoLiveScreen({navigation}) {
               rather than a set of anchor chips: Preview puts them on the actual
               shot to be dragged. See overlays/OverlayPicker.js. */}
           <View style={[styles.pane, {width: pageW}]}>
+            {!panesReady ? null : (
             <View style={[styles.paneBody, {paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE + insets.bottom + 10}]}>
               <OverlayPicker
                 sport={sport}
@@ -1745,6 +1895,7 @@ export default function GoLiveScreen({navigation}) {
                 </Text>
               </TouchableOpacity>
             </View>
+            )}
           </View>
 
           {/* ── MIDDLE: the viewfinder and GO LIVE ── */}
@@ -2227,6 +2378,7 @@ export default function GoLiveScreen({navigation}) {
               pane they are one scroll, the camera stays visible behind them,
               and the middle pane gets to be just the shot and the button. */}
           <View style={[styles.pane, {width: pageW}]}>
+            {!panesReady ? null : (
             <View style={[styles.paneBody, {paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE + insets.bottom + 10}]}>
               <Text style={styles.paneTitle}>Settings</Text>
               {/* Scope, not a slogan. "Saved for next time" used to sit here and
@@ -2243,95 +2395,119 @@ export default function GoLiveScreen({navigation}) {
                     took reading all ten. Four groups — what is being played,
                     what the picture looks like, how it is compressed, and where
                     it goes — let the eye skip three quarters of the page. */}
-                <SettingsGroup caption="Match">
-                  <Field label="Sport">
-                    <ChipGroup
-                      options={sports.map(sp => ({value: sp.id, label: sp.label}))}
-                      selected={sport}
-                      onSelect={pickSport}
-                    />
-                  </Field>
+                {/* BROADCAST FIRST. Destination is the only setting here
+                    that can BLOCK going live, the only one that warns, and the
+                    only one unset by default — and it used to be two full
+                    swipes down. These two stay as SHEETS behind a row: the
+                    destination sheet reaches the network and the details sheet
+                    holds a keyboard, and neither belongs inside a horizontal
+                    pager. The row states the current value so the pane still
+                    answers "where is this going?" without opening anything. */}
+                <SettingsGroup caption="Broadcast">
+                  <SettingsRow
+                    label="Destination"
+                    sub={destCaption}
+                    warn={!configured && !checking}
+                    onPress={() => setSheet('destination')}
+                    trailing={<ChevronRightIcon size={18} color="#8A97A5" />}
+                  />
+                  <SettingsRow
+                    label="Title & details"
+                    sub={shownTitle}
+                    onPress={openTitleSheet}
+                    trailing={<ChevronRightIcon size={18} color="#8A97A5" />}
+                  />
+                </SettingsGroup>
+
+                <SettingsGroup
+                  caption="Match"
+                  beforeCard={
+                    <SportRail sports={sports} selected={sport} onSelect={pickSport} />
+                  }>
                   {/* Game format, straight off the sport registry rather than a
                       hardcoded picker — every control names a key the sport's
                       own engine already reads (scoring/index.js#formatControls),
                       so a sport with no such control simply renders none. */}
                   {gameControls.map(c => (
-                    <Field key={c.key} label={c.label}>
-                      <ChipGroup
-                        options={c.options}
-                        selected={scoring[c.key] ?? formatValue(sport, scoring, c.key)}
-                        onSelect={v => patchScoring({[c.key]: v})}
-                      />
-                    </Field>
-                  ))}
-                  <Field label="Match length">
-                    <ChipGroup
-                      options={[1, 2, 3, 4].map(n => ({value: n, label: `Best of ${n * 2 - 1}`}))}
-                      selected={lengthValue}
-                      onSelect={v => patchScoring({[lengthKey]: v})}
+                    <FormatControl
+                      key={c.key}
+                      label={c.label}
+                      options={c.options}
+                      selected={scoring[c.key] ?? formatValue(sport, scoring, c.key)}
+                      onSelect={v => patchScoring({[c.key]: v})}
                     />
-                  </Field>
+                  ))}
+                  <FormatControl
+                    label="Match length"
+                    options={[1, 2, 3, 4].map(n => ({value: n, label: `Best of ${n * 2 - 1}`}))}
+                    selected={lengthValue}
+                    onSelect={v => patchScoring({[lengthKey]: v})}
+                  />
                 </SettingsGroup>
 
                 <SettingsGroup caption="Picture">
-                  <Field
+                  {/* The words Landscape/Portrait moved out of the segments and
+                      into the note, where they were always more useful — the
+                      RATIOS are what the cells need to say, and three one-word
+                      cells fit beside the label on the narrowest phone. */}
+                  <ControlRow
                     label="Orientation"
                     note={
                       formatMode === 'auto'
-                        ? `Matches how you're holding the phone — right now that's ` +
+                        ? `Following your grip — ` +
                           `${ORIENTATION_META[orientation].label.toLowerCase()} ` +
-                          `${ORIENTATION_META[orientation].ratio}. Works even with the ` +
-                          `system rotation lock on.`
+                          `${ORIENTATION_META[orientation].ratio} right now. Works ` +
+                          `with the rotation lock on.`
                         : orientation === ORIENTATION.LANDSCAPE
-                        ? "Hold the phone sideways when you go live — the broadcast " +
-                          "rotates, this screen doesn't."
+                        ? 'Hold the phone sideways when you go live.'
                         : ORIENTATION_META[ORIENTATION.PORTRAIT].blurb
                     }>
-                    <ChipGroup
+                    <Segmented
                       options={[
                         {value: 'auto', label: 'Auto'},
                         ...[ORIENTATION.LANDSCAPE, ORIENTATION.PORTRAIT].map(o => ({
                           value: o,
-                          label: `${ORIENTATION_META[o].label} ${ORIENTATION_META[o].ratio}`,
+                          label: ORIENTATION_META[o].ratio,
                         })),
                       ]}
                       selected={formatMode}
                       onSelect={pickOrientation}
                     />
-                  </Field>
-                  <Field label="Resolution">
-                    <ChipGroup
+                  </ControlRow>
+                  <ControlRow label="Resolution">
+                    <Segmented
                       options={RESOLUTION_OPTIONS.map(r => ({value: r.label, label: r.label}))}
                       selected={resLabel}
                       onSelect={pickResolution}
                     />
-                  </Field>
-                  <Field label="Frame rate">
-                    <ChipGroup
+                  </ControlRow>
+                  <ControlRow label="Frame rate">
+                    <Segmented
                       options={FPS_OPTIONS.map(f => ({value: f.value, label: f.label}))}
                       selected={fps}
                       onSelect={pickFps}
                     />
-                  </Field>
+                  </ControlRow>
                 </SettingsGroup>
 
                 <SettingsGroup caption="Encoding">
-                  <Field label="Bitrate">
-                    <ChipGroup
+                  <ControlRow label="Bitrate">
+                    <Stepper
                       options={BITRATE_OPTIONS.map(b => ({value: b.value, label: b.label}))}
                       selected={bitrate}
                       onSelect={pickBitrate}
+                      accessibilityLabel="Bitrate"
                     />
-                  </Field>
-                  <Field
+                  </ControlRow>
+                  <ControlRow
                     label="Rate control"
                     note={QUALITY_OPTIONS.find(q => q.value === adaptive)?.sublabel}>
-                    <ChipGroup
+                    <Segmented
                       options={QUALITY_OPTIONS.map(q => ({value: q.value, label: q.label}))}
                       selected={adaptive}
                       onSelect={pickAdaptive}
                     />
-                  </Field>
+                  </ControlRow>
                   {/* A real switch, not a row with a tick. On/off is the one
                       control here that is genuinely binary, and a tick reads as
                       "chosen from a list" — which is what every other row in
@@ -2351,29 +2527,9 @@ export default function GoLiveScreen({navigation}) {
                     }
                   />
                 </SettingsGroup>
-
-                {/* These two stay as SHEETS behind a row: the destination sheet
-                    reaches the network (YouTube schedules) and the details sheet
-                    holds a keyboard, and neither belongs inside a horizontal
-                    pager. The row states the current value so the pane still
-                    answers "where is this going?" without opening anything. */}
-                <SettingsGroup caption="Broadcast">
-                  <SettingsRow
-                    label="Destination"
-                    sub={destCaption}
-                    warn={!configured && !checking}
-                    onPress={() => setSheet('destination')}
-                    trailing={<ChevronRightIcon size={18} color="#8A97A5" />}
-                  />
-                  <SettingsRow
-                    label="Title & details"
-                    sub={shownTitle}
-                    onPress={openTitleSheet}
-                    trailing={<ChevronRightIcon size={18} color="#8A97A5" />}
-                  />
-                </SettingsGroup>
               </ScrollView>
             </View>
+            )}
           </View>
         </Animated.ScrollView>
       ) : null}
@@ -2733,11 +2889,15 @@ function RoundAction({icon, label, badge, glyphRot, onPress}) {
 // The group owns its dividers rather than each field carrying a border, so
 // there is no `first`/`last` prop to thread through and no double hairline
 // where two fields meet.
-function SettingsGroup({caption, children}) {
+/** `beforeCard` renders between the caption and the card — for content that
+ *  belongs to the group but not on its surface (the sport rail: it GENERATES
+ *  the rows below it, so it should not read as their peer). */
+function SettingsGroup({caption, beforeCard, children}) {
   const items = React.Children.toArray(children).filter(Boolean);
   return (
     <>
       <Text style={styles.groupCaption}>{caption}</Text>
+      {beforeCard ?? null}
       <View style={styles.group}>
         {items.map((child, i) => (
           <React.Fragment key={i}>
@@ -2747,19 +2907,6 @@ function SettingsGroup({caption, children}) {
         ))}
       </View>
     </>
-  );
-}
-
-/** A labelled field: name, control, and an optional line explaining the choice.
- *  The note sits UNDER the control, not under the label — it describes what the
- *  current selection does, so it has to be able to change with it. */
-function Field({label, note, children}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      {children}
-      {note ? <Text style={styles.fieldNote}>{note}</Text> : null}
-    </View>
   );
 }
 
@@ -2806,6 +2953,166 @@ function ChipGroup({options, selected, onSelect}) {
             style={[styles.choiceChip, on && styles.choiceChipOn]}>
             <Text style={[styles.choiceChipText, on && styles.choiceChipTextOn]}>
               {o.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+/** One setting on one line: label left, control right, optional note under the
+ *  row. Deliberately NOT pressable (unlike SettingsRow) — the control is the
+ *  target, and a row that also answers taps puts two answers under one finger. */
+function ControlRow({label, note, children}) {
+  return (
+    <View>
+      <View style={styles.controlRow}>
+        <Text style={styles.controlRowLabel} numberOfLines={1}>
+          {label}
+        </Text>
+        {children}
+      </View>
+      {note ? <Text style={styles.controlNote}>{note}</Text> : null}
+    </View>
+  );
+}
+
+/** Content-hugging segmented tray for 2–4 exclusive options. Radio semantics —
+ *  these are choices from a set, not tabs. The 30pt cells are under the 44pt
+ *  target floor; the vertical hitSlop is what makes up the difference, so it
+ *  must not be dropped without growing the cells. */
+function Segmented({options, selected, onSelect}) {
+  return (
+    <View style={styles.segmentBarHug} accessibilityRole="radiogroup">
+      {options.map(o => {
+        const on = o.value === selected;
+        return (
+          <TouchableOpacity
+            key={String(o.value)}
+            onPress={() => onSelect(o.value)}
+            activeOpacity={0.85}
+            hitSlop={{top: 7, bottom: 7}}
+            accessibilityRole="radio"
+            accessibilityState={{selected: on}}
+            accessibilityLabel={o.label}
+            style={[styles.segmentBtnHug, on && styles.segmentBtnHugOn]}>
+            <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{o.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+/** [−  value  +] for ordered sets whose labels cannot all be shown at once.
+ *
+ *  Steps over the OPTION ARRAY INDEX, never arithmetic — scoring option sets
+ *  are data (a literal 6 in scoring code is a bug, per CLAUDE.md), so stepping
+ *  the index is the only way to be unable to land on an illegal value, and a
+ *  new sport's set flows through with no edit here. Long-press jumps to that
+ *  end of the range. The 32pt buttons carry hitSlop up to 44pt — keep both.
+ */
+function Stepper({options, selected, onSelect, accessibilityLabel}) {
+  const index = Math.max(0, options.findIndex(o => o.value === selected));
+  const current = options[index];
+  const step = d => {
+    const next = options[index + d];
+    if (next) onSelect(next.value);
+  };
+  return (
+    <View
+      style={styles.stepper}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{text: current?.label ?? ''}}
+      accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
+      onAccessibilityAction={e =>
+        step(e.nativeEvent.actionName === 'increment' ? 1 : -1)
+      }>
+      <TouchableOpacity
+        onPress={() => step(-1)}
+        onLongPress={() => onSelect(options[0].value)}
+        disabled={index === 0}
+        activeOpacity={0.7}
+        hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+        style={[styles.stepBtn, index === 0 && styles.stepBtnDim]}>
+        <Text style={styles.stepBtnText}>−</Text>
+      </TouchableOpacity>
+      <Text style={styles.stepValue} numberOfLines={1}>
+        {current?.label ?? ''}
+      </Text>
+      <TouchableOpacity
+        onPress={() => step(1)}
+        onLongPress={() => onSelect(options[options.length - 1].value)}
+        disabled={index === options.length - 1}
+        activeOpacity={0.7}
+        hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+        style={[styles.stepBtn, index === options.length - 1 && styles.stepBtnDim]}>
+        <Text style={styles.stepBtnText}>+</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/** Which inline control fits an option set. Segmented keeps the whole domain
+ *  visible, which matters most for sets nobody could guess (padel's 4/6/8/9) —
+ *  so it wins whenever the labels fit on a row: any 2–3 options, or 4 short
+ *  ones. Longer sets and long labels ("Best of 5", "2.5 Mbps") get the
+ *  stepper. Judged against the narrowest supported width, not the average. */
+function fitsSegmented(options) {
+  if (options.length <= 3) return true;
+  if (options.length === 4) return options.every(o => String(o.label).length <= 2);
+  return false;
+}
+
+/** A format control row: segmented when the domain fits, stepper when not. */
+function FormatControl({label, note, options, selected, onSelect}) {
+  return (
+    <ControlRow label={label} note={note}>
+      {fitsSegmented(options) ? (
+        <Segmented options={options} selected={selected} onSelect={onSelect} />
+      ) : (
+        <Stepper
+          options={options}
+          selected={selected}
+          onSelect={onSelect}
+          accessibilityLabel={label}
+        />
+      )}
+    </ControlRow>
+  );
+}
+
+/** The sport, as five glyph tiles in ONE non-scrolling row.
+ *
+ *  Deliberately not a horizontal ScrollView: this pane lives inside a
+ *  horizontal paged ScrollView, and this file is already scarred by that fight
+ *  (the gesture surface lives inside the pane so the pager owns horizontal
+ *  drags; `holdPager` exists because the overlay editor lost the same battle).
+ *  Equal-flex tiles always fit, so there is nothing to scroll and nothing for
+ *  the pager to steal. No visible "Sport" label — the tiles name themselves,
+ *  and the group caption sits directly above. */
+function SportRail({sports, selected, onSelect}) {
+  return (
+    <View style={styles.sportRail} accessibilityRole="radiogroup" accessibilityLabel="Sport">
+      {sports.map(sp => {
+        const on = sp.id === selected;
+        return (
+          <TouchableOpacity
+            key={sp.id}
+            onPress={() => onSelect(sp.id)}
+            activeOpacity={0.85}
+            accessibilityRole="radio"
+            accessibilityState={{selected: on}}
+            accessibilityLabel={sp.label}
+            style={[styles.sportTile, on && styles.sportTileOn]}>
+            <SportGlyph sport={sp.id} size={22} color={on ? '#4DABF7' : '#8A97A5'} />
+            <Text
+              style={[styles.sportTileLabel, on && styles.sportTileLabelOn]}
+              numberOfLines={2}>
+              {sp.label}
             </Text>
           </TouchableOpacity>
         );

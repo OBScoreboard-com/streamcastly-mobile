@@ -1,6 +1,7 @@
 import React, {useState, useEffect, useCallback, useMemo} from 'react';
 import {View, Text, FlatList, ScrollView, TouchableOpacity, ActivityIndicator} from 'react-native';
 import {launchImageLibrary} from 'react-native-image-picker';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
@@ -26,7 +27,6 @@ import {
   MEDIA_CATEGORIES,
 } from './data';
 import styles from './MediaScreen.styles';
-import useTabBarSpace from '../../navigation/useTabBarSpace';
 
 const TABS = [{id: 'all', label: 'All'}, ...MEDIA_CATEGORIES];
 const COLS = 2;
@@ -45,9 +45,12 @@ const CATEGORY_HINTS = {
 // MediaPickerSheet). Content-first: search + filter + grid; upload lives in
 // the header and asks for the category in a focused sheet.
 // One FlatList (header as ListHeaderComponent) so the grid is windowed.
-export default function MediaScreen() {
+export default function MediaScreen({navigation}) {
   // Room at the end of the list so the last row clears the floating tab bar.
-  const tabBarSpace = useTabBarSpace();
+  // PUSHED, not tabbed: there is no floating pill under this screen any more,
+  // so the list only owes the safe area. Reserving the bar's footprint here
+  // left a dead band the height of a tab bar below the last row.
+  const bottomSpace = Math.max(useSafeAreaInsets().bottom, 16) + 12;
   const {palette: t} = useTheme();
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -247,9 +250,10 @@ export default function MediaScreen() {
   );
 
   return (
-    <Screen backdrop padded tabBar>
+    <Screen backdrop padded>
       <ScreenHeader
         align="left"
+        onBack={() => navigation.goBack()}
         title="Media Library"
         right={
           <Button
@@ -266,7 +270,7 @@ export default function MediaScreen() {
         renderItem={renderItem}
         numColumns={COLS}
         columnWrapperStyle={styles.column}
-        contentContainerStyle={[styles.listContent, {paddingBottom: tabBarSpace}]}
+        contentContainerStyle={[styles.listContent, {paddingBottom: bottomSpace}]}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         showsVerticalScrollIndicator={false}

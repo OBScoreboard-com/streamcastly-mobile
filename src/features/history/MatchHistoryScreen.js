@@ -229,11 +229,15 @@ export default function MatchHistoryScreen({navigation}) {
   }, [loading, matches, refreshing, load, handleDelete, t]);
 
   return (
-    <Screen backdrop tabBar>
+    // PUSHED, never tabbed — reached from Settings and from the Streams
+    // dashboard's "All". It had no way back at all, and it reserved room for a
+    // floating tab bar that is not under it.
+    <Screen backdrop>
       <ScreenHeader
         align="left"
         title="Match History"
         subtitle="Your saved matches."
+        onBack={() => navigation.goBack()}
       />
       {content}
     </Screen>

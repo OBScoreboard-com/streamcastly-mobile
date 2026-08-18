@@ -72,7 +72,7 @@ describe('formatControls mirror the web’s per-sport panels', () => {
 
   test('tennis chooses between a tiebreak set and an advantage set', () => {
     const dec = formatControls('tennis').find(c => c.key === 'tiebreak');
-    expect(dec.options.map(o => o.label)).toEqual(['Tiebreak Game', 'Advantage Game']);
+    expect(dec.options.map(o => o.label)).toEqual(['Tiebreak', 'Advantage']);
   });
 
   test('padel and tennis can change set length and tiebreak length', () => {

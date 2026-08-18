@@ -24,7 +24,7 @@ import {
   PREF_KEYS,
   PREF_DEFAULTS,
 } from '../../utils/preferences';
-import {useTheme, THEME_MODES} from '../../theme/ThemeContext';
+import {useTheme} from '../../theme/ThemeContext';
 import {
   Screen,
   ScreenHeader,
@@ -33,8 +33,6 @@ import {
   TextField,
   SectionLabel,
   HelperText,
-  Chip,
-  ChipRow,
   ListRow,
   OptionPickerSheet,
   Reveal,
@@ -56,12 +54,6 @@ const appDisplayName = appJson.displayName;
 import styles from './SettingsScreen.styles';
 import useTabBarSpace from '../../navigation/useTabBarSpace';
 import FrostedPanel from '../../components/ui/FrostedPanel';
-
-const APPEARANCE_OPTIONS = [
-  {value: THEME_MODES.SYSTEM, label: 'System'},
-  {value: THEME_MODES.LIGHT, label: 'Light'},
-  {value: THEME_MODES.DARK, label: 'Dark'},
-];
 
 const PLATFORM_OPTIONS = PLATFORMS.map(p => ({label: p.label, value: p.id}));
 const RESOLUTION_OPTIONS = [
@@ -131,7 +123,7 @@ export default function SettingsScreen({navigation}) {
   const tabBarSpace = useTabBarSpace();
   const {user, signOut, deleteAccount} = useAuth();
   const {plan} = useSubscription();
-  const {palette: t, mode: themeMode, setMode: setThemeMode} = useTheme();
+  const {palette: t} = useTheme();
   const [busy, setBusy] = useState(false);
 
   // ── Stream keys ──────────────────────────────────────────────────────
@@ -399,25 +391,10 @@ export default function SettingsScreen({navigation}) {
         </Card>
         </Reveal>
 
-        {/* ── Appearance ─────────────────────────────────────────── */}
-        <Reveal delay={210}>
-        <Card>
-          <SectionLabel>APPEARANCE</SectionLabel>
-          <HelperText>
-            Stream-time screens stay dark regardless — a glowing phone makes for poor live video.
-          </HelperText>
-          <ChipRow>
-            {APPEARANCE_OPTIONS.map(opt => (
-              <Chip
-                key={opt.value}
-                label={opt.label}
-                active={themeMode === opt.value}
-                onPress={() => setThemeMode(opt.value)}
-              />
-            ))}
-          </ChipRow>
-        </Card>
-        </Reveal>
+        {/* No APPEARANCE card. The app is dark and there is no switch — see
+            the note at the top of theme/ThemeContext.js. It offered a choice
+            the app could not honour anyway: every stream-time screen was
+            pinned dark regardless of the setting. */}
 
         {/* ── Sign out ───────────────────────────────────────────── */}
         <Reveal delay={300}>

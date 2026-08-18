@@ -1,4 +1,4 @@
-import {FONT_DISPLAY, FONT_FAMILY} from './fonts';
+import {uiFont} from './fonts';
 
 // The app's type scale. Two rules keep it honest:
 //
@@ -16,8 +16,12 @@ import {FONT_DISPLAY, FONT_FAMILY} from './fonts';
 // 800, not 700. The display face is the same family as the body face now, so
 // weight is the only tier separator left and it has to be a real step: 700 sits
 // close enough to the body's 600 that a heading stopped reading as a heading.
-const display = {fontFamily: FONT_DISPLAY, fontWeight: '800'};
-const ui = {fontFamily: FONT_FAMILY};
+// FAMILY COMES FROM THE WEIGHT, not from a constant. Pretendard's static cuts
+// are separate families on iOS, so `uiFont` is the only correct way to name a
+// face — see the note at the top of ./fonts.js. Every preset below therefore
+// builds its family from the weight it wants rather than spreading one string.
+const display = uiFont('800');
+const w = weight => uiFont(weight);
 
 export const type = {
   // ---- Display face: titles, names, numerals -----------------------------
@@ -33,31 +37,30 @@ export const type = {
   numeric: {...display, fontSize: 20, lineHeight: 22},
 
   // ---- Body face: everything you read ------------------------------------
-  body: {...ui, fontSize: 15, lineHeight: 21, fontWeight: '400'},
-  bodyStrong: {...ui, fontSize: 15, lineHeight: 21, fontWeight: '600'},
-  sub: {...ui, fontSize: 13, lineHeight: 18, fontWeight: '400'},
-  subStrong: {...ui, fontSize: 13, lineHeight: 18, fontWeight: '600'},
-  caption: {...ui, fontSize: 12, lineHeight: 16, fontWeight: '500'},
+  body: {...w('400'), fontSize: 15, lineHeight: 21},
+  bodyStrong: {...w('600'), fontSize: 15, lineHeight: 21},
+  sub: {...w('400'), fontSize: 13, lineHeight: 18},
+  subStrong: {...w('600'), fontSize: 13, lineHeight: 18},
+  caption: {...w('500'), fontSize: 12, lineHeight: 16},
 
   // ---- Micro labels ------------------------------------------------------
   // Uppercase is reserved for status ("LIVE", "DRAFT"). Section labels are
   // sentence case now: tracked-out caps on every group heading was doing more
   // to date the UI than any single colour.
-  label: {...ui, fontSize: 12, lineHeight: 15, fontWeight: '600', letterSpacing: 0.2},
+  label: {...w('600'), fontSize: 12, lineHeight: 15, letterSpacing: 0.2},
   // Small caps text does need a little air — this is the one place tracking
   // above 0.2 is correct, not a tic.
   status: {
-    ...ui,
+    ...w('700'),
     fontSize: 10,
     lineHeight: 12,
-    fontWeight: '700',
     letterSpacing: 0.5,
   },
 
   // ---- Controls ----------------------------------------------------------
-  button: {...ui, fontSize: 15, fontWeight: '600', letterSpacing: 0.1},
-  buttonSm: {...ui, fontSize: 13, fontWeight: '600', letterSpacing: 0.1},
-  buttonLg: {...ui, fontSize: 16, fontWeight: '600', letterSpacing: 0.1},
+  button: {...w('600'), fontSize: 15, letterSpacing: 0.1},
+  buttonSm: {...w('600'), fontSize: 13, letterSpacing: 0.1},
+  buttonLg: {...w('600'), fontSize: 16, letterSpacing: 0.1},
 };
 
 export default type;

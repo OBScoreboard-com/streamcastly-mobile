@@ -1,13 +1,23 @@
-import React, {createContext, useContext, useEffect, useMemo, useState} from 'react';
-import {Appearance} from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, {createContext, useContext} from 'react';
 
-// Persisted under the same namespace as other user preferences (see
-// utils/preferences.js). Lives here rather than there because the value
-// is also read at app-mount time before the Settings screen runs.
-export const THEME_MODE_KEY = 'pref:themeMode';
-
-export const THEME_MODES = {SYSTEM: 'system', LIGHT: 'light', DARK: 'dark'};
+// ── THE APP IS DARK. THERE IS NO SWITCH. ────────────────────────────────────
+//
+// By request: no light palette, no System option, no persisted preference, no
+// Appearance listener. This is a broadcast tool — the screens that matter most
+// (the viewfinder, the live screen) were already pinned dark regardless of the
+// setting, because a glowing phone makes for poor live video and an operator
+// judges exposure off the feed. A theme switch that half the app ignored was
+// offering a choice it could not honour.
+//
+// WHAT WENT WITH IT: the LIGHT palette, `THEME_MODES`, `THEME_MODE_KEY`
+// ('pref:themeMode'), `setMode`, and the Appearance subscription. Any value
+// still sitting in storage under the old key is simply never read — harmless,
+// and not worth a migration to delete.
+//
+// Bringing light back means restoring the LIGHT palette and `resolvePalette`
+// from git history, not writing them again; the tokens below are one half of a
+// pair that was kept in lockstep, and `isDark` is the flag every native
+// material (blur styles, the tab bar) keys off.
 
 import {FONT_DISPLAY, FONT_FAMILY} from './fonts';
 
@@ -115,127 +125,16 @@ const DARK = {
   barIndicator: 'rgba(255,255,255,0.10)',
 };
 
-const LIGHT = {
-  mode: 'light',
-  fontFamily: FONT_FAMILY,
-  fontDisplay: FONT_DISPLAY,
-  bg: '#FFFFFF',
-  surface: '#FFFFFF',
-  surfaceAlt: '#FFFFFF',
-  surfaceMuted: '#F1F5F9',
-  border: '#E2E8F0',
-  borderStrong: '#94A3B8',
-  text: '#0F172A',
-  textMuted: '#334155',
-  textSubtle: '#64748B',
-  textFaint: '#94A3B8',
-  accent: '#1C7ED6',
-  accentOn: '#FFFFFF',
-  accentDeep: '#1565B0',
-  accentBright: '#4DABF7',
-  info: '#64748B',
-  success: '#16A34A',
-  danger: '#DC2626',
-  gold: '#F59F00',
-  inputBg: '#FFFFFF',
-  placeholder: '#94A3B8',
-  // Scrim behind modals/sheets. Deep enough to clearly separate the sheet from
-  // the (light) page beneath it — 0.40 read as barely-there on white.
-  overlay: 'rgba(15,23,42,0.45)',
-  // On a light blur the tint has to be near-white to stay a SURFACE; a
-  // translucent grey over it reads as a smudge, not a sheet.
-  panelTint: 'rgba(255,255,255,0.62)',
-  panelSolid: '#FFFFFF',
+const ThemeContext = createContext({mode: 'dark', palette: DARK, ready: true});
 
-  gradientFrom: '#FFFFFF',
-  gradientTo: '#EEF2F7',
-  glow: 'rgba(28,126,214,0.14)',
-  glowSoft: 'rgba(28,126,214,0.06)',
-  elevated: '#FFFFFF',
-  hairline: 'rgba(15,23,42,0.06)',
-  shadow: '#0F172A',
-  // Tab bar — see the dark palette for what each token does. Light mode is the
-  // mirror image: the page behind is already white, so the panel reads by being
-  // slightly denser and edged rather than by lifting.
-  isDark: false,
-  barScrim: 'rgba(252,253,255,0.55)',
-  barSolid: 'rgba(252,253,255,0.95)',
-  barEdge: 'rgba(15,23,42,0.10)',
-  // A white chip is invisible on the light panel, so it tints accent-ward
-  // instead — same role, opposite direction.
-  barIndicator: 'rgba(28,126,214,0.10)',
-};
-
-function resolvePalette(mode, systemScheme) {
-  if (mode === THEME_MODES.LIGHT) return LIGHT;
-  if (mode === THEME_MODES.DARK) return DARK;
-  return systemScheme === 'dark' ? DARK : LIGHT;
-}
-
-const ThemeContext = createContext({
-  mode: THEME_MODES.DARK,
-  palette: DARK,
-  setMode: () => {},
-});
+// Constant, so the identity never changes and nothing re-renders for a theme
+// that cannot move. `mode` and `ready` are kept in the shape for the handful of
+// callers that destructure them; `ready` was a gate on reading the persisted
+// preference and there is nothing left to wait for.
+const VALUE = {mode: 'dark', palette: DARK, ready: true};
 
 export function ThemeProvider({children}) {
-  // Default to System — the app follows the device's light/dark setting until
-  // the user explicitly picks Light or Dark in Settings (persisted, overrides
-  // this on hydration).
-  const [mode, setModeState] = useState(THEME_MODES.SYSTEM);
-  const [systemScheme, setSystemScheme] = useState(
-    Appearance.getColorScheme() || 'light',
-  );
-  const [ready, setReady] = useState(false);
-
-  // Hydrate the persisted preference on mount.
-  useEffect(() => {
-    let cancelled = false;
-    AsyncStorage.getItem(THEME_MODE_KEY)
-      .then(saved => {
-        if (cancelled) return;
-        if (
-          saved === THEME_MODES.LIGHT ||
-          saved === THEME_MODES.DARK ||
-          saved === THEME_MODES.SYSTEM
-        ) {
-          setModeState(saved);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Track system theme changes (only matters when mode === 'system').
-  useEffect(() => {
-    const sub = Appearance.addChangeListener(({colorScheme}) => {
-      setSystemScheme(colorScheme || 'dark');
-    });
-    return () => sub.remove();
-  }, []);
-
-  const setMode = async next => {
-    setModeState(next);
-    try {
-      await AsyncStorage.setItem(THEME_MODE_KEY, next);
-    } catch {}
-  };
-
-  const palette = useMemo(
-    () => resolvePalette(mode, systemScheme),
-    [mode, systemScheme],
-  );
-
-  const value = useMemo(
-    () => ({mode, palette, setMode, ready}),
-    [mode, palette, ready],
-  );
-
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={VALUE}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

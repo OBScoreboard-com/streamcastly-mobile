@@ -165,12 +165,12 @@ const FORMAT_CONTROLS = {
   padel: [
     {key: 'firstToGames', label: 'First To Points', options: [4, 6, 8, 9]},
     {key: 'pointMode', label: 'Point Mode', options: ['standard', 'golden', 'star']},
-    {key: 'tiebreakTo', label: 'Tiebreak Points Game', options: [5, 7, 10]},
+    {key: 'tiebreakTo', label: 'Tiebreak points', options: [5, 7, 10]},
   ],
   tennis: [
     {key: 'firstToGames', label: 'First To Points', options: [4, 6, 8, 9]},
     {key: 'tiebreak', label: 'Set Decider', options: [true, false]},
-    {key: 'tiebreakTo', label: 'Tiebreak Points Game', options: [5, 7, 10]},
+    {key: 'tiebreakTo', label: 'Tiebreak points', options: [5, 7, 10]},
   ],
   // Option sets are the web's own (lib/_settings/badminton.tsx and
   // lib/_settings/pickleball.tsx, which ping pong re-exports as its own panel).
@@ -181,7 +181,7 @@ const FORMAT_CONTROLS = {
 
 const OPTION_LABEL = {
   pointMode: {standard: 'Standard', golden: 'Golden', star: 'Star'},
-  tiebreak: {true: 'Tiebreak Game', false: 'Advantage Game'},
+  tiebreak: {true: 'Tiebreak', false: 'Advantage'},
 };
 
 /**

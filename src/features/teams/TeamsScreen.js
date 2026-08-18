@@ -9,6 +9,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {listTeams, deleteTeam, subscribeTeams} from './data';
 import {useSubscription} from '../billing/SubscriptionContext';
 import {limitFor, planLabel} from '../billing/config';
@@ -29,11 +30,13 @@ import {
   dialog,
 } from '../../components/ui';
 import styles from './TeamsScreen.styles';
-import useTabBarSpace from '../../navigation/useTabBarSpace';
 
 export default function TeamsScreen({navigation}) {
   // Room at the end of the list so the last row clears the floating tab bar.
-  const tabBarSpace = useTabBarSpace();
+  // PUSHED, not tabbed: there is no floating pill under this screen any more,
+  // so the list only owes the safe area. Reserving the bar's footprint here
+  // left a dead band the height of a tab bar below the last row.
+  const bottomSpace = Math.max(useSafeAreaInsets().bottom, 16) + 12;
   const {palette: t} = useTheme();
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -109,9 +112,10 @@ export default function TeamsScreen({navigation}) {
   );
 
   return (
-    <Screen backdrop tabBar>
+    <Screen backdrop>
       <ScreenHeader
         align="left"
+        onBack={() => navigation.goBack()}
         title="Your Teams"
         subtitle="Reusable teams for your matches."
         right={headerRight}
@@ -144,7 +148,7 @@ export default function TeamsScreen({navigation}) {
             />
           </View>
           <ScrollView
-            contentContainerStyle={[styles.list, {paddingBottom: tabBarSpace}]}
+            contentContainerStyle={[styles.list, {paddingBottom: bottomSpace}]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             refreshControl={

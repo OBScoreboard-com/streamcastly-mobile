@@ -262,7 +262,13 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     includeFontPadding: false, // Android: top-align like an SVG baseline
   },
-  artTextBold: {fontWeight: '700'},
+  // fontFamily REPEATED, not inherited. This is a modifier composed AFTER
+  // `artText` in a style array, and the global StyleSheet patch fills a missing
+  // family into anything that sets fontWeight (theme/fonts.js) — so without the
+  // family named here, bolding a line of art text silently swapped it from the
+  // broadcast face to the APP's, on the one surface that must never follow the
+  // app's typography. Exactly the failure the patch's own comment warns about.
+  artTextBold: {fontFamily: BROADCAST_BODY, fontWeight: '700'},
   placeholder: {
     borderRadius: 6,
     borderWidth: 1,
@@ -273,7 +279,7 @@ const styles = StyleSheet.create({
   },
   phText: {color: 'rgba(255,255,255,0.4)', fontFamily: BROADCAST_BODY, fontWeight: '700', letterSpacing: 1},
   clockBox: {position: 'absolute', justifyContent: 'center', alignItems: 'center'},
-  clockText: {color: '#ffffff', fontWeight: '700', textAlign: 'center'},
+  clockText: {color: '#ffffff', fontFamily: BROADCAST_BODY, fontWeight: '700', textAlign: 'center'},
 });
 
 export default PadelFullScreen;

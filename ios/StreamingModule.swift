@@ -292,9 +292,10 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
         self.currentFps = fps.intValue
         if self.captureSession?.isRunning != true {
           try self.setupCaptureSession(width: width.intValue, height: height.intValue, fps: fps.intValue)
-          // Fresh session: attach the mic before startRunning so the session
-          // spins up once with both inputs.
+          // Fresh session: attach the mic and the video output before
+          // startRunning so the session spins up once, complete.
           self.attachAudioIfNeeded()
+          self.attachVideoOutputIfNeeded()
           self.captureSession?.startRunning()
           if let session = self.captureSession {
             DispatchQueue.main.async {
@@ -305,9 +306,21 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
             }
           }
         } else {
-          // Preview-reuse path: the running session is video-only (fast cold
-          // start) — add the mic now that we're actually going live.
+          // PREVIEW-REUSE PATH. The running session was built for a preview:
+          // no mic, no video output, and — the part that was silently wrong —
+          // the preview's own 720p/30 quality. Nothing used to re-apply the
+          // broadcast's numbers here, so a 1080p60 stream reused a 720p30
+          // capture and was upscaled and frame-doubled without a word. Bring
+          // the session up to what was actually asked for, then attach the two
+          // things a broadcast needs and a preview does not.
+          if let session = self.captureSession {
+            session.beginConfiguration()
+            Self.applyPreset(to: session, width: width.intValue, height: height.intValue)
+            session.commitConfiguration()
+          }
+          self.applyFrameRate(fps.intValue)
           self.attachAudioIfNeeded()
+          self.attachVideoOutputIfNeeded()
         }
         self.setupHaishinKit(rtmpUrl: rtmpUrl, width: width.intValue, height: height.intValue,
                              fps: fps.intValue, bitrate: bitrate.intValue,
@@ -1197,24 +1210,15 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     session.addInput(videoInput)
     self.videoDeviceInput = videoInput
     self.zoomBaseFactor = Self.wideBaseZoom(for: device)
-    let output = AVCaptureVideoDataOutput()
-    output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-    output.setSampleBufferDelegate(self, queue: sessionQueue)
-    output.alwaysDiscardsLateVideoFrames = true
-    if session.canAddOutput(output) { session.addOutput(output) }
+    // NO VIDEO DATA OUTPUT HERE — see attachVideoOutputIfNeeded. It is the same
+    // rule the mic already follows, for a bigger reason.
+    Self.applyPreset(to: session, width: width, height: height)
     session.commitConfiguration()
     self.captureSession = session
     // Expose the session so a CameraPreviewView that mounts *after* the
     // session-ready notification fired can still attach its layer (see
     // CameraPreviewView.didMoveToWindow).
     Self.activeSession = session
-    self.videoOutput = output
-    // Match the data output to the broadcast's orientation (landscape unless
-    // JS locked us portrait — see portraitCapture).
-    if let connection = output.connection(with: .video),
-       connection.isVideoOrientationSupported {
-      connection.videoOrientation = captureVideoOrientation
-    }
     try device.lockForConfiguration()
     device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
     device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
@@ -1224,6 +1228,83 @@ class StreamingModule: RCTEventEmitter, AVCaptureVideoDataOutputSampleBufferDele
     device.videoZoomFactor = max(device.minAvailableVideoZoomFactor,
                                  min(device.maxAvailableVideoZoomFactor, self.zoomBaseFactor))
     device.unlockForConfiguration()
+  }
+
+  /// Session preset for a requested frame size.
+  ///
+  /// WITHOUT THIS THE SESSION RAN AT `.high`. The preset was never set, and the
+  /// `width`/`height` this function's caller has always been handed were simply
+  /// unused — so a "720p preview" captured 1080p, and every frame carried ~2.25x
+  /// the pixels anything downstream asked for. On a phone that is heat.
+  private static func applyPreset(to session: AVCaptureSession, width: Int, height: Int) {
+    // The long edge is the one that names the preset: the caller may pass a
+    // portrait frame (720x1280) and mean the same capture format as 1280x720.
+    let longEdge = max(width, height)
+    let wanted: AVCaptureSession.Preset
+    switch longEdge {
+    case ..<1000: wanted = .hd1280x720
+    case ..<1900: wanted = .hd1920x1080
+    default: wanted = .hd4K3840x2160
+    }
+    // Falls back to whatever the session already has rather than forcing a
+    // preset the device cannot do — .high is a working default, just a hot one.
+    if session.canSetSessionPreset(wanted) { session.sessionPreset = wanted }
+    else if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
+  }
+
+  /// Frame rate for a running session, applied to the device.
+  ///
+  /// Separate from setup because the PREVIEW-REUSE path in startStream needs it:
+  /// the session it inherits was locked to the preview's 30fps, and nothing was
+  /// re-locking it, so a 60fps broadcast quietly captured at 30.
+  private func applyFrameRate(_ fps: Int) {
+    guard let device = videoDeviceInput?.device else { return }
+    do {
+      try device.lockForConfiguration()
+      device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+      device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+      device.unlockForConfiguration()
+    } catch {
+      Self.log("frame rate \(fps) rejected: \(error)")
+    }
+  }
+
+  /// Attach the video data output — ONLY once we are actually going live.
+  ///
+  /// This output is what feeds the encoder, and nothing else reads it:
+  /// `captureOutput` opens with `guard isStreaming`. Attached during preview it
+  /// therefore did nothing but cost — and it costs a lot, because
+  /// `videoSettings` forces every frame out of the sensor's native YUV 420f into
+  /// 32-bit BGRA. Sitting on the Go Live tab, the phone was converting a
+  /// full-resolution frame 30 times a second and dropping every one of them.
+  ///
+  /// Exactly the reasoning that already keeps the mic out of the preview path
+  /// (see attachAudioIfNeeded); this is the more expensive half of it.
+  /// Idempotent — videoOutput is the guard, and teardown clears it with the
+  /// session it belonged to.
+  private func attachVideoOutputIfNeeded() {
+    guard let session = captureSession, videoOutput == nil else { return }
+    let output = AVCaptureVideoDataOutput()
+    output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    output.setSampleBufferDelegate(self, queue: sessionQueue)
+    output.alwaysDiscardsLateVideoFrames = true
+    session.beginConfiguration()
+    if session.canAddOutput(output) { session.addOutput(output) }
+    session.commitConfiguration()
+    self.videoOutput = output
+    // Orientation AND mirroring, because both were previously established at
+    // setup time and then only ever re-applied on a camera flip. An output that
+    // appears after a flip has to be told which camera it is carrying, or the
+    // front camera goes out un-mirrored.
+    if let connection = output.connection(with: .video) {
+      if connection.isVideoOrientationSupported {
+        connection.videoOrientation = captureVideoOrientation
+      }
+      if connection.isVideoMirroringSupported {
+        connection.automaticallyAdjustsVideoMirroring = false
+        connection.isVideoMirrored = (currentCameraPosition == .front)
+      }
+    }
   }
 
   // Attach mic input + audio sample-buffer output to the (running) session.

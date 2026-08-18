@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import {StyleSheet} from 'react-native';
-import {FONT_DISPLAY, FONT_FAMILY} from '../../src/theme/fonts';
+import {Platform, StyleSheet} from 'react-native';
+import {FONT_DISPLAY, FONT_FAMILY, uiFont} from '../../src/theme/fonts';
 
 // The previous approach (Text.defaultProps.style) was a silent no-op under
 // React 19 — it failed without an error and the app quietly rendered the
@@ -10,7 +10,7 @@ import {FONT_DISPLAY, FONT_FAMILY} from '../../src/theme/fonts';
 describe('global font family', () => {
   it('gives text styles the body face', () => {
     const styles = StyleSheet.create({label: {fontSize: 15, color: 'red'}});
-    expect(styles.label.fontFamily).toBe(FONT_FAMILY);
+    expect(styles.label.fontFamily).toBe(uiFont('400').fontFamily);
   });
 
   it('detects text styles by any font-defining property, not just fontSize', () => {
@@ -19,8 +19,33 @@ describe('global font family', () => {
       italic: {fontStyle: 'italic'},
     });
     for (const key of Object.keys(styles)) {
-      expect(styles[key].fontFamily).toBe(FONT_FAMILY);
+      expect(styles[key].fontFamily).toBeTruthy();
     }
+  });
+
+  // On iOS a Pretendard weight is its own FAMILY, so the patch has to read the
+  // weight and pick the matching face. A flat family here would pin the whole
+  // app to Regular and throw away every bold — silently, since a wrong-but-real
+  // family renders perfectly happily.
+  it('gives a weighted style the face for THAT weight, not the regular one', () => {
+    const styles = StyleSheet.create({
+      regular: {fontSize: 12},
+      semi: {fontSize: 12, fontWeight: '600'},
+      heavy: {fontSize: 12, fontWeight: '800'},
+    });
+    expect(styles.regular.fontFamily).toBe(uiFont('400').fontFamily);
+    expect(styles.semi.fontFamily).toBe(uiFont('600').fontFamily);
+    expect(styles.heavy.fontFamily).toBe(uiFont('800').fontFamily);
+    if (Platform.OS === 'ios') {
+      expect(styles.semi.fontFamily).not.toBe(styles.regular.fontFamily);
+      expect(styles.heavy.fontFamily).not.toBe(styles.semi.fontFamily);
+    }
+  });
+
+  // A weight we do not bundle must still be Pretendard, never the system face.
+  it('snaps an unbundled weight to the nearest cut we ship', () => {
+    expect(uiFont('300').fontFamily).toBe(uiFont('400').fontFamily);
+    expect(uiFont('650').fontFamily).toBe(uiFont('700').fontFamily);
   });
 
   // Modifier styles are composed LAST in a style array, so giving them a
@@ -68,7 +93,7 @@ describe('global font family', () => {
   it('is idempotent if the module is evaluated twice', () => {
     jest.isolateModules(() => require('../../src/theme/fonts'));
     const styles = StyleSheet.create({label: {fontSize: 12}});
-    expect(styles.label.fontFamily).toBe(FONT_FAMILY);
+    expect(styles.label.fontFamily).toBe(uiFont('400').fontFamily);
   });
 });
 
@@ -87,9 +112,9 @@ describe('the body face actually ships', () => {
   // and the six the Android family resource binds.
   const CUTS = ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black'];
 
-  it('has every League Spartan cut in assets/fonts', () => {
+  it('has every Pretendard cut in assets/fonts', () => {
     for (const cut of CUTS) {
-      const file = path.join(ROOT, 'assets/fonts', `LeagueSpartan-${cut}.ttf`);
+      const file = path.join(ROOT, 'assets/fonts', `Pretendard-${cut}.ttf`);
       expect(fs.existsSync(file)).toBe(true);
     }
   });
@@ -99,7 +124,7 @@ describe('the body face actually ships', () => {
     // lists; a file present in the bundle but absent here is invisible.
     const plist = fs.readFileSync(path.join(ROOT, 'ios/PadelScoreboard/Info.plist'), 'utf8');
     for (const cut of CUTS) {
-      expect(plist).toContain(`<string>LeagueSpartan-${cut}.ttf</string>`);
+      expect(plist).toContain(`<string>Pretendard-${cut}.ttf</string>`);
     }
   });
 
@@ -107,7 +132,7 @@ describe('the body face actually ships', () => {
     // Android has no cascade: the res/font family is what maps a fontWeight to
     // a FILE, and a dangling @font reference fails the resource build.
     const dir = path.join(ROOT, 'android/app/src/main/res/font');
-    const xml = fs.readFileSync(path.join(dir, 'league_spartan.xml'), 'utf8');
+    const xml = fs.readFileSync(path.join(dir, 'pretendard.xml'), 'utf8');
     const refs = [...xml.matchAll(/@font\/(\w+)/g)].map(m => m[1]);
     expect(refs).toHaveLength(CUTS.length);
     for (const ref of refs) {
@@ -134,12 +159,12 @@ describe('the body face actually ships', () => {
   });
 
   it('names the family the way each platform resolves it', () => {
-    // iOS wants the family name out of the font metadata ("League Spartan");
-    // Android wants the res/font resource name ("league_spartan"). Getting
-    // these crossed renders the system face on one platform only.
-    expect(['League Spartan', 'league_spartan', 'sans-serif']).toContain(FONT_FAMILY);
-    // Both faces are League Spartan now — see the note in theme/fonts.js about
-    // what that costs and what pays for it.
+    // iOS wants a name it can resolve from the font metadata. Pretendard's
+    // static cuts are separate families, so that name is the PostScript name of
+    // the regular file; Android wants the res/font resource name. Getting these
+    // crossed renders the system face on one platform only.
+    expect(['Pretendard-Regular', 'pretendard', 'sans-serif']).toContain(FONT_FAMILY);
+    // Both faces are Pretendard — hierarchy comes from weight, not family.
     expect(FONT_DISPLAY).toBe(FONT_FAMILY);
   });
 });

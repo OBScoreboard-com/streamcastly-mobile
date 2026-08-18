@@ -76,6 +76,12 @@
 	<true/>
 	<key>UIAppFonts</key>
 	<array>
+		<string>Pretendard-Regular.ttf</string>
+		<string>Pretendard-Medium.ttf</string>
+		<string>Pretendard-SemiBold.ttf</string>
+		<string>Pretendard-Bold.ttf</string>
+		<string>Pretendard-ExtraBold.ttf</string>
+		<string>Pretendard-Black.ttf</string>
 		<string>BarlowSemiCondensed-Bold.ttf</string>
 		<string>BebasNeue-Regular.ttf</string>
 		<string>DINCondensed-Bold.ttf</string>

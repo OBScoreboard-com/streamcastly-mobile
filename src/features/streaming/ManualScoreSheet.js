@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {View, Text, Modal, ScrollView, TouchableOpacity, StyleSheet} from 'react-native';
+import FrostedPanel from '../../components/ui/FrostedPanel';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {pointModeOf} from './scoring/padel';
 import {resolveCap} from './scoring/rallyPoint';
@@ -180,16 +181,25 @@ export default function ManualScoreSheet({
       onRequestClose={onClose}
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <TouchableOpacity activeOpacity={1} style={styles.backdrop} onPress={onClose}>
-        <TouchableOpacity
-          activeOpacity={1}
+        {/* The app's one modal that was still a flat slab. Every other sheet is
+            a FrostedPanel (ui/FrostedPanel.js) — the blur is the material, and
+            this one being opaque made it read as a different app's dialog.
+            `tone="dark"` because it opens over the live camera, same as the
+            other sheets on that screen.
+
+            The responder claim replaces what the TouchableOpacity was for:
+            swallowing the tap so it never reaches the backdrop behind, which
+            would close the sheet the moment anyone touched inside it. */}
+        <FrostedPanel
+          tone="dark"
+          onStartShouldSetResponder={() => true}
           style={[
             styles.sheet,
             {
               paddingBottom: Math.max(18, insets.bottom + 8),
               paddingHorizontal: Math.max(20, insets.left + 8),
             },
-          ]}
-          onPress={() => {}}>
+          ]}>
           <View style={styles.grip} />
           <Text style={styles.title}>Edit score</Text>
 
@@ -268,7 +278,7 @@ export default function ManualScoreSheet({
               <Text style={styles.applyText}>APPLY SCORE</Text>
             </TouchableOpacity>
           </View>
-        </TouchableOpacity>
+        </FrostedPanel>
       </TouchableOpacity>
     </Modal>
   );
@@ -278,7 +288,8 @@ export default function ManualScoreSheet({
 const styles = StyleSheet.create({
   backdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end'},
   sheet: {
-    backgroundColor: '#10161E',
+    // No backgroundColor: <FrostedPanel> supplies the surface. A colour here
+    // would paint OVER the blur material and undo it.
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingTop: 10,

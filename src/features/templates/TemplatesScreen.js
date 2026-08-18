@@ -22,6 +22,8 @@ import { OverlayStackCanvas } from '../streaming/overlays';
 import grassBg from '../../assets/images/padel-court-grass.jpg';
 import { getSport, sampleScoreContext } from '../streaming/scoring';
 import { listTemplates, deleteTemplate, subscribeTemplates, updateTemplate } from './data';
+import { listMatches } from '../history/data';
+import DashboardSection from './dashboard/DashboardSection';
 import { ensureOnboardingStream, consumeFunnelHandoff } from '../onboarding/profile';
 import { useAuth } from '../auth/AuthContext';
 import { useSubscription } from '../billing/SubscriptionContext';
@@ -74,6 +76,11 @@ export default function TemplatesScreen({ navigation }) {
   const tabBarSpace = useTabBarSpace();
   const { palette: t } = useTheme();
   const [templates, setTemplates] = useState([]);
+  // Match history, for the dashboard's figures. Kept separate from `loading`:
+  // the streams list must not wait on analytics, and analytics failing must not
+  // take the list down with it — see loadMatches.
+  const [matches, setMatches] = useState([]);
+  const [matchesLoading, setMatchesLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
@@ -121,6 +128,22 @@ export default function TemplatesScreen({ navigation }) {
     }
   }, [user?.id]);
 
+  // The dashboard's data, loaded ALONGSIDE the streams rather than inside
+  // `load`. Two reasons: the list should render the moment templates arrive
+  // rather than waiting on a second query, and a history failure is not a
+  // screen failure — the dashboard degrades to its empty state while the
+  // streams below it work perfectly well. Hence no dialog on the way out; the
+  // section simply has nothing to say.
+  const loadMatches = useCallback(async () => {
+    try {
+      setMatches(await listMatches({limit: 200}));
+    } catch {
+      setMatches([]);
+    } finally {
+      setMatchesLoading(false);
+    }
+  }, []);
+
   // Post-signup handoff: open the stream the funnel built, once, over Home.
   // The flag is consumed immediately before navigating and nothing can bail out
   // in between, so it is never spent on a push that didn't happen.
@@ -136,7 +159,7 @@ export default function TemplatesScreen({ navigation }) {
   }, [handoffId, navigation]);
 
   // Reload every time the screen focuses (after editor pushes new entries).
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { load(); loadMatches(); }, [load, loadMatches]));
 
   // Realtime sync (FR-DA-05) — picks up changes made on another device.
   useEffect(() => subscribeTemplates(setTemplates), []);
@@ -316,23 +339,6 @@ export default function TemplatesScreen({ navigation }) {
         <View style={styles.loadingWrap}>
           <ActivityIndicator color={t.accent} />
         </View>
-      ) : templates.length === 0 ? (
-        <EmptyState
-          icon={<LayersIcon size={40} color={t.accent} strokeWidth={1.75} />}
-          title="No streams yet"
-          subtitle="Name it, pick your sport, and you're in — teams, overlays and scoring live inside the stream.">
-          <Button
-            size="lg"
-            label="Create your first stream"
-            onPress={() => guardCreate() && navigation.navigate('TemplateEditor')}
-          />
-          {/* <Button
-            variant="secondary"
-            size="lg"
-            label="Quick start without saving"
-            onPress={handleQuickStart}
-          /> */}
-        </EmptyState>
       ) : (
         <ScrollView
           contentContainerStyle={[styles.list, {paddingBottom: tabBarSpace}]}
@@ -343,11 +349,38 @@ export default function TemplatesScreen({ navigation }) {
               onRefresh={() => {
                 setRefreshing(true);
                 load();
+                loadMatches();
               }}
               tintColor={t.accent}
             />
           }>
-          {visible.length === 0 ? (
+          {/* THE DASHBOARD, ABOVE THE LIST. It is not gated on there being any
+              streams: a first-run user needs the Teams and Media shortcuts —
+              which used to be bottom tabs — just as much as a returning one,
+              and the section says for itself that no matches have happened
+              yet. That is why the old whole-screen EmptyState below became one
+              of the list's states instead of a branch around it. */}
+          <DashboardSection
+            matches={matches}
+            loading={matchesLoading}
+            t={t}
+            onOpenAnalytics={() => navigation.navigate('Analytics')}
+            onOpenTeams={() => navigation.navigate('Teams')}
+            onOpenMedia={() => navigation.navigate('Media')}
+          />
+
+          {templates.length === 0 ? (
+            <EmptyState
+              icon={<LayersIcon size={40} color={t.accent} strokeWidth={1.75} />}
+              title="No streams yet"
+              subtitle="Name it, pick your sport, and you're in — teams, overlays and scoring live inside the stream.">
+              <Button
+                size="lg"
+                label="Create your first stream"
+                onPress={() => guardCreate() && navigation.navigate('TemplateEditor')}
+              />
+            </EmptyState>
+          ) : visible.length === 0 ? (
             <View style={styles.emptyFilterWrap}>
               <Text style={[styles.emptyFilterText, { color: t.textSubtle }]}>
                 No {statusFilter === 'all' ? '' : `${statusFilter} `}streams here yet.
