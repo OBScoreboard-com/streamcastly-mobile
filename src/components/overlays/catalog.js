@@ -32,6 +32,8 @@
 import {TEMPLATES as SCOREBOARDS} from '../scoreboards';
 import {COMMON_OVERLAYS} from './index';
 import {WEB_OVERLAYS} from './webCatalog';
+import {WEB_THUMBS} from './overlayThumbs';
+import {WEB_ART_META} from './overlayArtMeta';
 import PadelFullScreen from './PadelFullScreen';
 import PickleballBlue, {colorSlots as pickleballBlueColorSlots} from '../scoreboards/PickleballBlue';
 import PickleballGreen, {colorSlots as pickleballGreenColorSlots} from '../scoreboards/PickleballGreen';
@@ -397,8 +399,23 @@ function fromCommon(o) {
 /**
  * Fold a web art's derived colour slots (attached to the component by
  * makeWebOverlay) onto its catalog item, so the inspector can offer them.
- * Skipped when the item already declares slots by hand.
+ * Skipped when the item already declares slots by hand, and skipped for lazy
+ * arts — reading `component.colorSlots` would load the SVG at catalog import,
+ * which is the whole cost this path exists to avoid. The inspector hydrates
+ * via overlayColorModel once the overlay is actually on the stack.
  */
+function withDerivedColors(o) {
+  if (o.defaultColor || o.component?.lazy || !o.component?.colorSlots) return o;
+  const {defaultColor, colorLabels, colorGroups, literals} = o.component.colorSlots;
+  if (!Object.keys(defaultColor).length) return o;
+  return {...o, defaultColor, colorLabels, colorGroups, colorLiterals: literals};
+}
+
+function withThumb(o) {
+  const thumb = WEB_THUMBS[o.id];
+  return thumb ? {...o, thumb} : o;
+}
+
 /**
  * An overlay whose text tracks the match needs the custom-names toggle, because
  * that switch is exactly what the web gates its custom text on.
@@ -410,14 +427,43 @@ function withLiveConfigs(id, configs) {
 
 /** Advertise the art's crest slots so the compositor knows to fill them. */
 function withCrestSupport(o) {
+  if (o.hasCrests) return o;
+  // Lazy arts: never read `component.hasCrests` here — that getter loads XML.
+  if (o.component?.lazy) {
+    return WEB_ART_META[o.id]?.hasCrests ? {...o, hasCrests: true} : o;
+  }
   return o.component?.hasCrests ? {...o, hasCrests: true} : o;
 }
 
-function withDerivedColors(o) {
-  if (o.defaultColor || !o.component?.colorSlots) return o;
-  const {defaultColor, colorLabels, colorGroups, literals} = o.component.colorSlots;
-  if (!Object.keys(defaultColor).length) return o;
-  return {...o, defaultColor, colorLabels, colorGroups, colorLiterals: literals};
+// Per-layer crest/flag overrides. Web arts with `hasCrests` already consume
+// `crestAOverride` / `crestBOverride` (OverlayStackCanvas); scoreboards read
+// the same keys as a stand-in for the stream's flag/logo. Both are `type:
+// 'image'` so every inspector (OverlayManager, OverlayInspector, the template
+// editor) can open the Media Library instead of a text box. imageCategory is
+// left unset so the picker offers Flags and Crests together — locking to one
+// made it impossible to pick a flag for a "crest" slot and vice versa.
+const CREST_OVERRIDE_FIELDS = [
+  {key: 'crestAOverride', label: 'Team A crest / flag', type: 'image', default: ''},
+  {key: 'crestBOverride', label: 'Team B crest / flag', type: 'image', default: ''},
+];
+
+function withImageOverrides(o) {
+  const keys = new Set((o.fields || []).map(f => f.key));
+  if (keys.has('crestAOverride') || keys.has('flagAOverride') || keys.has('imageA')) {
+    return o;
+  }
+  if (!o.hasCrests && o.category !== 'scoreboard') return o;
+  return {...o, fields: [...(o.fields || []), ...CREST_OVERRIDE_FIELDS]};
+}
+
+/**
+ * Which Media Library tab a field should open on. Sponsor and player slots
+ * stay locked; crest/flag slots (and anything unset) show every tab so the
+ * operator can pick a flag or a crest for the same badge.
+ */
+export function mediaPickerCategory(imageCategory) {
+  if (imageCategory === 'sponsor' || imageCategory === 'player') return imageCategory;
+  return undefined;
 }
 
 // Human-curated size/position fixes for specific web overlays. webCatalog.js is
@@ -625,10 +671,11 @@ export const CATALOG = [
   ...WEB_OVERLAYS.filter(o => !WEB_EXCLUDE.has(o.id))
     .map(withMarquee)
     .map(withLayoutOverride)
+    .map(withThumb)
     .map(withDerivedColors)
     .map(withCrestSupport)
     .map(o => ({...o, configs: withLiveConfigs(o.id, o.configs)})),
-];
+].map(withImageOverrides);
 
 export function getCatalogItem(id) {
   return CATALOG.find(o => o.id === id) || null;

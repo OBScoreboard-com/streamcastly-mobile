@@ -21,6 +21,13 @@ import {
   Linking,
   useWindowDimensions,
 } from 'react-native';
+import Reanimated, {
+  Easing as ReEasing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import StreamingBridge from './StreamingBridge';
 import { takePendingIngest } from './destination';
 import { ensureStreamPermissions, showStreamPermissionAlert } from './permissions';
@@ -70,6 +77,10 @@ import { scorePointHaptic } from './haptics';
 import {getPlaceholderCrest} from '../../assets/placeholder-crests';
 import {
   BackIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
   SwitchCameraIcon,
   EyeIcon,
   EyeOffIcon,
@@ -104,6 +115,11 @@ import {PlatformGlyph} from './platformIcons';
 // which is added as padding at render time). Floating elements that sit above
 // the bar offset themselves by HUD_H + inset.
 const HUD_H = 60;
+const PANEL_W = 300;
+const PANEL_SLIDE = {
+  duration: 420,
+  easing: ReEasing.bezier(0.22, 1, 0.36, 1),
+};
 
 // How long the "Starting camera…" placeholder may stay up before we conclude
 // the camera is not coming and show an actionable error instead. Generous: a
@@ -233,7 +249,7 @@ export default function StreamScreen({ route, navigation }) {
   // and the operator adds graphics live); only null/undefined means a legacy
   // route that predates stacks.
   const hasStack = Array.isArray(overlays);
-  const {width: winW} = useWindowDimensions();
+  const {width: winW, height: winH} = useWindowDimensions();
   // The camera stage is narrower than the window now (the control panel takes
   // the rest), so on-screen overlays must size to the STAGE, not the window —
   // otherwise the scoreboard renders at full-screen scale and spills.
@@ -267,7 +283,7 @@ export default function StreamScreen({ route, navigation }) {
   const {
     status, bitrate, duration, error, fatalError, thermalThrottle,
     reconnectAttempt, reconnectMax, connectionResult, reconnectNow,
-    audioLevel, recordingResult,
+    recordingResult,
     startPreview, startStream, stopStream, updateOverlay,
   } = useStreaming();
 
@@ -572,6 +588,52 @@ export default function StreamScreen({ route, navigation }) {
   // Decluttering the sidebar keeps the primary scoring controls high-contrast
   // and easy to hit during a match.
   const [moreOpen, setMoreOpen] = useState(false);
+  const [panelHidden, setPanelHidden] = useState(false);
+  const panelProgress = useSharedValue(1);
+  const panelPortraitSv = useSharedValue(
+    streamOrientation === ORIENTATION.PORTRAIT ? 1 : 0,
+  );
+  const portraitOpenH = useSharedValue(winH * 0.53);
+  useEffect(() => {
+    panelPortraitSv.value = streamOrientation === ORIENTATION.PORTRAIT ? 1 : 0;
+  }, [streamOrientation, panelPortraitSv]);
+  useEffect(() => {
+    portraitOpenH.value = winH * 0.53;
+  }, [winH, portraitOpenH]);
+  const togglePanel = useCallback(() => {
+    setPanelHidden(v => {
+      const next = !v;
+      panelProgress.value = withTiming(next ? 0 : 1, PANEL_SLIDE);
+      return next;
+    });
+  }, [panelProgress]);
+  const panelClipStyle = useAnimatedStyle(() => {
+    const p = panelProgress.value;
+    if (panelPortraitSv.value) {
+      return {
+        height: portraitOpenH.value * p,
+        overflow: 'hidden',
+        opacity: interpolate(p, [0, 0.28, 1], [0, 1, 1]),
+      };
+    }
+    return {
+      width: PANEL_W * p,
+      overflow: 'hidden',
+      flexGrow: 0,
+      flexShrink: 0,
+      opacity: interpolate(p, [0, 0.28, 1], [0, 1, 1]),
+    };
+  });
+  const panelInnerStyle = useAnimatedStyle(() => {
+    const p = panelProgress.value;
+    if (panelPortraitSv.value) {
+      return {transform: [{translateY: interpolate(p, [0, 1], [32, 0])}]};
+    }
+    return {transform: [{translateX: interpolate(p, [0, 1], [32, 0])}]};
+  });
+  const panelRevealStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(panelProgress.value, [0, 0.5, 1], [1, 0, 0]),
+  }));
   const [editPlayersOpen, setEditPlayersOpen] = useState(false);
 
   // Rename mid-stream: state drives everything on screen and in the burn-in;
@@ -1038,12 +1100,12 @@ export default function StreamScreen({ route, navigation }) {
           paddingTop: 10,
           paddingLeft: insets.left + 14,
           paddingRight: insets.right + 14,
-          paddingBottom: Math.max(insets.bottom, 10),
+          paddingBottom: Math.max(insets.bottom, 10) + 12,
         }
       : {
           paddingTop: insets.top + 10,
           paddingRight: insets.right + 10,
-          paddingBottom: Math.max(insets.bottom, 10),
+          paddingBottom: Math.max(insets.bottom, 10) + 12,
         };
 
   // Stage safe-area padding — keeps the letterboxed frame and every overlay
@@ -1435,7 +1497,7 @@ export default function StreamScreen({ route, navigation }) {
             width={frameW}
             orientation={streamOrientation}
             fillParent
-            animated
+            animated={false}
           />
         </View>
       )}
@@ -1496,17 +1558,67 @@ export default function StreamScreen({ route, navigation }) {
 
       {/* Live chat — operator-only feed over the stage (never burned in). */}
       {chatOpen ? <LiveChatFeed messages={chat.messages} status={chat.status} /> : null}
+
+      <Reanimated.View
+        pointerEvents={panelHidden ? 'box-none' : 'none'}
+        style={[
+          styles.panelReveal,
+          streamOrientation === ORIENTATION.PORTRAIT && styles.panelRevealPortrait,
+          {
+            paddingRight: Math.max(insets.right, 10),
+            paddingBottom: Math.max(insets.bottom, 10),
+            paddingLeft: Math.max(insets.left, 10),
+          },
+          panelRevealStyle,
+        ]}>
+        {status === STREAM_STATUS.LIVE || status === STREAM_STATUS.CONNECTING ? (
+          <TouchableOpacity
+            style={styles.panelRevealStop}
+            onPress={handleStop}
+            disabled={status === STREAM_STATUS.CONNECTING}
+            accessibilityRole="button"
+            accessibilityLabel="End stream">
+            {status === STREAM_STATUS.CONNECTING ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <StopIcon size={18} color="#F23B47" strokeWidth={2.5} />
+            )}
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity
+          onPress={togglePanel}
+          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Show controls">
+          {streamOrientation === ORIENTATION.PORTRAIT ? (
+            <ChevronUpIcon size={18} color="#F4F2EE" />
+          ) : (
+            <ChevronLeftIcon size={18} color="#F4F2EE" />
+          )}
+        </TouchableOpacity>
+      </Reanimated.View>
       </View>
 
       {/* ── RIGHT: control panel ──
-           Every operator control lives here so the camera frame stays clean. */}
-      <View
+           Every operator control lives here so the camera frame stays clean.
+           A chevron on the header edge hides the whole tray so the shot can
+           run full-bleed; undo/redo sit at the TOP of SCORE rather than as
+           a second row of side buttons. The tray stays mounted so hide/show
+           can slide it rather than snapping it out of the tree. */}
+      <Reanimated.View
+        style={[
+          streamOrientation === ORIENTATION.PORTRAIT && styles.panelClipPortrait,
+          panelClipStyle,
+        ]}
+        pointerEvents={panelHidden ? 'none' : 'auto'}>
+      <Reanimated.View
         style={[
           styles.panel,
           streamOrientation === ORIENTATION.PORTRAIT && styles.panelPortrait,
           panelPad,
+          panelInnerStyle,
         ]}>
-        {/* Header: back + live status */}
+        {/* Header: back + live status + hide */}
         <View style={styles.panelHeader}>
           <TouchableOpacity
             onPress={handleBack}
@@ -1521,13 +1633,24 @@ export default function StreamScreen({ route, navigation }) {
             bitrate={bitrate}
             thermalThrottle={thermalThrottle}
           />
+          <TouchableOpacity
+            onPress={togglePanel}
+            style={styles.panelHideBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Hide controls">
+            {streamOrientation === ORIENTATION.PORTRAIT ? (
+              <ChevronDownIcon size={18} color="#F4F2EE" />
+            ) : (
+              <ChevronRightIcon size={18} color="#F4F2EE" />
+            )}
+          </TouchableOpacity>
         </View>
         <Text style={styles.panelSport} numberOfLines={1}>{sportFormatLabel}</Text>
 
         {/* Console status row: mic level (live only — the meter event starts
             with the encoder) and battery. PRISM-style glanceables. */}
         <View style={styles.panelStatusRow}>
-          <AudioLevelMeter level={audioLevel ?? 0} horizontal />
+          <AudioLevelMeter horizontal />
           {liveStats ? (
             <View style={styles.panelBattery}>
               <EyeIcon size={14} color="#8A97A5" />
@@ -1579,29 +1702,29 @@ export default function StreamScreen({ route, navigation }) {
             </View>
           ) : showScoring ? (
             <View style={styles.panelSection}>
-              <Text style={styles.panelLabel}>SCORE</Text>
+              <View style={styles.panelScoreHead}>
+                <Text style={styles.panelLabel}>SCORE</Text>
+                <View style={styles.panelHistory}>
+                  <TouchableOpacity
+                    style={[styles.panelIconBtn, !canUndo && styles.hudMiniBtnDisabled]}
+                    onPress={undo}
+                    disabled={!canUndo}
+                    accessibilityRole="button"
+                    accessibilityLabel="Undo">
+                    <UndoIcon size={16} color={canUndo ? '#F4F2EE' : '#566070'} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.panelIconBtn, !canRedo && styles.hudMiniBtnDisabled]}
+                    onPress={redo}
+                    disabled={!canRedo}
+                    accessibilityRole="button"
+                    accessibilityLabel="Redo">
+                    <RedoIcon size={16} color={canRedo ? '#F4F2EE' : '#566070'} />
+                  </TouchableOpacity>
+                </View>
+              </View>
               <HUDTeamControl {...teamHUDProps(leftTeam)} />
               <HUDTeamControl {...teamHUDProps(rightTeam)} />
-              <View style={styles.panelUndoRow}>
-                <TouchableOpacity
-                  style={[styles.panelMiniBtn, !canUndo && styles.hudMiniBtnDisabled]}
-                  onPress={undo}
-                  disabled={!canUndo}
-                  accessibilityRole="button"
-                  accessibilityLabel="Undo">
-                  <UndoIcon size={16} color={canUndo ? '#F4F2EE' : '#566070'} />
-                  <Text style={[styles.panelMiniText, !canUndo && styles.panelMiniTextOff]}>UNDO</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.panelMiniBtn, !canRedo && styles.hudMiniBtnDisabled]}
-                  onPress={redo}
-                  disabled={!canRedo}
-                  accessibilityRole="button"
-                  accessibilityLabel="Redo">
-                  <RedoIcon size={16} color={canRedo ? '#F4F2EE' : '#566070'} />
-                  <Text style={[styles.panelMiniText, !canRedo && styles.panelMiniTextOff]}>REDO</Text>
-                </TouchableOpacity>
-              </View>
             </View>
           ) : null}
 
@@ -1721,7 +1844,8 @@ export default function StreamScreen({ route, navigation }) {
             </TouchableOpacity>
           )}
         </View>
-      </View>
+      </Reanimated.View>
+      </Reanimated.View>
 
       {/*
         Hidden ViewShot — captures scoreboard as PNG for native compositing.
@@ -1865,8 +1989,11 @@ export default function StreamScreen({ route, navigation }) {
       {/* ── Live Overlay Manager (stack mode) ──
            Slide-in panel: edit the overlay stack in PREVIEW, then TAKE to push
            it to PROGRAM (the live feed). Scoring stays instant via the sidebar;
-           only structural/content edits stage behind TAKE. */}
-      {hasStack ? (
+           only structural/content edits stage behind TAKE.
+           Unmounted while closed: a hidden Modal still holds OverlayManager
+           (a third SVG copy of the stack plus the catalog sheet) for the
+           life of the broadcast. */}
+      {hasStack && overlayPanelOpen ? (
         <Modal
           visible={overlayPanelOpen}
           transparent
@@ -2258,9 +2385,9 @@ function formatClock(seconds) {
 // One team's scoring control: a card with the team FRAMED BY its two buttons.
 //
 //   ┌────────────────────────────────────────────┐
-//   │ │ ┌───┐  ● PLAYER A       40   ┌─────┐    │
-//   │ │ │ − │    G 3 · S 1           │  +  │    │
-//   │ │ └───┘                        └─────┘    │
+//   │ │  ○     ● PLAYER A       40      ○       │
+//   │ │ (−)      G 3 · S 1             (+)      │
+//   │ │                                         │
 //   └────────────────────────────────────────────┘
 //     ↑ serve rail
 //
@@ -2271,10 +2398,10 @@ function formatClock(seconds) {
 // buttons IS the team they act on — and gives each a clear margin of error.
 //
 // Both buttons wear the team tint — they are one team's two controls, so a
-// ghosted "−" beside a solid "+" read as a button plus some chrome. Hierarchy
-// is carried by WIDTH instead: matched heights keep the row level while "+"
-// stays the wider, dominant target, because during a rally it is pressed
-// constantly and "−" is a correction.
+// ghosted "−" beside a solid "+" read as a button plus some chrome. They are
+// equal circles (Apple's 44pt target) rather than a wide rectangle next to a
+// narrower one: hierarchy is already carried by LEFT vs RIGHT, and mismatched
+// rounded-rects read as two different controls instead of a pair.
 function HUDTeamControl({ label, point, meta, tint, serving, disabled, onPress, onMinus, minusDisabled }) {
   // Pop the point value whenever it changes so a scored point is visible.
   const pop = useRef(new Animated.Value(0)).current;
@@ -2311,7 +2438,7 @@ function HUDTeamControl({ label, point, meta, tint, serving, disabled, onPress, 
         accessibilityRole="button"
         accessibilityLabel={`Remove last point from ${label}`}
         hitSlop={{ top: 6, bottom: 6, left: 6, right: 4 }}>
-        <MinusIcon size={20} color="#fff" strokeWidth={2.9} />
+        <MinusIcon size={18} color="#fff" strokeWidth={2.6} />
       </TouchableOpacity>
 
       <View style={hudStyles.info}>
@@ -2343,7 +2470,7 @@ function HUDTeamControl({ label, point, meta, tint, serving, disabled, onPress, 
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={`Add point to ${label}`}>
-        <PlusIcon size={22} color="#fff" strokeWidth={2.9} />
+        <PlusIcon size={18} color="#fff" strokeWidth={2.6} />
       </TouchableOpacity>
     </View>
   );
@@ -2620,11 +2747,11 @@ const hudStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    // Symmetric now that both ends hold a real button. The 8pt gutter is what
+    // Symmetric now that both ends hold a real button. The gutter is what
     // leaves the 3pt serve rail visible beside the "−".
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 18,
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.09)',
@@ -2643,21 +2770,20 @@ const hudStyles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   // Both buttons carry the TEAM TINT — they are the same team's two controls,
-  // one at each end of its row, and colouring only one of them made the pair
-  // read as a button plus some chrome. Hierarchy comes from WIDTH instead:
-  // matched heights so the row stays level, with "+" the wider of the two
-  // because it is pressed constantly during a rally and "−" is a correction.
+  // one at each end of its row. Equal 44pt circles, Apple's minimum target:
+  // a rounded rectangle next to a narrower one read as two different controls
+  // instead of a pair, and LEFT vs RIGHT already carries which is which.
   plusBtn: {
-    width: 54,
-    height: 46,
-    borderRadius: 13,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
   minusBtn: {
-    width: 42,
-    height: 46,
-    borderRadius: 13,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2888,7 +3014,8 @@ const styles = StyleSheet.create({
   frame: {overflow: 'hidden', backgroundColor: '#000'},
 
   panel: {
-    width: 300,
+    width: PANEL_W,
+    minWidth: PANEL_W,
     backgroundColor: '#0E141C',
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: 'rgba(255,255,255,0.10)',
@@ -2900,28 +3027,58 @@ const styles = StyleSheet.create({
   // leave the controls in a column narrower than the preview above them.
   panelPortrait: {
     width: '100%',
+    height: '100%',
     borderLeftWidth: 0,
     paddingLeft: 0,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(255,255,255,0.10)',
-    // A DEFINITE height, not maxHeight. The panel wraps a ScrollView styled
-    // `flex: 1`, and a flex child inside an auto-height parent resolves to zero
-    // — which silently dropped the whole SCORE and CAMERA block in portrait,
-    // leaving just the header and GO LIVE. Fixing the height gives the
-    // ScrollView something to fill, and hands the rest back to the camera.
-    //
-    // 53% is set by the CONTENT, not by taste: score rows + undo/redo + the
-    // camera controls come to roughly that once the footer is allowed for, and
-    // anything less pushes SCORE — the control the operator actually uses
-    // during a match — up into the scroll area where it can sit off-screen.
-    // The stage takes the rest and letterboxes the 9:16 frame to fit (see
-    // frameW); a full-width portrait preview would need ~82% of the height and
-    // leave nowhere to score from at all.
+  },
+  panelClipPortrait: {
+    width: '100%',
     flexGrow: 0,
     flexShrink: 0,
-    height: '53%',
   },
   panelHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  panelHideBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    marginLeft: 'auto',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  panelReveal: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    zIndex: 20,
+  },
+  panelRevealPortrait: {
+    left: 0,
+    right: 0,
+    top: undefined,
+    bottom: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    paddingTop: 8,
+  },
+  panelRevealStop: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(242,59,71,0.14)',
+    borderWidth: 1.5,
+    borderColor: '#F23B47',
+  },
   panelSport: {
     color: '#8A97A5',
     fontSize: 11,
@@ -2939,27 +3096,29 @@ const styles = StyleSheet.create({
   panelScroll: {flex: 1},
   panelScrollContent: {gap: 16, paddingBottom: 8},
   panelSection: {gap: 8},
+  panelScoreHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  panelHistory: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  panelIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
   panelLabel: {
     color: '#61707F',
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.4,
   },
-  panelUndoRow: {flexDirection: 'row', gap: 8},
-  panelMiniBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.10)',
-  },
-  panelMiniText: {color: '#F4F2EE', fontSize: 11, fontWeight: '700', letterSpacing: 0.2},
-  panelMiniTextOff: {color: '#566070'},
   panelIconRow: {flexDirection: 'row', gap: 8},
   panelZoomRow: {flexDirection: 'row', gap: 8},
   panelTrigger: {

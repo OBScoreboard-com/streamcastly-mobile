@@ -1,62 +1,59 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {View, Text, TouchableOpacity, StyleSheet, Platform} from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ActivityIndicator,
+  StyleSheet,
+  Platform,
+} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BlurView} from '@react-native-community/blur';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
+  interpolate,
+  Extrapolation,
 } from 'react-native-reanimated';
 import {useTheme} from '../theme/ThemeContext';
-import {TAB_BAR_HEIGHT, TAB_BAR_INSET, TAB_BAR_GAP} from './tabBarLayout';
+import {type} from '../theme/typography';
+import {TAB_BAR_HEIGHT, DEST_STRIP_HEIGHT} from './tabBarLayout';
+import {useTabBarDest} from './TabBarDestContext';
+import {PLATFORMS} from '../features/streaming/platforms';
+import {DEST_TILES} from '../features/streaming/platformIcons';
 
 /**
- * Floating FROSTED tab bar.
+ * Docked FROSTED tab bar — icon-only, flush to the bottom edge.
  *
  * Written as a CUSTOM tabBar rather than styled through `tabBarStyle`, because
  * the navigator composes its own height and safe-area padding on top of
- * whatever you pass it. A detached pill needs exact geometry, and fighting that
- * math is what pushed the pill's bottom corners off the bottom of the screen.
- * Owning the view means the numbers here are the numbers on screen.
+ * whatever you pass it. Owning the view means the numbers here are the numbers
+ * on screen: the blur runs under the home indicator, the icons sit in a
+ * compact row above it, and content scrolls underneath.
  *
- * ── THE DESIGN, AND WHAT IT REPLACED ─────────────────────────────────────────
+ * On the Camera tab, when nothing is connected yet, the bar GROWS UPWARD and
+ * the destination logos live in that extra band — same frost, one surface,
+ * no second panel stacked on top of it.
  *
- * This was a "liquid glass" bar: on top of the blur sat a sheen gradient (light
- * catching the upper curve), an interior depth gradient (mass toward the lower
- * edge), a bright top-only rim highlight, and a selection "droplet" with a rim
- * of its own — a lens of glass sliding through a pane of glass. Six layers, all
- * of them simulating light falling on an object that is not there.
- *
- * It is a frosted panel now, by request. The rule that replaced all of it:
+ * ── THE DESIGN ──────────────────────────────────────────────────────────────
  *
  *   THE BLUR IS THE MATERIAL. Nothing on top of it pretends to be lit.
  *
- * Which leaves four layers, and each one has a job no other layer can do:
+ * Four layers, each with a job no other layer can do:
  *
  *   1. the BLUR — a real backdrop blur (UIVisualEffectView, via
  *      @react-native-community/blur). Content behind is genuinely defocused and
  *      shifts as a list scrolls under it. This is the whole effect;
- *   2. one SCRIM over it (`barScrim`), which is what the icons and labels
- *      actually sit on. A blur alone is not a legibility guarantee — it
- *      defocuses contrast, it does not remove it, and a white shirt scrolling
- *      under an 11pt label will still win;
- *   3. one EDGE (`barEdge`), uniform and quiet, so the panel has a boundary
- *      against a busy photo. Uniform is the point: a top-only bright line is a
- *      rim highlight, and a rim highlight is the light model coming back;
+ *   2. one SCRIM over it (`barScrim`), which is what the icons actually sit
+ *      on. A blur alone is not a legibility guarantee — it defocuses contrast,
+ *      it does not remove it;
+ *   3. one EDGE (`barEdge`), a quiet hairline across the top so the panel has
+ *      a boundary against a busy photo. Sides and bottom meet the screen, so
+ *      they carry no stroke;
  *   4. the INDICATOR — a flat chip that springs between slots. Motion is kept
  *      because it is genuinely useful (the eye follows the move and knows where
- *      selection went) and it is the one thing here that costs nothing to read.
- *      Flat fill only: no border, no rim, no gradient.
- *
- * Depth comes from the SHADOW alone, and it is a contact shadow — short offset,
- * tight radius. The old one was wide and faint because glass hovers; a frosted
- * panel sits on the content, and reading like it does is what stops it looking
- * like a sticker.
- *
- * EVERY TAB IS THE SAME KIND OF CONTROL. The Go Live slot used to be a raised
- * accent circle overhanging the pill's top edge, with its own gradient stack,
- * glow and press-squash. Also removed by request: five identical items, and the
- * indicator is the only thing that marks selection.
+ *      selection went). Flat fill only: no border, no rim, no gradient.
  *
  * ANDROID skips the blur and takes a near-opaque panel (`barSolid`) instead.
  * The library's Android path blurs by snapshotting the view tree every frame,
@@ -78,31 +75,30 @@ import {TAB_BAR_HEIGHT, TAB_BAR_INSET, TAB_BAR_GAP} from './tabBarLayout';
  */
 const BLURS = Platform.OS === 'ios';
 
-// One spring for the whole bar. Slightly firmer than the old "wet" tuning: the
-// droplet was liquid and wanted a visible overshoot, whereas a flat chip that
-// wobbles just looks loose. This settles with the barest overshoot — enough to
-// feel sprung, not enough to notice as a bounce.
+// One spring for the whole bar. Slightly firmer than a "wet" tuning: a flat
+// chip that wobbles just looks loose. This settles with the barest overshoot.
 const FLOW_SPRING = {damping: 20, stiffness: 260, mass: 0.7};
 
-// The indicator's inset from its slot and its height inside the 62pt pill.
-// Deliberately smaller than the old lens, which was 52pt tall and nearly filled
-// the bar: at that size a flat fill stops reading as a marker on the panel and
-// starts reading as a second panel.
 const INDICATOR_INSET = 8;
-const INDICATOR_HEIGHT = 46;
+const INDICATOR_HEIGHT = 36;
 // A soft rectangle, not a capsule. House rule (CLAUDE.md → Shape and depth):
 // `borderRadius: 999` is reserved for things where "pill" carries meaning —
-// badges, dots, crests. A selection chip is not one of them, and the contrast
-// with the fully-rounded bar around it is what makes it read as *in* the bar.
-const INDICATOR_RADIUS = 14;
+// badges, dots, crests. A selection chip is not one of them.
+const INDICATOR_RADIUS = 12;
+// Same top corners as the Go Live frost panel and the app's sheets. Animated
+// on with the dest strip so Dashboard / Settings stay flush to the screen.
+const DEST_STRIP_RADIUS = 20;
 
 /**
- * The sliding selection chip. Lives INSIDE the panel so the pill's rounded
- * corners clip it at the extremes. Position is driven off the measured panel
- * width — never a hardcoded slot width — so rotation and tablet widths stay
- * correct.
+ * The sliding selection chip. Lives INSIDE the panel so overflow clips it at
+ * the extremes. Position is driven off the measured panel width — never a
+ * hardcoded slot width — so rotation and tablet widths stay correct.
+ *
+ * Pinned to the ICON ROW, not the top of the panel: the Camera dest strip
+ * grows the panel upward, and a chip that followed the top would sit in the
+ * logos.
  */
-function Indicator({slotWidth, focusedIndex, fill}) {
+function Indicator({slotWidth, focusedIndex, fill, bottom}) {
   const x = useSharedValue(0);
   // First position after measurement is a JUMP, not a spring — otherwise the
   // chip visibly flies in from the left corner on mount.
@@ -127,7 +123,11 @@ function Indicator({slotWidth, focusedIndex, fill}) {
       pointerEvents="none"
       style={[
         styles.indicator,
-        {width: slotWidth - INDICATOR_INSET * 2, backgroundColor: fill},
+        {
+          width: slotWidth - INDICATOR_INSET * 2,
+          backgroundColor: fill,
+          bottom,
+        },
         style,
       ]}
     />
@@ -136,7 +136,7 @@ function Indicator({slotWidth, focusedIndex, fill}) {
 
 /** One tab. Focus lifts the icon a hair on the same spring as the indicator, so
  * glyph and chip arrive together rather than as two separate events. */
-function TabItem({focused, tint, label, icon, onPress, onLongPress, a11yLabel}) {
+function TabItem({focused, tint, icon, onPress, onLongPress, a11yLabel}) {
   const focus = useSharedValue(focused ? 1 : 0);
   useEffect(() => {
     focus.value = withSpring(focused ? 1 : 0, FLOW_SPRING);
@@ -144,7 +144,7 @@ function TabItem({focused, tint, label, icon, onPress, onLongPress, a11yLabel}) 
 
   const iconStyle = useAnimatedStyle(() => ({
     transform: [
-      {translateY: -2 * focus.value},
+      {translateY: -1 * focus.value},
       {scale: 1 + 0.05 * focus.value},
     ],
   }));
@@ -159,12 +159,50 @@ function TabItem({focused, tint, label, icon, onPress, onLongPress, a11yLabel}) 
       accessibilityLabel={a11yLabel}
       style={styles.item}>
       <Animated.View style={iconStyle}>{icon}</Animated.View>
-      <Text
-        numberOfLines={1}
-        style={[styles.label, focused && styles.labelOn, {color: tint}]}>
-        {label}
-      </Text>
     </TouchableOpacity>
+  );
+}
+
+function DestStrip({connectingId, onPick, labelColor, edge}) {
+  const locked = !!connectingId;
+  return (
+    <View style={styles.destStrip}>
+      <Text style={[styles.destLabel, {color: labelColor}]}>
+        Where are you streaming
+      </Text>
+      <View style={styles.destRow}>
+        {PLATFORMS.map(p => {
+          const tile = DEST_TILES[p.id];
+          const Mark = tile.Mark;
+          const busy = connectingId === p.id;
+          const dimmed = locked && !busy;
+          return (
+            <TouchableOpacity
+              key={p.id}
+              onPress={() => onPick(p)}
+              disabled={locked}
+              activeOpacity={0.75}
+              hitSlop={{top: 6, bottom: 6}}
+              accessibilityRole="button"
+              accessibilityLabel={`Connect ${tile.label}`}
+              accessibilityState={{busy, disabled: locked}}
+              style={[styles.destTile, dimmed && styles.destTileDim]}>
+              <View style={styles.destLogo}>
+                {busy ? (
+                  <ActivityIndicator size="small" color={tile.color} />
+                ) : (
+                  <Mark size={22} color={tile.color} />
+                )}
+              </View>
+              <Text style={[styles.destName, {color: labelColor}]} numberOfLines={1}>
+                {tile.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <View style={[styles.destRule, {backgroundColor: edge}]} />
+    </View>
   );
 }
 
@@ -172,43 +210,58 @@ export default function BlurTabBar({state, descriptors, navigation, renderIcon})
   const {palette: t} = useTheme();
   const insets = useSafeAreaInsets();
   const [barWidth, setBarWidth] = useState(0);
+  const dest = useTabBarDest();
 
   const routeCount = state.routes.length;
   const slotWidth = routeCount ? barWidth / routeCount : 0;
+  const onCamera = state.routes[state.index]?.name === 'GoLive';
+  const destOpen = onCamera && dest.visible;
+
+  const extra = useSharedValue(0);
+  useEffect(() => {
+    extra.value = withSpring(destOpen ? DEST_STRIP_HEIGHT : 0, FLOW_SPRING);
+  }, [destOpen, extra]);
+
+  const dockStyle = useAnimatedStyle(() => {
+    const radius = interpolate(
+      extra.value,
+      [0, DEST_STRIP_HEIGHT * 0.45],
+      [0, DEST_STRIP_RADIUS],
+      Extrapolation.CLAMP,
+    );
+    return {
+      height: TAB_BAR_HEIGHT + insets.bottom + extra.value,
+      borderTopLeftRadius: radius,
+      borderTopRightRadius: radius,
+    };
+  });
+  const stripStyle = useAnimatedStyle(() => {
+    const h = extra.value;
+    return {
+      height: h < 0 ? 0 : h,
+      opacity: interpolate(h, [0, DEST_STRIP_HEIGHT * 0.55, DEST_STRIP_HEIGHT], [0, 0.85, 1], Extrapolation.CLAMP),
+    };
+  });
+
+  const iconBottom = insets.bottom;
+  const indicatorBottom = insets.bottom + (TAB_BAR_HEIGHT - INDICATOR_HEIGHT) / 2;
 
   return (
-    <View
+    <Animated.View
       onLayout={e => setBarWidth(e.nativeEvent.layout.width)}
-      style={[
-        styles.dock,
-        {
-          left: TAB_BAR_INSET,
-          right: TAB_BAR_INSET,
-          bottom: Math.max(insets.bottom, TAB_BAR_GAP),
-          height: TAB_BAR_HEIGHT,
-          shadowColor: t.shadow,
-        },
-      ]}
-      // box-none so a tap on the transparent margin either side of the pill
-      // reaches the screen underneath rather than being swallowed by the dock.
+      style={[styles.dock, dockStyle]}
       pointerEvents="box-none">
-      {/* ── The panel. Clipped to the pill so the blur and the indicator both
-          follow its curve; the row of items is a SIBLING, not a child, so a
-          focused item is never cut by this overflow. ── */}
       {/* Layer order is explicit — every layer is a sibling drawn in sequence.
           Relying on `backgroundColor` for the scrim would paint it BELOW the
           blur (a View's background sits under its children), which is the
           opposite of what a scrim is for. */}
-      <View style={[styles.panel, {borderColor: t.barEdge}]}>
+      <Animated.View style={[styles.panel, dockStyle, {borderColor: t.barEdge}]}>
         {BLURS ? (
           <BlurView
             style={StyleSheet.absoluteFill}
-            // thinMaterial, one step denser than the ultraThin the glass build
-            // used. That one was chosen because every denser material carries
-            // its own grey plate, and a plate made the bar feel like an object
-            // — which was the problem when the goal was a lens. Frosted WANTS
-            // that plate: it is what makes the blur read as a material rather
-            // than as a smudge of the wallpaper.
+            // thinMaterial, one step denser than ultraThin. Frosted WANTS that
+            // plate: it is what makes the blur read as a material rather than
+            // as a smudge of the wallpaper.
             blurType={t.isDark ? 'thinMaterialDark' : 'thinMaterialLight'}
             blurAmount={20}
             // Shown when the OS setting Reduce Transparency is on, where no
@@ -217,9 +270,6 @@ export default function BlurTabBar({state, descriptors, navigation, renderIcon})
             reducedTransparencyFallbackColor={t.barSolid}
           />
         ) : null}
-        {/* What the icons actually sit on. A blur defocuses contrast, it does
-            not remove it — without this, an 11pt label crossing a bright photo
-            is still hard to read. */}
         <View
           style={[
             StyleSheet.absoluteFill,
@@ -231,10 +281,22 @@ export default function BlurTabBar({state, descriptors, navigation, renderIcon})
           slotWidth={slotWidth}
           focusedIndex={state.index}
           fill={t.barIndicator}
+          bottom={indicatorBottom}
         />
-      </View>
+      </Animated.View>
 
-      <View style={styles.row} pointerEvents="box-none">
+      <Animated.View
+        pointerEvents={destOpen ? 'auto' : 'none'}
+        style={[styles.destWrap, stripStyle]}>
+        <DestStrip
+          connectingId={dest.connectingId}
+          onPick={dest.pick}
+          labelColor={t.textSubtle}
+          edge={t.barEdge}
+        />
+      </Animated.View>
+
+      <View style={[styles.row, {bottom: iconBottom}]} pointerEvents="box-none">
         {state.routes.map((route, index) => {
           const {options} = descriptors[route.key];
           const focused = state.index === index;
@@ -259,8 +321,7 @@ export default function BlurTabBar({state, descriptors, navigation, renderIcon})
               key={route.key}
               focused={focused}
               tint={tint}
-              label={label}
-              icon={renderIcon(route.name, tint, 24, focused)}
+              icon={renderIcon(route.name, tint, 22, focused)}
               onPress={onPress}
               onLongPress={onLongPress}
               a11yLabel={options.tabBarAccessibilityLabel ?? label}
@@ -268,53 +329,41 @@ export default function BlurTabBar({state, descriptors, navigation, renderIcon})
           );
         })}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   dock: {
     position: 'absolute',
-    // A CONTACT shadow, not an ambient one. The glass build used a wide, faint
-    // 12/0.16/24 halo because glass hovers; a frosted panel rests on the
-    // content, and a shorter, tighter shadow is what says so. Too wide and the
-    // bar floats free of the page like a sticker.
-    shadowOffset: {width: 0, height: 6},
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
-    elevation: 10,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
   },
   panel: {
-    // EXPLICIT height, not StyleSheet.absoluteFill. With `top: 0` + `bottom: 0`
-    // this view collapsed to nothing — only its border drew, so the pill was
+    // Animated height, not StyleSheet.absoluteFill. With `top: 0` + `bottom: 0`
+    // this view collapsed to nothing — only its border drew, so the bar was
     // invisible while the items (a sibling that DID size correctly) sat in
-    // exactly the right place, which made it look like a styling problem for a
-    // long time. It is the one layer carrying `overflow: 'hidden'`; giving it a
-    // height of its own makes the size deterministic instead of inherited.
+    // exactly the right place. The height is the same spring as the dock, so
+    // the frost grows with the dest strip rather than filling a hole after it.
     position: 'absolute',
     left: 0,
     right: 0,
     top: 0,
-    height: TAB_BAR_HEIGHT,
-    borderRadius: TAB_BAR_HEIGHT / 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    // Clips the blur and the indicator to the pill's curve.
+    borderTopWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   indicator: {
     position: 'absolute',
-    top: (TAB_BAR_HEIGHT - INDICATOR_HEIGHT) / 2,
     left: 0,
     height: INDICATOR_HEIGHT,
     borderRadius: INDICATOR_RADIUS,
   },
   row: {
-    // Sized explicitly for the same reason as `panel` above — the two layers
-    // must agree on the pill's box, and inheriting it proved unreliable.
     position: 'absolute',
     left: 0,
     right: 0,
-    top: 0,
     height: TAB_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
@@ -323,14 +372,54 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    height: '100%',
   },
-  labelOn: {fontWeight: '700'},
-  label: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.1,
-    // Nudged so icon+label read as one unit rather than two stacked rows.
-    marginTop: Platform.OS === 'ios' ? 0 : -1,
+  destWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+  },
+  destStrip: {
+    height: DEST_STRIP_HEIGHT,
+    paddingTop: 8,
+    paddingHorizontal: 10,
+    justifyContent: 'flex-end',
+  },
+  destLabel: {
+    ...type.caption,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  destRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 4,
+    paddingBottom: 6,
+  },
+  destTile: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 4,
+  },
+  destLogo: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  destName: {
+    ...type.caption,
+    textAlign: 'center',
+  },
+  destTileDim: {opacity: 0.4},
+  destRule: {
+    height: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
   },
 });

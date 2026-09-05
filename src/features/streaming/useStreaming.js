@@ -27,7 +27,6 @@ export default function useStreaming() {
   const [fatalError, setFatalError] = useState(null);
   const [thermalThrottle, setThermalThrottle] = useState(false);
   const [targetBitrate, setTargetBitrate] = useState(0);
-  const [audioLevel, setAudioLevel] = useState(0);
   // Result of "Save video after streaming": null until a recording finishes,
   // then {success, message} — the live screen turns it into a toast/dialog.
   const [recordingResult, setRecordingResult] = useState(null);
@@ -231,10 +230,6 @@ export default function useStreaming() {
       StreamingBridge.addEventListener(STREAM_EVENTS.THERMAL_THROTTLE, data => {
         setThermalThrottle(data?.throttled || false);
       }),
-      StreamingBridge.addEventListener(STREAM_EVENTS.AUDIO_LEVEL, data => {
-        const lvl = Number(data?.level) || 0;
-        setAudioLevel(Math.max(0, Math.min(1, lvl)));
-      }),
       StreamingBridge.addEventListener(STREAM_EVENTS.RECORDING_SAVED, data => {
         setRecordingResult({
           success: !!data?.success,
@@ -311,7 +306,6 @@ export default function useStreaming() {
     setBitrate(0);
     setDuration(0);
     setThermalThrottle(false);
-    setAudioLevel(0);
     setError(null);
     setFatalError(null);
     setConnectionResult(null);
@@ -385,7 +379,6 @@ export default function useStreaming() {
     fatalError,
     thermalThrottle,
     health,
-    audioLevel,
     recordingResult,
     isLive: status === STREAM_STATUS.LIVE,
     reconnectAttempt,

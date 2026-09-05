@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import BlurTabBar from './BlurTabBar';
+import {TabBarDestProvider} from './TabBarDestContext';
 import TemplatesScreen from '../features/templates/TemplatesScreen';
 import TemplateEditorScreen from '../features/templates/TemplateEditorScreen';
 import StreamDetailScreen from '../features/templates/StreamDetailScreen';
@@ -41,7 +42,7 @@ import { useTheme } from '../theme/ThemeContext';
 // NOTE: per-icon modules DEFAULT-export their glyph (module.exports = ...);
 // a braced import here silently yields undefined and the bar renders blank.
 import { HugeiconsIcon } from '@hugeicons/react-native';
-import Video01Icon from '@hugeicons/core-free-icons/Video01Icon';
+import DashboardSquare01Icon from '@hugeicons/core-free-icons/DashboardSquare01Icon';
 import UserMultiple02Icon from '@hugeicons/core-free-icons/UserMultiple02Icon';
 import Image02Icon from '@hugeicons/core-free-icons/Image02Icon';
 import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon';
@@ -64,8 +65,8 @@ const ONBOARDING_KEY = ONBOARDING_DONE_KEY;
 // filled icon sets do. Colour alone left the active tab reading exactly like
 // its neighbours at a glance — the eye finds weight before hue.
 const TAB_GLYPHS = {
-  // A stream, not a home screen: this tab lists saved broadcasts.
-  Templates: Video01Icon,
+  // The home dashboard: figures, shortcuts, and saved broadcasts.
+  Templates: DashboardSquare01Icon,
   Teams: UserMultiple02Icon,
   Media: Image02Icon,
   Settings: Settings01Icon,
@@ -94,7 +95,7 @@ const renderTabBar = props => (
   <BlurTabBar {...props} renderIcon={tabIcon} />
 );
 
-// Bottom tabs: Streams, Teams, Camera, Media, Settings. History moved into
+// Bottom tabs: Dashboard, Camera, Settings. History moved into
 // Settings — it is a place you visit after a match, not one of the four things
 // you do. The streaming flow and the editors live on the root stack so they
 // push over the tab bar.
@@ -105,7 +106,7 @@ function MainTabs({ navigation }) {
   // tab the app opens on. The navigator lands on GoLive, but a user who just
   // built a stream in the funnel should arrive INSIDE that stream — the old
   // handoff lived in TemplatesScreen's focus effect and never fired until the
-  // Streams tab was tapped. Order matters: resolve the stream FIRST, and only
+  // Dashboard tab was tapped. Order matters: resolve the stream FIRST, and only
   // then spend the one-shot flag immediately before navigating, so an offline
   // failure leaves the flag for the next launch. TemplatesScreen keeps its
   // own copy as the fallback; whichever consumes first wins, the other no-ops.
@@ -119,7 +120,7 @@ function MainTabs({ navigation }) {
       if (!alive || !res?.template?.id) return;
       if (!(await consumeFunnelHandoff())) return;
       InteractionManager.runAfterInteractions(() => {
-        // Select the Streams tab first so backing out of the hub lands on the
+        // Select the Dashboard tab first so backing out of the hub lands on the
         // stream list, then push the hub itself.
         navigation.navigate('MainTabs', { screen: 'Templates' });
         navigation.navigate('StreamDetail', { templateId: res.template.id });
@@ -131,24 +132,24 @@ function MainTabs({ navigation }) {
   }, [user, navigation]);
 
   return (
+    <TabBarDestProvider>
     <Tab.Navigator
       // The app opens on the viewfinder: the common intent is to broadcast, and
       // landing on a list of saved streams puts a screen between the user and
-      // that. Streams is one tap away.
+      // that. Dashboard is one tap away.
       initialRouteName="GoLive"
       // The bar is a custom view: the navigator's own height + safe-area maths
-      // cannot express a detached pill, and overriding it piecemeal is what put
-      // the pill's bottom corners off the edge of the screen. Defined at module
-      // scope so the bar is not remounted on every render.
+      // cannot express a docked blur bar that content scrolls under. Defined at
+      // module scope so the bar is not remounted on every render.
       tabBar={renderTabBar}
       screenOptions={{ headerShown: false }}>
       {/* THREE TABS, NOT FIVE. Teams and Media were tabs and are now cards in
-          the Streams tab's dashboard, because they are places you go, do one
+          the Dashboard tab, because they are places you go, do one
           thing, and leave — the shape of a push, not of a mode. They live on
           the root stack instead (see below), which also gives them a back
           button they never had. What is left is the three surfaces an operator
           genuinely moves between while working. */}
-      <Tab.Screen name="Templates" component={TemplatesScreen} options={{ title: 'Streams' }} />
+      <Tab.Screen name="Templates" component={TemplatesScreen} options={{ title: 'Dashboard' }} />
       {/* The viewfinder, and the tab the app opens on. Presented as a plain tab
           like every other one: it used to be a raised accent circle, which made
           the bar carry two different kinds of control. */}
@@ -159,6 +160,7 @@ function MainTabs({ navigation }) {
       />
       <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
     </Tab.Navigator>
+    </TabBarDestProvider>
   );
 }
 
@@ -182,15 +184,15 @@ export default function AppNavigator() {
   const { user, initializing } = useAuth();
   const [onboarded, setOnboarded] = useState(null);
   // Re-entry into the funnel — Welcome's "Get started", Login's "Create one".
-  // Creating an account IS the funnel: it ends on the signup step and hands
-  // the new account the stream it just built, so there is no separate sign-up
-  // form to send people to. Kept as state here rather than as a route: see
-  // OnboardingContext for why the funnel can't live inside the navigator.
+  // The funnel picks the first stream (type, sport, overlays) and then lands
+  // on Register so the new account can receive it. Kept as state rather than
+  // as a route: see OnboardingContext for why the funnel can't live inside the
+  // navigator.
   const [restarting, setRestarting] = useState(false);
   // Which logged-out screen to open on. Signing out lands on Welcome (the two
-  // doors: Get started / Sign in); leaving the funnel by its "Log in" action
-  // or its "Continue to sign in" ending lands straight on the form the user
-  // just asked for. Reset while signed in, so the NEXT sign-out gets Welcome.
+  // doors: Get started / Sign in); finishing the funnel lands on Register, and
+  // the header "Log in" action lands on Login. Reset while signed in, so the
+  // NEXT sign-out gets Welcome.
   const [authEntry, setAuthEntry] = useState('Welcome');
   // Which screen opened the funnel, so backing out of it lands back there.
   const [funnelOrigin, setFunnelOrigin] = useState('Welcome');
@@ -212,15 +214,12 @@ export default function AppNavigator() {
     };
   }, []);
 
-  const completeOnboarding = async () => {
+  const completeOnboarding = async (entry = 'Register') => {
     setRestarting(false);
     setOnboarded(true);
-    // Both ways out of the funnel while signed out — the "Log in" action and
-    // the success step's "Continue to sign in" — mean the form, not Welcome.
-    // Guarded on `user` rather than left to the effect above: a funnel that
-    // created an account flipped `user` back at its signup step, so the effect
-    // has already run and would not fire again to undo this.
-    if (!user) setAuthEntry('Login');
+    // Done on overlays → create account. The header "Log in" action passes
+    // 'Login' because that user already has an account.
+    if (!user) setAuthEntry(entry === 'Login' ? 'Login' : 'Register');
     try {
       await AsyncStorage.setItem(ONBOARDING_KEY, '1');
     } catch { }
@@ -316,10 +315,10 @@ export default function AppNavigator() {
                 animationDuration: 150,
               })}
             />
-            {/* Reached from the Streams tab's summary line — the rest of the
+            {/* Reached from the Dashboard tab's summary line — the rest of the
                 dashboard, which is too much to sit above the stream list. */}
             <Stack.Screen name="Analytics" component={AnalyticsScreen} options={{ orientation: 'portrait' }} />
-            {/* Former tabs, now pushed from the Streams dashboard. */}
+            {/* Former tabs, now pushed from the Dashboard. */}
             <Stack.Screen name="Teams" component={TeamsScreen} options={{ orientation: 'portrait' }} />
             <Stack.Screen name="Media" component={MediaScreen} options={{ orientation: 'portrait' }} />
             <Stack.Screen name="TeamEditor" component={TeamEditorScreen} options={{ orientation: 'portrait' }} />
@@ -332,10 +331,8 @@ export default function AppNavigator() {
           <>
             <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ orientation: 'portrait' }} />
             <Stack.Screen name="Login" component={LoginScreen} options={{ orientation: 'portrait' }} />
-            {/* The plain sign-up form. No longer the destination of Login's
-                "Create one" — that runs the onboarding funnel, which ends on this
-                same SignupForm with a stream already built — but kept as a direct
-                route for any path that wants account creation without the funnel. */}
+            {/* The plain sign-up form. Login's "Create one" runs the onboarding
+                funnel first; this route is for account creation without it. */}
             <Stack.Screen name="Register" component={RegisterScreen} options={{ orientation: 'portrait' }} />
           </>
         )}

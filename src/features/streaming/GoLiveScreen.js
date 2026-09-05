@@ -1,10 +1,11 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   ActivityIndicator,
   Animated,
+  Easing,
   Image,
   InteractionManager,
   Platform,
@@ -12,8 +13,17 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
+  Keyboard,
   useWindowDimensions,
 } from 'react-native';
+import Reanimated, {
+  Easing as ReEasing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, {Path} from 'react-native-svg';
 import {BlurView} from '@react-native-community/blur';
 import {
   BottomSheetModal,
@@ -23,7 +33,7 @@ import {
 } from '@gorhom/bottom-sheet';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {TAB_BAR_SPACE} from '../../navigation/tabBarLayout';
+import {TAB_BAR_SPACE, DEST_STRIP_HEIGHT} from '../../navigation/tabBarLayout';
 import CameraPreviewView from './CameraPreviewView';
 import {ensureStreamPermissions} from './permissions';
 import useStreaming from './useStreaming';
@@ -40,8 +50,9 @@ import FrostedPanel from '../../components/ui/FrostedPanel';
 // The panes and the app's modals share one blur recipe — see FrostedPanel.
 import {PANEL_BLUR_AMOUNT, panelBlurType} from '../../components/ui/FrostedPanel';
 import useDeviceOrientation from './useDeviceOrientation';
-import {PlatformGlyph} from './platformIcons';
-import {SPORTS, getSport, formatControls, formatValue, matchLengthKey, sampleScoreContext} from './scoring';
+import {useTabBarDest} from '../../navigation/TabBarDestContext';
+import {SPORTS, getSport, formatControls, formatValue, matchLengthKey, scoringOverrides} from './scoring';
+import useMatchScore from './scoring/useMatchScore';
 import {
   ORIENTATION,
   ORIENTATION_META,
@@ -53,8 +64,13 @@ import {switchCamera, setTorch, getCameraCapabilities, isRotationLocked} from '.
 import {deriveLensStops, formatLens} from './cameraLenses';
 import CameraProStrip from './CameraProStrip';
 import SportGlyph from '../onboarding/SportGlyph';
+import {PlatformGlyph} from './platformIcons';
 import {listReadyDestinations, beginIngest} from './destination';
-import {prewarmYouTube, listUpcomingBroadcasts} from './youtubeLive';
+import {prewarmYouTube, listUpcomingBroadcasts, connectYouTube} from './youtubeLive';
+import {connectTwitch} from './twitchLive';
+import {saveStreamKey} from '../../utils/secureStorage';
+import {saveCustomRtmp} from './customRtmp';
+import StreamConfigSheet from './StreamConfigSheet';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {
   SEVERITY,
@@ -64,7 +80,6 @@ import {
   checkBattery,
   checkThermal,
   readDeviceStatus,
-  invalidateProbe,
 } from './preflight';
 import {getViewfinderPrefs, setViewfinderPref} from './viewfinderPrefs';
 import {
@@ -80,7 +95,6 @@ import {
   CheckIcon,
   SwitchCameraIcon,
   SlidersIcon,
-  SettingsIcon,
   LayersIcon,
   FlashlightIcon,
   SignalIcon,
@@ -88,9 +102,13 @@ import {
   BatteryIcon,
   ThermometerIcon,
   ChevronRightIcon,
+  ChevronUpIcon,
+  ChevronDownIcon,
   EditIcon,
-  GlobeIcon,
-  LiveIcon,
+  PlusIcon,
+  MinusIcon,
+  UndoIcon,
+  RedoIcon,
   dialog,
 } from '../../components/ui';
 import styles from './GoLiveScreen.styles';
@@ -196,6 +214,232 @@ function useAnimatedRotation(deg) {
   );
 }
 
+/**
+ * Operator scoring on the Camera tab. Frosted with the bottom panel so the
+ * shot still reads through it, and never mounted on OverlayStackCanvas — the
+ * burned PNG cannot pick these buttons up. Live scoring starts fresh at 0–0
+ * on StreamScreen; this is a rehearsal of the board against the shot.
+ */
+const SCORE_SLIDE = {
+  duration: 420,
+  easing: ReEasing.bezier(0.22, 1, 0.36, 1),
+};
+
+function PreviewScoreBar({
+  teamA,
+  teamB,
+  display,
+  score,
+  isRally,
+  onAward,
+  onMinus,
+  canRemove,
+  onUndo,
+  canUndo,
+  onRedo,
+  canRedo,
+}) {
+  const [hidden, setHidden] = useState(false);
+  const progress = useSharedValue(1);
+  const openH = useSharedValue(0);
+
+  const toggle = () => {
+    const next = !hidden;
+    setHidden(next);
+    progress.value = withTiming(next ? 0 : 1, SCORE_SLIDE);
+  };
+
+  const clipStyle = useAnimatedStyle(() => {
+    const h = openH.value;
+    const p = progress.value;
+    if (h <= 0) return {overflow: 'hidden'};
+    return {
+      height: h * p,
+      overflow: 'hidden',
+      opacity: interpolate(p, [0, 0.4, 1], [0, 1, 1]),
+    };
+  });
+
+  const innerStyle = useAnimatedStyle(() => ({
+    transform: [{translateY: interpolate(progress.value, [0, 1], [-18, 0])}],
+  }));
+
+  return (
+    <View
+      style={styles.scoreBar}
+      accessibilityRole="toolbar"
+      accessibilityLabel="Match score controls. These stay on this screen and are not part of the broadcast.">
+      <View style={styles.scoreToolbar}>
+        <TouchableOpacity
+          onPress={onUndo}
+          disabled={!canUndo}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Undo last point"
+          style={[styles.scoreToolBtn, !canUndo && styles.scoreToolBtnOff]}>
+          <UndoIcon size={16} color={canUndo ? '#F5F8FB' : '#8A97A5'} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={onRedo}
+          disabled={!canRedo}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Redo last point"
+          style={[styles.scoreToolBtn, !canRedo && styles.scoreToolBtnOff]}>
+          <RedoIcon size={16} color={canRedo ? '#F5F8FB' : '#8A97A5'} />
+        </TouchableOpacity>
+        <View style={styles.scoreToolbarGrow} />
+        <TouchableOpacity
+          onPress={toggle}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel={hidden ? 'Show score controls' : 'Hide score controls'}
+          style={styles.scoreToolBtn}>
+          {hidden ? (
+            <ChevronDownIcon size={16} color="#F5F8FB" />
+          ) : (
+            <ChevronUpIcon size={16} color="#F5F8FB" />
+          )}
+        </TouchableOpacity>
+      </View>
+      <Reanimated.View
+        style={clipStyle}
+        pointerEvents={hidden ? 'none' : 'auto'}>
+        <Reanimated.View
+          style={innerStyle}
+          onLayout={e => {
+            const h = e.nativeEvent.layout.height;
+            if (h > 8) openH.value = h;
+          }}>
+          <View style={styles.scoreTeams}>
+            <PreviewScoreSide
+              name={teamA}
+              point={display.pointsA}
+              meta={
+                isRally
+                  ? `Games ${score.setsA}`
+                  : `G ${score.gamesA} · S ${score.setsA}`
+              }
+              tint="#4DABF7"
+              serving={score.servingTeam === 'A'}
+              disabled={!!score.matchOver}
+              onPlus={() => onAward('A')}
+              onMinus={() => onMinus('A')}
+              minusDisabled={!canRemove.A}
+            />
+            <PreviewScoreSide
+              name={teamB}
+              point={display.pointsB}
+              meta={
+                isRally
+                  ? `Games ${score.setsB}`
+                  : `G ${score.gamesB} · S ${score.setsB}`
+              }
+              tint="#22C55E"
+              serving={score.servingTeam === 'B'}
+              disabled={!!score.matchOver}
+              onPlus={() => onAward('B')}
+              onMinus={() => onMinus('B')}
+              minusDisabled={!canRemove.B}
+            />
+          </View>
+        </Reanimated.View>
+      </Reanimated.View>
+    </View>
+  );
+}
+
+function PreviewScoreSide({
+  name,
+  point,
+  meta,
+  tint,
+  serving,
+  disabled,
+  onPlus,
+  onMinus,
+  minusDisabled,
+}) {
+  return (
+    <View style={[styles.scoreSide, serving && styles.scoreSideOn]}>
+      <View style={styles.scoreSideHead}>
+        <Text style={styles.scoreName} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={styles.scorePoint} numberOfLines={1}>
+          {String(point ?? 0)}
+        </Text>
+      </View>
+      <Text style={styles.scoreMeta} numberOfLines={1}>
+        {meta}
+      </Text>
+      <View style={styles.scoreBtns}>
+        <TouchableOpacity
+          onPress={onMinus}
+          disabled={minusDisabled}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel={`Remove last point from ${name}`}
+          style={[styles.scoreBtn, {backgroundColor: tint}, minusDisabled && styles.scoreBtnOff]}>
+          <MinusIcon size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={onPlus}
+          disabled={disabled}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel={`Add point to ${name}`}
+          style={[styles.scoreBtn, {backgroundColor: tint}, disabled && styles.scoreBtnOff]}>
+          <PlusIcon size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Swipe coach mark on the viewfinder: a curved arrow pointing at the
+ * overlays pane (left of LIVE) and the line that names the gesture. Lives
+ * inside the LIVE pane so it travels with the peek rather than covering the
+ * tiles the peek is there to show. Never interactive — a tap through it is
+ * tap-to-focus, the same as the rest of the shot.
+ */
+function OverlaySwipeHint({opacity, nudge}) {
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.swipeHint,
+        {opacity, transform: [{translateX: nudge}]},
+      ]}>
+      <Text style={styles.swipeHintText}>Swipe to add overlays</Text>
+      <Svg width={108} height={58} viewBox="0 0 108 58">
+        {/* Shaft ends travelling left; the head sits on that tangent so the
+            tip is a continuation of the curve rather than a chevron the
+            line T-bones into. */}
+        <Path
+          d="M96 11 C 42 2, 58 43, 32 43"
+          stroke="rgba(0,0,0,0.55)"
+          strokeWidth={5}
+          fill="none"
+          strokeLinecap="butt"
+        />
+        <Path d="M9 43 L32 28 L32 58 Z" fill="rgba(0,0,0,0.55)" />
+        <Path
+          d="M96 11 C 42 2, 58 43, 32 43"
+          stroke="#FFFFFF"
+          strokeWidth={2.4}
+          fill="none"
+          strokeLinecap="butt"
+        />
+        <Path d="M12 43 L32 31 L32 55 Z" fill="#FFFFFF" />
+      </Svg>
+    </Animated.View>
+  );
+}
+
 // Real backdrop blur behind the side panes is iOS-only, for the same reason as
 // the tab bar (see navigation/BlurTabBar.js): the library's Android path
 // snapshots the view tree every frame, and here the thing behind it is a live
@@ -226,8 +470,19 @@ const FOCUS_SETTLE_MS = 300;
 // decision, so it can go on its own.
 const HOLD_NOTICE_MS = 2600;
 
+// Swipe coach mark: peek the overlays pane, hold, return. Settle is long
+// enough that the camera is the first thing seen, not the hint; hold is a few
+// seconds of "this page exists", then it gets out of the way. Plays each time
+// the Camera tab is focused — once per visit, not in a loop on the shot.
+const SWIPE_HINT_SETTLE_MS = 700;
+const SWIPE_HINT_PEEK_MS = 520;
+const SWIPE_HINT_HOLD_MS = 2400;
+const SWIPE_HINT_RETURN_MS = 480;
+const SWIPE_HINT_PEEK = pageW => Math.round(Math.min(pageW * 0.3, 128));
+
 export default function GoLiveScreen({navigation}) {
   const insets = useSafeAreaInsets();
+  const {setDestOffer} = useTabBarDest();
   const {startPreview, stopStream} = useStreaming();
   // Held in refs so the camera effect below can depend on NOTHING.
   // useStreaming returns fresh function identities on most renders, and this
@@ -263,7 +518,6 @@ export default function GoLiveScreen({navigation}) {
   // Which control sheet is open: 'destination' | 'title' | null. Sport, format
   // and quality used to be sheets too; they are the Settings PANE now.
   const [sheet, setSheet] = useState(null);
-  const [readinessOpen, setReadinessOpen] = useState(false);
 
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraDenied, setCameraDenied] = useState(false);
@@ -274,6 +528,9 @@ export default function GoLiveScreen({navigation}) {
   const [formatMode, setFormatMode] = useState('auto');
   const [destinations, setDestinations] = useState(undefined); // undefined = still checking
   const [destination, setDestination] = useState(null);
+  const [connectingId, setConnectingId] = useState(null);
+  const [configPlatform, setConfigPlatform] = useState(null);
+  const [configOpen, setConfigOpen] = useState(false);
   const [prefs, setPrefs] = useState(null);
   const [preparing, setPreparing] = useState(false);
 
@@ -343,8 +600,6 @@ export default function GoLiveScreen({navigation}) {
         : ORIENTATION.PORTRAIT
       : formatMode;
 
-  const sideways = device.isLandscape;
-
   // ── THE PICTURE TURNS WITH THE HAND ──────────────────────────────────────
   //
   // The layout does not rotate (see the orientation story below) and the
@@ -410,7 +665,7 @@ export default function GoLiveScreen({navigation}) {
   // new sport does not support rather than carrying a board that would render
   // the wrong shape on air; sport-neutral graphics (lower thirds, sponsors)
   // declare no sports and survive.
-  const {setStack: setOverlayStack} = overlayStore;
+  const {setStack: setOverlayStack, addOverlay} = overlayStore;
   useEffect(() => {
     const kept = pickedOverlays.filter(o => {
       const item = getCatalogItem(o.catalogId);
@@ -498,9 +753,8 @@ export default function GoLiveScreen({navigation}) {
   // clips the lower third is not one. The Preview page, whose whole job IS
   // judging a graphic against the real shot, keeps the untouched fit.
   //
-  // `panelH` is measured rather than assumed: the panel grows when the button is
-  // armed and the broadcast card appears, when the PRO strip opens, and it is a
-  // different shape again held sideways.
+  // `panelH` is measured rather than assumed: the panel grows when the PRO
+  // strip opens, and when edit mode docks the inspector.
   //
   // No border, no ticks, no crop tag: the frame guide that used to live here was
   // removed by request as permanent chrome over the shot (see the note on the
@@ -686,6 +940,24 @@ export default function GoLiveScreen({navigation}) {
   // editor and must stay referentially stable — see the note there.
   const editingRef = useRef(editing);
   editingRef.current = editing;
+  // Lift the docked inspector above the keyboard so text fields stay reachable
+  // without covering the graphic being edited. The tab bar is behind the
+  // keyboard in that window, so padding uses keyboard height instead.
+  const [keyboardH, setKeyboardH] = useState(0);
+  useEffect(() => {
+    if (!editing) {
+      setKeyboardH(0);
+      return undefined;
+    }
+    const show = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hide = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const a = Keyboard.addListener(show, e => setKeyboardH(e.endCoordinates.height));
+    const b = Keyboard.addListener(hide, () => setKeyboardH(0));
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, [editing]);
   // Nothing to edit once the last graphic is removed (the picker is a swipe
   // away and the stack is filtered when the sport changes), and a mode with no
   // subject is a panel of spent buttons.
@@ -700,12 +972,14 @@ export default function GoLiveScreen({navigation}) {
   // that pane's panel to a graphic — so it has no meaning anywhere else, and
   // leaving it on was its own bug: pick a board on the Overlays pane, swipe
   // back, and the middle pane opened on the layer inspector instead of on
-  // READY. The mode outlived the visit that started it. Same rule the arm
-  // follows (see the effect that stands `armed` down on `page`), for the same
-  // reason: a state the operator set while looking at one screen should not be
-  // waiting for them on another. Coming back in is one tap on EDIT, which is
-  // now the ONLY way in — the Overlays pane's button turns the page and leaves
-  // the mode alone, so nothing can arrive here already editing.
+  // READY. The mode outlived the visit that started it. A state the operator
+  // set while looking at one screen should not be waiting for them on another.
+  //
+  // Adding an overlay is the exception that arrives already editing: the tap
+  // said "put this on the shot", so the next screen is the placement pass for
+  // THAT instance, not a frozen viewfinder with an EDIT button still to find.
+  // The page is set to LIVE in the same update as `editing`, so this effect
+  // sees LIVE and leaves the mode on. Swiping away still clears it.
   useEffect(() => {
     if (page !== PAGE_LIVE) endEditing();
   }, [page, endEditing]);
@@ -713,15 +987,21 @@ export default function GoLiveScreen({navigation}) {
   // already selected: there is only one thing the mode could be about, and a
   // panel of spent buttons asking the operator to tap the board they just came
   // here for is a step that exists only because the code did not look. With
-  // several, the choice is real and the hint asks for it.
-  const beginEditing = useCallback(() => {
+  // several, the choice is real and the hint asks for it — unless the caller
+  // already knows which instance (an add from the library), in which case that
+  // one is selected regardless of how many are already on the stack.
+  const beginEditing = useCallback((instanceId) => {
     setEditing(true);
     // The PRO strip is manual CAMERA control and it lives in the panel edit
     // mode takes over. Closed rather than hidden: its own button goes with the
     // rail, so a strip left open would be a tier of controls in the panel with
     // nothing on screen able to dismiss it.
     setProOpen(false);
-    setPlacing(p => p ?? (pickedOverlays.length === 1 ? pickedOverlays[0].instanceId : null));
+    setPlacing(p =>
+      instanceId
+        || p
+        || (pickedOverlays.length === 1 ? pickedOverlays[0].instanceId : null),
+    );
   }, [pickedOverlays]);
   const toggleEdit = useCallback(() => {
     if (editing) endEditing();
@@ -806,14 +1086,237 @@ export default function GoLiveScreen({navigation}) {
   const [pagerMoving, setPagerMoving] = useState(false);
   const blurMounted = pagerMoving || page !== PAGE_LIVE;
 
-  const goToPage = useCallback(
-    i => {
-      if (!pageW) return;
-      setPagerMoving(true);
-      setPage(i);
-      pagerRef.current?.scrollTo({x: i * pageW, animated: true});
+  // The overlay catalog is a wall of SVG parses. It must not mount on the
+  // camera tab — that is a live feed the phone is already capturing — and it
+  // stays mounted once visited so returning to it does not re-parse. Armed on
+  // the first move toward Overlays (offset left of LIVE), not on settle, so
+  // the pane is not empty while the finger is still on it.
+  const overlaysArmedRef = useRef(false);
+  const [overlaysArmed, setOverlaysArmed] = useState(false);
+  const armOverlays = useCallback(() => {
+    if (overlaysArmedRef.current) return;
+    overlaysArmedRef.current = true;
+    setOverlaysArmed(true);
+  }, []);
+
+  // ── "Swipe to overlays" coach mark ──────────────────────────────────────
+  //
+  // The overlays pane sits to the LEFT of the viewfinder, and a new operator
+  // has no reason to know a horizontal pager is even here — the Overlays
+  // button is a 38pt glyph and a swipe is invisible until you do it. So each
+  // time the camera comes up, the pager itself peeks that pane a little way
+  // on, holds with a curved arrow, and returns.
+  //
+  // ONCE PER FOCUS, not in a loop: a swipe across to Overlays and back must
+  // not play it again on the same visit, and leaving the tab resets it so
+  // the next time they open Camera they get the reminder.
+  //
+  // PAGING HAS TO COME OFF for the hold. A paged ScrollView given a
+  // non-page offset snaps to the nearest page the moment the animation
+  // ends, which would make the peek bounce back before anyone read it.
+  // User input re-enables paging immediately (setNativeProps, so it lands
+  // on the same gesture that took over) and the snap is theirs again.
+  //
+  // THE CATALOG STAYS CHROME-ONLY. Peeking arms OverlayPicker so a column
+  // of tiles is what peeks, but `ready` stays false while the pager is
+  // moving, so this does not pay the SVG parse the camera tab is built
+  // not to pay.
+  const swipeHintOpacity = useRef(new Animated.Value(0)).current;
+  const swipeHintNudge = useRef(new Animated.Value(0)).current;
+  const [swipeHint, setSwipeHint] = useState(false);
+  const [pagerPaging, setPagerPaging] = useState(true);
+  const hintingRef = useRef(false);
+  const swipeHintGen = useRef(0);
+  const swipeHintPlayedThisFocusRef = useRef(false);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const pageWRef = useRef(pageW);
+  pageWRef.current = pageW;
+
+  const finishSwipeHint = useCallback(
+    mode => {
+      swipeHintGen.current += 1;
+      const wasHinting = hintingRef.current;
+      hintingRef.current = false;
+      if (mode === 'interact') swipeHintPlayedThisFocusRef.current = true;
+      if (!wasHinting) return;
+      setSwipeHint(false);
+      swipeHintOpacity.setValue(0);
+      swipeHintNudge.stopAnimation();
+      swipeHintNudge.setValue(0);
+      setPagerPaging(true);
+      pagerRef.current?.setNativeProps({pagingEnabled: true});
+      if (mode === 'abort') {
+        const w = pageWRef.current;
+        if (w) {
+          pagerRef.current?.scrollTo({x: PAGE_LIVE * w, animated: false});
+          scrollX.setValue(PAGE_LIVE * w);
+        }
+        setPagerMoving(false);
+      }
     },
-    [pageW],
+    [scrollX, swipeHintNudge, swipeHintOpacity],
+  );
+
+  const goToPage = useCallback(
+    (i, animated = true) => {
+      if (!pageW) return;
+      finishSwipeHint('interact');
+      if (i === PAGE_OVERLAYS) armOverlays();
+      setPage(i);
+      pagerRef.current?.scrollTo({x: i * pageW, animated});
+      if (animated) {
+        setPagerMoving(true);
+      } else {
+        scrollX.setValue(i * pageW);
+        setPagerMoving(false);
+      }
+    },
+    [pageW, armOverlays, scrollX, finishSwipeHint],
+  );
+
+  // Toggling pagingEnabled can reset contentOffset. Snap to LIVE before paint,
+  // then start the peek, so a reset never flashes the overlays page.
+  useLayoutEffect(() => {
+    if (pagerPaging || !hintingRef.current) return undefined;
+    const w = pageWRef.current;
+    if (!w) return undefined;
+    const liveX = PAGE_LIVE * w;
+    pagerRef.current?.scrollTo({x: liveX, animated: false});
+    const id = requestAnimationFrame(() => {
+      if (!hintingRef.current) return;
+      pagerRef.current?.scrollTo({x: liveX - SWIPE_HINT_PEEK(w), animated: true});
+    });
+    return () => cancelAnimationFrame(id);
+  }, [pagerPaging]);
+
+  useEffect(() => {
+    if (!isFocused) swipeHintPlayedThisFocusRef.current = false;
+  }, [isFocused]);
+
+  useEffect(() => {
+    if (!isFocused || !positioned || !panesReady || !cameraReady || !pageW) return undefined;
+    if (editing || page !== PAGE_LIVE || cameraDenied || holdNotice) return undefined;
+    if (swipeHintPlayedThisFocusRef.current) return undefined;
+
+    let cancelled = false;
+    const gen = ++swipeHintGen.current;
+    const timers = [];
+    const wait = ms =>
+      new Promise(resolve => {
+        timers.push(setTimeout(resolve, ms));
+      });
+
+    (async () => {
+      await wait(SWIPE_HINT_SETTLE_MS);
+      if (cancelled || gen !== swipeHintGen.current) return;
+
+      // Mount the picker before the peek so a column of tiles is what slides
+      // on, not an empty pane. Chrome only — see the note above.
+      armOverlays();
+      await wait(120);
+      if (cancelled || gen !== swipeHintGen.current) return;
+
+      const liveX = PAGE_LIVE * pageW;
+      hintingRef.current = true;
+      swipeHintPlayedThisFocusRef.current = true;
+      setPagerPaging(false);
+      pagerRef.current?.setNativeProps({pagingEnabled: false});
+      setPagerMoving(true);
+      setSwipeHint(true);
+      Animated.timing(swipeHintOpacity, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+        isInteraction: false,
+      }).start();
+
+      await wait(SWIPE_HINT_PEEK_MS);
+      if (cancelled || gen !== swipeHintGen.current) return;
+      await wait(SWIPE_HINT_HOLD_MS);
+      if (cancelled || gen !== swipeHintGen.current) return;
+
+      pagerRef.current?.scrollTo({x: liveX, animated: true});
+      Animated.timing(swipeHintOpacity, {
+        toValue: 0,
+        duration: 240,
+        useNativeDriver: true,
+        isInteraction: false,
+      }).start();
+      await wait(SWIPE_HINT_RETURN_MS);
+      if (cancelled || gen !== swipeHintGen.current) return;
+
+      hintingRef.current = false;
+      setSwipeHint(false);
+      setPagerPaging(true);
+      pagerRef.current?.setNativeProps({pagingEnabled: true});
+      setPagerMoving(false);
+    })();
+
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      if (hintingRef.current && pageRef.current === PAGE_LIVE) {
+        finishSwipeHint('abort');
+      } else if (hintingRef.current) {
+        finishSwipeHint('interact');
+      } else {
+        swipeHintGen.current += 1;
+      }
+    };
+  }, [
+    isFocused,
+    positioned,
+    panesReady,
+    cameraReady,
+    pageW,
+    editing,
+    page,
+    cameraDenied,
+    holdNotice,
+    armOverlays,
+    finishSwipeHint,
+    swipeHintOpacity,
+  ]);
+
+  useEffect(() => {
+    if (!swipeHint) return undefined;
+    swipeHintNudge.setValue(0);
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(swipeHintNudge, {
+          toValue: -10,
+          duration: 650,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+          isInteraction: false,
+        }),
+        Animated.timing(swipeHintNudge, {
+          toValue: 0,
+          duration: 650,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+          isInteraction: false,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [swipeHint, swipeHintNudge]);
+
+  // Tap-to-add on the library is "put this on the shot", so it turns the page
+  // AND opens placement on the instance that was just created. Instant, not a
+  // swipe: edit mode locks the pager, and an in-flight page animation would
+  // lose to that. Remove stays on the grid — that tap is taking something
+  // off, not placing it.
+  const handleAddOverlay = useCallback(
+    catalogId => {
+      const instanceId = addOverlay(catalogId);
+      if (!instanceId) return;
+      beginEditing(instanceId);
+      goToPage(PAGE_LIVE, false);
+    },
+    [addOverlay, beginEditing, goToPage],
   );
 
   // The side panes ride on a blurred, dimmed copy of the live feed. Opacity is
@@ -844,13 +1347,57 @@ export default function GoLiveScreen({navigation}) {
   const lengthValue = scoring[lengthKey] ?? formatValue(sport, scoring, lengthKey) ?? 2;
   const patchScoring = useCallback(p => setScoring(prev => ({...prev, ...p})), []);
 
-  // Sample score for the overlay pane's layer previews. Nothing is being scored
-  // yet, so the boards render the sport's own placeholder frame — the same
-  // helper the Streams list and the stream hub use, which is what keeps a
-  // preview's score boxes honest to the sport (scoring/index.js#scoreCells).
+  // Preview scoring on the Camera tab. The buttons sit in the frosted panel
+  // above the tabs — operator chrome, never captured, never burned into the
+  // stream. Tapping them updates the overlay on the viewfinder so the board
+  // on screen matches the control the operator just pressed. The live screen
+  // starts its own match at 0–0; this is a rehearsal, not the broadcast.
+  const scoreOverrides = useMemo(
+    () => scoringOverrides({scoringConfig: Object.keys(scoring).length ? scoring : null}, sport),
+    [sport, scoring],
+  );
+  const sportMeta = getSport(sport);
+  const isRally = sportMeta.currentField === 'points';
+  const {
+    state: previewScore,
+    display: previewDisplay,
+    board: previewBoard,
+    awardPoint,
+    removeLastPointFor,
+    canRemovePoint,
+    undo: undoPreviewScore,
+    redo: redoPreviewScore,
+    canUndo: canUndoPreview,
+    canRedo: canRedoPreview,
+    reset: resetPreviewScore,
+  } = useMatchScore({sport, ...scoreOverrides});
+  useEffect(() => {
+    resetPreviewScore();
+  }, [sport, scoreOverrides, resetPreviewScore]);
+
   const overlayPreviewContext = useMemo(
-    () => ({sport, ...sampleScoreContext(sport), teamA: 'TEAM A', teamB: 'TEAM B'}),
-    [sport],
+    () => ({
+      sport,
+      board: previewBoard,
+      display: previewDisplay,
+      score: previewScore,
+      teamA: 'TEAM A',
+      teamB: 'TEAM B',
+    }),
+    [sport, previewBoard, previewDisplay, previewScore],
+  );
+
+  const pickerHeader = useMemo(
+    () => (
+      <View style={styles.pickerHead}>
+        <Text style={styles.paneTitle}>Overlays</Text>
+        <Text style={styles.paneSub}>
+          Tap to add or remove. Everything you pick is burned into the
+          broadcast from the first frame.
+        </Text>
+      </View>
+    ),
+    [],
   );
 
   // The docked inspector's size ceiling. It reads the SAME measurements the
@@ -901,17 +1448,6 @@ export default function GoLiveScreen({navigation}) {
   // jumps 90° reads as a glitch while one that swings reads as the UI keeping
   // up. Native-driven, so it costs nothing on the preview.
   const glyphRot = useAnimatedRotation(glyphRotation);
-
-  // WHAT A SIDEWAYS HOLD DOES CHANGE: the bottom panel's arrangement.
-  //
-  // The window stays portrait (the rule above), but a phone held in landscape
-  // is being used to frame a wide shot on a tall screen, and the panel that
-  // was a comfortable three tiers in the hand is now a slab across the most
-  // useful part of the frame. So while the hold is sideways the panel goes
-  // TWO-COLUMN — the status line and the fact chips on the left, the broadcast
-  // card on the right — and the primary drops its word for an upright glyph.
-  // Nothing moves side to side and nothing rotates: the button stays where the
-  // thumb left it, it just stops being 190pt of horizontal text.
 
   // ── Camera lifecycle ────────────────────────────────────────────────────
   // Live preview while this tab is focused; handed back when it isn't, so the
@@ -1127,6 +1663,14 @@ export default function GoLiveScreen({navigation}) {
 
   const configured = !!destination;
   const checking = destinations === undefined;
+  // Dest logos live IN the tab bar. Offer them only on the live viewfinder
+  // once we know nothing is connected — showing them then collapsing after
+  // the dest check would flash a strip on every visit that already has one.
+  const destStripOpen =
+    isFocused && !checking && !configured && !editing && page === PAGE_LIVE;
+  // Always on: the scoring strip lives here (operator chrome above the tabs),
+  // and GO LIVE / the inspector join it when they have something to say.
+  const showLivePanel = true;
 
   // One caption under the broadcast title: where it goes and how it's shared.
   const privacyLabel =
@@ -1150,53 +1694,6 @@ export default function GoLiveScreen({navigation}) {
     : destination.account?.name
     ? `${destination.platform.label} · ${destination.account.name}`
     : destination.platform.label;
-
-  // ── The pre-flight summary, split into its own fields ────────────────────
-  // `destCaption` above is one line for places that only have room for one (the
-  // Settings pane row, accessibility labels). The armed card has room to
-  // separate WHERE from WHO, so it does: the platform is the headline and the
-  // account, privacy or schedule is the detail under it. Reading "YouTube" and
-  // "Ahmed Faiyaz · Public" as two facts is the difference between checking a
-  // destination and skimming a string.
-  const platformLabel = configured ? destination.platform.label : 'No destination';
-  const destDetail = checking
-    ? 'Checking destinations…'
-    : !configured
-    ? 'Tap to connect one'
-    : isYouTube && ytSelectedBroadcast
-    ? `${ytSelectedBroadcast.title || 'Scheduled broadcast'} · Scheduled`
-    : [destination.account?.name, isYouTube ? privacyLabel : null]
-        .filter(Boolean)
-        .join(' · ') || 'Connected';
-
-  // The facts worth checking before the second tap, each opening the thing that
-  // owns it. Ordered by what it COSTS to get wrong: the encode goes out as it
-  // is set, the graphics are burned in and cannot be taken back, the match
-  // format decides how the scoreboard behaves for the next hour. Recording is
-  // last and only when on — it is an exception, not a setting.
-  const preflightFacts = useMemo(() => {
-    const facts = [
-      {key: 'quality', label: `${resLabel} · ${fps}fps`, to: PAGE_SETTINGS},
-      {key: 'format', label: ORIENTATION_META[orientation].ratio, to: PAGE_SETTINGS},
-      {
-        key: 'match',
-        label: `${SPORTS[sport]?.label} · Best of ${lengthValue * 2 - 1}`,
-        to: PAGE_SETTINGS,
-      },
-      {
-        key: 'overlays',
-        label: pickedOverlays.length
-          ? `${pickedOverlays.length} overlay${pickedOverlays.length === 1 ? '' : 's'}`
-          : 'No overlays',
-        // Stated even at zero: "I meant to add the scoreboard" is a thing you
-        // want to notice BEFORE the broadcast, not from the archive afterwards.
-        muted: pickedOverlays.length === 0,
-        to: PAGE_OVERLAYS,
-      },
-    ];
-    if (recordLocally) facts.push({key: 'rec', label: 'Saving a copy', to: PAGE_SETTINGS});
-    return facts;
-  }, [resLabel, fps, orientation, sport, lengthValue, pickedOverlays.length, recordLocally]);
 
   // NOTE: this screen used to draw a BROADCAST FRAME GUIDE — corner ticks, a
   // thirds grid and a "16:9 · 1080p" tag marking the exact region of the sensor
@@ -1272,6 +1769,87 @@ export default function GoLiveScreen({navigation}) {
     });
     setSheet(null);
   }, []);
+
+  const applyReadyDestination = useCallback(async preferId => {
+    const ready = await listReadyDestinations(preferId);
+    setDestinations(ready);
+    const chosen =
+      (preferId && ready.find(d => d.platform.id === preferId)) || ready[0] || null;
+    if (chosen) pickDestination(chosen);
+    else setDestination(null);
+    if (ready.some(d => d.platform.id === 'youtube')) prewarmYouTube();
+  }, [pickDestination]);
+
+  const connectPlatform = useCallback(
+    async p => {
+      if (connectingId) return;
+      // Key/URL destinations need a form; OAuth starts the account flow here.
+      if (!p.oauth) {
+        setConfigPlatform(p);
+        setConfigOpen(true);
+        return;
+      }
+      setConnectingId(p.id);
+      try {
+        if (p.oauth === 'twitch') await connectTwitch();
+        else if (p.oauth === 'youtube') await connectYouTube();
+        await applyReadyDestination(p.id);
+      } catch (e) {
+        dialog.alert(
+          `${p.label} connect failed`,
+          e?.message || 'Could not connect your account.',
+        );
+      } finally {
+        setConnectingId(null);
+      }
+    },
+    [connectingId, applyReadyDestination],
+  );
+
+  const saveConfigDestination = useCallback(
+    async draft => {
+      const p = configPlatform;
+      setConfigOpen(false);
+      if (!p) return;
+      try {
+        if (p.inputMode === 'urlPlusKey') {
+          await saveCustomRtmp({
+            url: draft.value,
+            key: draft.key,
+            name: draft.name,
+            user: draft.user,
+            pass: draft.pass,
+          });
+        } else {
+          const v = String(draft.value || '').trim();
+          if (v) await saveStreamKey(p.id, v);
+        }
+        await applyReadyDestination(p.id);
+      } catch (e) {
+        dialog.alert('Could not save destination', e?.message || 'Try again.');
+      }
+    },
+    [configPlatform, applyReadyDestination],
+  );
+
+  useEffect(() => {
+    setDestOffer({
+      visible: destStripOpen,
+      connectingId,
+      onPick: connectPlatform,
+    });
+    return () => setDestOffer({visible: false, connectingId: null, onPick: null});
+  }, [destStripOpen, connectingId, connectPlatform, setDestOffer]);
+
+  // When the live panel is gone, staged overlays still have to clear the
+  // docked bar — including the dest strip when it is open.
+  useEffect(() => {
+    if (showLivePanel) return undefined;
+    setPanelH(
+      TAB_BAR_SPACE + insets.bottom + (destStripOpen ? DEST_STRIP_HEIGHT : 0),
+    );
+    return undefined;
+  }, [showLivePanel, destStripOpen, insets.bottom]);
 
   const loadYtSchedules = useCallback(async () => {
     setYtSchedulesLoading(true);
@@ -1493,217 +2071,22 @@ export default function GoLiveScreen({navigation}) {
     });
   }, [navigation, sport, dims, targetBitrate, fps, adaptive, destination, pickedOverlays, scoring]);
 
-  // ── The primary action: ARM, then COMMIT ─────────────────────────────────
-  // `armed` is the review state: the broadcast card is showing and the button
-  // has become a red GO LIVE with a Cancel under it.
-  //
-  // NO auto-timeout. An earlier pass stood the button down after a few seconds,
-  // on the theory that a hot go-live button under the thumb is an accident
-  // waiting to happen. That reasoning stopped applying once arming started
-  // revealing a card the operator is meant to READ — a control that vanishes
-  // mid-sentence is a worse failure than the one it was guarding against, and
-  // the risk is already covered: the trigger is now a distinct red button with
-  // a different word on it, and Cancel sits directly beneath.
-  const [armed, setArmed] = useState(false);
-  const disarm = useCallback(() => setArmed(false), []);
-
-  // ── Arming, as a transition rather than a swap ───────────────────────────
-  // The card and the Cancel are conditionally rendered, so they need a mounted
-  // flag to animate OUT — React would otherwise unmount them the instant the
-  // state flips and there would be nothing left to fade. `armVisible` outlives
-  // `armed` by exactly the length of the exit.
-  //
-  // Rise on entry, no fall on exit: the card slides up into place because it is
-  // arriving from the button that summoned it, and drops straight out because a
-  // dismissal should not linger. Entry is also the slower of the two — you read
-  // what arrives, you do not read what leaves.
-  const armAnim = useRef(new Animated.Value(0)).current;
-  const [armVisible, setArmVisible] = useState(false);
-  const showBroadcastCard = armed || !configured;
-  useEffect(() => {
-    if (showBroadcastCard) setArmVisible(true);
-    Animated.timing(armAnim, {
-      toValue: showBroadcastCard ? 1 : 0,
-      duration: showBroadcastCard ? 220 : 140,
-      useNativeDriver: true,
-      isInteraction: false,
-    }).start(({finished}) => {
-      if (finished && !showBroadcastCard) setArmVisible(false);
-    });
-  }, [showBroadcastCard, armAnim]);
-  // Memoised: `interpolate` builds a new animated NODE on every call, and this
-  // style is handed to two different views on every render of a screen that
-  // re-renders on each device-status poll.
-  const armStyle = useMemo(
-    () => ({
-      opacity: armAnim,
-      transform: [
-        {translateY: armAnim.interpolate({inputRange: [0, 1], outputRange: [12, 0]})},
-      ],
-    }),
-    [armAnim],
-  );
-
-  // The primary springs when it changes state. Not a flourish: READY → GO LIVE
-  // changes the word AND the fill, and a step change of both at once reads as a
-  // different button appearing. The spring says it is the same button, moved.
-  const primaryPop = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    primaryPop.setValue(0.94);
-    Animated.spring(primaryPop, {
-      toValue: 1,
-      useNativeDriver: true,
-      isInteraction: false,
-      speed: 14,
-      bounciness: 9,
-    }).start();
-  }, [armed, primaryPop]);
-
-  // Press feedback, as a squash rather than a dim. This button is white at rest
-  // and red when armed; an opacity fade means something different on each, and
-  // on the white one it barely registers. Scale reads the same on both. Kept as
-  // its own value and composed as a SECOND scale in the transform, so a press
-  // during the state-change spring does not cancel it.
+  // Press feedback, as a squash rather than a dim. Scale reads the same on
+  // the amber destination button and the red GO LIVE.
   const primaryPress = useRef(new Animated.Value(1)).current;
   const pressPrimary = useCallback(
     down =>
       Animated.spring(primaryPress, {
         toValue: down ? 0.95 : 1,
         useNativeDriver: true,
-      isInteraction: false,
+        isInteraction: false,
         speed: 22,
         bounciness: 6,
       }).start(),
     [primaryPress],
   );
-  // ANY change to what is about to go out cancels the arm, along with leaving
-  // the live pane. The confirmation was for the broadcast as it stood when the
-  // button was pressed; if the destination or the encode has moved since, it is
-  // no longer a confirmation of anything. Depends on the destination's IDENTITY
-  // rather than the object, which is re-fetched on every focus and would
-  // otherwise disarm on its own.
-  //
-  // `editing` is in here for a different reason: edit mode takes the panel the
-  // armed card and the Cancel live in, so an arm that survived it would be a
-  // review state with nothing left on screen to review.
-  const destKey = `${destination?.platform?.id ?? ''}:${destination?.account?.name ?? ''}`;
-  useEffect(() => {
-    setArmed(false);
-  }, [page, editing, sport, destKey, formatMode, resLabel, fps, bitrate, adaptive, recordLocally]);
 
-  const handlePrimary = useCallback(() => {
-    if (!configured) {
-      navigation.navigate('StreamDestinations');
-      return;
-    }
-    if (!armed) {
-      impactMedium();
-      setArmed(true);
-      return;
-    }
-    setArmed(false);
-    handleGoLive();
-  }, [configured, armed, navigation, handleGoLive]);
-
-  // READY at rest, GO LIVE once armed. Both the WORD and the COLOUR change,
-  // which is belt and braces on purpose: this is the one control on the screen
-  // whose second press is not undoable.
-  const ctaLabel = preparing
-    ? 'PREPARING…'
-    : !configured
-    ? 'CONNECT'
-    : armed
-    ? 'GO LIVE'
-    : 'READY';
-
-  // ── The panel's pieces ───────────────────────────────────────────────────
-  //
-  // Built once here and PLACED by the two arrangements below, rather than
-  // written twice. They are the same controls either way — a sideways hold
-  // changes where they sit, never what they are or what they say, so a
-  // duplicated tree would only be two things to keep in step.
-  const readinessStrip = (
-    <ReadinessStrip
-      checks={checks}
-      overall={overall}
-      probing={probing}
-      expanded={readinessOpen}
-      onToggle={() => setReadinessOpen(v => !v)}
-      onRecheck={() => {
-        invalidateProbe();
-        runProbe(true);
-      }}
-    />
-  );
-
-  // WHERE — the headline fact, and the one that costs the most to get wrong.
-  // Platform on its own line, account and privacy under it. Tapping opens the
-  // destination sheet.
-  const destinationRow = (
-    <TouchableOpacity
-      activeOpacity={0.8}
-      onPress={() => setSheet('destination')}
-      accessibilityRole="button"
-      accessibilityLabel={`Destination: ${destCaption}. Change`}
-      style={styles.cardHeader}>
-      <View style={[styles.destTile, !configured && !checking && styles.destTileWarn]}>
-        {checking ? (
-          <ActivityIndicator size="small" color="#8A97A5" />
-        ) : configured ? (
-          <PlatformGlyph id={destination.platform.id} size={22} />
-        ) : (
-          <GlobeIcon size={18} color="#F59E0B" />
-        )}
-      </View>
-      <View style={styles.cardHeaderText}>
-        <Text
-          style={[styles.cardTitle, !configured && !checking && styles.cardCaptionWarn]}
-          numberOfLines={1}>
-          {platformLabel}
-        </Text>
-        <Text
-          style={[styles.cardCaption, !configured && !checking && styles.cardCaptionWarn]}
-          numberOfLines={1}>
-          {destDetail}
-        </Text>
-      </View>
-      <ChevronRightIcon size={18} color="#8A97A5" />
-    </TouchableOpacity>
-  );
-
-  // WHAT it will be called.
-  const titleRow = (
-    <TouchableOpacity
-      activeOpacity={0.8}
-      onPress={openTitleSheet}
-      accessibilityRole="button"
-      accessibilityLabel={`Broadcast title: ${shownTitle}. Edit`}
-      style={styles.cardTitleRow}>
-      <Text style={styles.cardBroadcastTitle} numberOfLines={1}>
-        {shownTitle}
-      </Text>
-      <EditIcon size={15} color="#8A97A5" />
-    </TouchableOpacity>
-  );
-
-  // HOW — the rest of the pre-flight, each fact a chip that opens the pane
-  // that owns it. Chips rather than a paragraph because these are scanned, not
-  // read: the operator is checking that nothing has drifted since last time,
-  // and a wrong one has to be findable in a glance.
-  const factChips = preflightFacts.map(f => (
-    <TouchableOpacity
-      key={f.key}
-      activeOpacity={0.75}
-      onPress={() => goToPage(f.to)}
-      accessibilityRole="button"
-      accessibilityLabel={`${f.label}. Change`}
-      style={styles.fact}>
-      <Text style={[styles.factText, f.muted && styles.factTextMuted]} numberOfLines={1}>
-        {f.label}
-      </Text>
-      <ChevronRightIcon size={11} color="#61707F" />
-    </TouchableOpacity>
-  ));
+  const openDestination = useCallback(() => setSheet('destination'), []);
 
   return (
     <View
@@ -1799,7 +2182,7 @@ export default function GoLiveScreen({navigation}) {
         <Animated.ScrollView
           ref={pagerRef}
           horizontal
-          pagingEnabled
+          pagingEnabled={pagerPaging}
           // Fast deceleration is what stops a flick drifting past the snap and
           // settling back — the difference between "pages" and "a scroll view".
           decelerationRate="fast"
@@ -1819,12 +2202,21 @@ export default function GoLiveScreen({navigation}) {
           contentOffset={{x: PAGE_LIVE * pageW, y: 0}}
           style={[StyleSheet.absoluteFill, !positioned && styles.pagerHidden]}
           scrollEventThrottle={16}
-          onScrollBeginDrag={() => setPagerMoving(true)}
+          onScrollBeginDrag={() => {
+            finishSwipeHint('interact');
+            setPagerMoving(true);
+          }}
           onScroll={Animated.event([{nativeEvent: {contentOffset: {x: scrollX}}}], {
             useNativeDriver: true,
-      isInteraction: false,
+            isInteraction: false,
+            listener: e => {
+              if (e.nativeEvent.contentOffset.x < pageW * PAGE_LIVE - 8) armOverlays();
+            },
           })}
           onMomentumScrollEnd={e => {
+            // Programmatic peek also ends in a momentum event. Swallow it or
+            // it would clear `pagerMoving` mid-hold and pop the side-pane blur.
+            if (hintingRef.current) return;
             setPage(Math.round(e.nativeEvent.contentOffset.x / pageW));
             setPagerMoving(false);
           }}>
@@ -1840,21 +2232,18 @@ export default function GoLiveScreen({navigation}) {
           <View style={[styles.pane, {width: pageW}]}>
             {!panesReady ? null : (
             <View style={[styles.paneBody, {paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE + insets.bottom + 10}]}>
+              {overlaysArmed ? (
               <OverlayPicker
                 sport={sport}
                 addedIds={pickedOverlayIds}
-                onAdd={overlayStore.addOverlay}
+                onAdd={handleAddOverlay}
                 onRemove={overlayStore.removeByCatalogId}
-                header={
-                  <View style={styles.pickerHead}>
-                    <Text style={styles.paneTitle}>Overlays</Text>
-                    <Text style={styles.paneSub}>
-                      Tap to add or remove. Everything you pick is burned into the
-                      broadcast from the first frame.
-                    </Text>
-                  </View>
-                }
+                header={pickerHeader}
+                ready={page === PAGE_OVERLAYS && !pagerMoving}
               />
+              ) : (
+                pickerHeader
+              )}
               {/* The way from WHICH to WHERE. Pinned under the grid rather than
                   scrolling with it: it is the step after browsing, and an
                   operator who has just added a board should not have to scroll
@@ -2001,6 +2390,10 @@ export default function GoLiveScreen({navigation}) {
               </Animated.View>
             ) : null}
 
+            {swipeHint ? (
+              <OverlaySwipeHint opacity={swipeHintOpacity} nudge={swipeHintNudge} />
+            ) : null}
+
             {/* ── EDIT MODE CLEARS THE SHOT ────────────────────────────────
                 Everything from here to the control panel is chrome for setting
                 the BROADCAST up — Advanced, the camera rail, and (below) the
@@ -2143,234 +2536,105 @@ export default function GoLiveScreen({navigation}) {
                 the picture running under the controls, which is the whole point
                 of putting them over the camera instead of beside it. Same
                 material as the side panes and the app's sheets — see
-                ui/FrostedPanel.js. */}
+                ui/FrostedPanel.js.
+
+                Unset destinations no longer live here: the tab bar grows and
+                holds the logos. This panel still sits above the tabs so the
+                scoring controls (and GO LIVE / the inspector) stay on the
+                shot as frosted chrome — never burned into the stream. */}
+            {showLivePanel ? (
             <FrostedPanel
               tone="dark"
               // Measured because the staged-overlay frame is fitted ABOVE it —
-              // see `stagedBox`. Its height is not a constant: the card appears
-              // when the button is armed, the PRO strip opens, and the sideways
-              // arrangement is a different shape altogether.
+              // see `stagedBox`. Height grows only when the PRO strip opens or
+              // edit mode docks the inspector.
               onLayout={e => setPanelH(e.nativeEvent.layout.height)}
               style={[
                 styles.bottom,
-                sideways && styles.bottomLand,
-                // The tab bar FLOATS (absolutely positioned pill), so unlike the old
-                // docked bar it reserves no layout space — `bottom: 0` now means the
-                // true screen edge, and the pill would sit on top of the GO LIVE
-                // button. Reserve its footprint here instead.
-                {paddingBottom: TAB_BAR_SPACE + Math.max(insets.bottom, 10)},
+                {
+                  paddingBottom:
+                    keyboardH > 0
+                      ? keyboardH + 8
+                      : TAB_BAR_SPACE +
+                        Math.max(insets.bottom, 10) +
+                        12 +
+                        (destStripOpen ? DEST_STRIP_HEIGHT : 0),
+                },
               ]}>
               {proOpen ? <CameraProStrip key={cameraGen} caps={caps} /> : null}
 
-              {/* The broadcast card — WHO and WHERE, shown only once the button
-                  is armed (or when there is no destination yet and it has to
-                  say so). Prism does the same, and it is the right call: at rest
-                  the middle pane is a viewfinder and a button, and the card
-                  appears exactly at the moment it becomes the thing you must
-                  check — "am I about to publish this, there?". The Settings
-                  pane's Broadcast group states the same facts for anyone who
-                  wants them without arming.
+              {/* Compact live bar. Overlays and Settings are a swipe away (and
+                  the page dots), so this strip is only WHERE it goes and the
+                  trigger — a short bar so the shot and any placed graphics stay
+                  visible above it.
 
-                  TWO ARRANGEMENTS, one set of controls. Held upright the panel
-                  stacks — status line, then card, then button — because a
-                  portrait phone has height to spend and reading down a column
-                  is how the check is made. Held SIDEWAYS the same panel would
-                  be four stacked tiers across the middle of a wide shot, so it
-                  goes two-column instead: the facts (status + chips) on the
-                  left, the card (where + what) on the right, which is roughly
-                  half the height for the same information.
-
-                  NONE OF IT IN EDIT MODE. The panel has one subject at a time,
-                  and in edit mode that subject is the selected graphic — see
-                  the inspector at the end of this panel. */}
-              {editing ? null : sideways ? (
-                <View style={styles.landTop}>
-                  <View style={styles.landCol}>
-                    {readinessStrip}
-                    {armVisible ? (
-                      <Animated.View style={[styles.landFacts, armStyle]}>
-                        {factChips}
-                      </Animated.View>
-                    ) : null}
-                  </View>
-                  {armVisible ? (
-                    <Animated.View style={[styles.card, styles.landCard, armStyle]}>
-                      {destinationRow}
-                      <View style={styles.cardDivider} />
-                      {titleRow}
-                    </Animated.View>
-                  ) : null}
-                </View>
-              ) : (
-                <>
-                  {readinessStrip}
-                  {armVisible ? (
-                    <Animated.View style={[styles.card, armStyle]}>
-                      {destinationRow}
-                      <View style={styles.cardDivider} />
-                      {titleRow}
-                      <View style={styles.cardDivider} />
-                      <View style={styles.factRow}>{factChips}</View>
-                    </Animated.View>
-                  ) : null}
-                </>
-              )}
-
-              {/* ── The action row ──────────────────────────────────────────
-                  A small centred primary flanked by the two side panes, instead
-                  of one full-width bar. Three things follow from that shape:
-
-                  · the button stops dominating a screen whose subject is the
-                    shot behind it, and the eye lands on the picture first;
-                  · the panes get a VISIBLE way in. They were reachable only by
-                    swiping or by tapping a 6pt page dot, which is a gesture and
-                    a hairline — neither is an affordance;
-                  · the two icons balance the button, so a centred control does
-                    not read as an orphan floating in the middle of the bar.
-
-                  IN EDIT MODE THIS ROW IS THE INSPECTOR INSTEAD. Overlays,
-                  READY and Settings all go: none of them is what the operator
-                  is doing, and leaving a live GO LIVE button under the thumb
-                  that is dragging a scoreboard around is the accident the
-                  arm-then-commit pattern exists to prevent. The way back is the
-                  inspector's own Done — and the lit EDIT button on the rail,
-                  which is where the mode was entered. */}
+                  Set: destination on the left, GO LIVE on the right. Edit mode
+                  takes the whole panel for the inspector, same as before. */}
               {editing ? (
                 <OverlayInspector
                   overlay={overlayStore}
                   selected={placing}
-                  // Which arrangement the buttons edit: turning the phone hands
-                  // them the other one, and neither can disturb the other.
                   orientation={orientation}
-                  // The same ceiling and geometry the pinch works from — see
-                  // `fitFor`.
                   fit={fitFor(placingInst)}
                   onDone={endEditing}
+                  context={overlayPreviewContext}
                   docked
                 />
               ) : (
-                <View style={[styles.actionRow, sideways && styles.actionRowLand]}>
-                  <RoundAction
-                    icon={<LayersIcon size={20} color="#F5F8FB" />}
-                    label="Overlays"
-                    badge={pickedOverlays.length}
-                    glyphRot={glyphRot}
-                    onPress={() => goToPage(PAGE_OVERLAYS)}
+                <>
+                  <PreviewScoreBar
+                    teamA="TEAM A"
+                    teamB="TEAM B"
+                    display={previewDisplay}
+                    score={previewScore}
+                    isRally={isRally}
+                    onAward={awardPoint}
+                    onMinus={removeLastPointFor}
+                    canRemove={canRemovePoint}
+                    onUndo={undoPreviewScore}
+                    canUndo={canUndoPreview}
+                    onRedo={redoPreviewScore}
+                    canRedo={canRedoPreview}
                   />
-
-                  {/* ARM, THEN COMMIT — the Prism Live pattern. Going live is not
-                      undoable (it publishes to a real audience the moment it
-                      connects) and this button sits under the thumb on a screen
-                      you are also using to frame a shot.
-
-                      At rest it is WHITE and says READY: a neutral, quiet state
-                      that claims nothing. The first tap reveals the broadcast card
-                      above — who and where — and turns the button RED with GO
-                      LIVE on it. Red is this app's "you are live" colour, so the
-                      button only wears it while it genuinely is the trigger.
-
-                      No glyph. The word is the whole message at this size, and a
-                      dot beside it competes with the LIVE indicator the broadcast
-                      itself will raise. */}
-                  <Animated.View
-                    style={{transform: [{scale: primaryPop}, {scale: primaryPress}]}}>
+                  {configured ? (
+                <View style={styles.liveBar}>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={openDestination}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Destination: ${destCaption}. Change`}
+                    style={styles.destChip}>
+                    <View style={styles.destChipGlyph}>
+                      <PlatformGlyph id={destination.platform.id} size={20} />
+                    </View>
+                    <Text style={styles.destChipName} numberOfLines={1}>
+                      {destCaption}
+                    </Text>
+                  </TouchableOpacity>
+                  <Animated.View style={{transform: [{scale: primaryPress}]}}>
                     <TouchableOpacity
                       activeOpacity={1}
-                      onPress={handlePrimary}
+                      onPress={handleGoLive}
                       onPressIn={() => pressPrimary(true)}
                       onPressOut={() => pressPrimary(false)}
                       disabled={preparing}
                       accessibilityRole="button"
-                      accessibilityLabel={
-                        !configured
-                          ? 'Connect a destination'
-                          : armed
-                          ? `Go live on ${destName}`
-                          : 'Ready. Tap to review and go live'
-                      }
+                      accessibilityLabel={`Go live on ${destName}`}
                       accessibilityState={{disabled: preparing, busy: preparing}}
-                      style={[
-                        styles.primary,
-                        // Sideways: a square, not a 190pt bar. The word is what
-                        // made it that wide, and the word is the one thing a
-                        // sideways reader cannot use.
-                        sideways && styles.primaryLand,
-                        !configured
-                          ? styles.primarySetup
-                          : armed
-                          ? styles.primaryArmed
-                          : styles.primaryIdle,
-                        preparing && styles.primaryBusy,
-                      ]}>
+                      style={[styles.primary, preparing && styles.primaryBusy]}>
                       {preparing ? (
-                        <ActivityIndicator
-                          size="small"
-                          color={sideways && !armed ? '#0B0E13' : '#FFFFFF'}
-                        />
-                      ) : null}
-                      {/* HELD SIDEWAYS THE WORD BECOMES A GLYPH. A 190pt READY
-                          turned 90° in the reader's head is unreadable in the
-                          time anyone gives it, so the label goes and the state is
-                          carried by the fill alone — white at rest, red armed,
-                          amber when there is no destination — which is what the
-                          eye reads first on this button anyway. The glyph
-                          counter-rotates with the phone like every other one on
-                          the screen, so it lands upright in the operator's hands.
-                          The accessibility label is unchanged: it still says
-                          which state the button is in and what a press does. */}
-                      {sideways ? (
-                        preparing ? null : (
-                          <Animated.View style={glyphRot}>
-                            {configured ? (
-                              <LiveIcon
-                                size={24}
-                                color={armed ? '#FFFFFF' : '#0B0E13'}
-                              />
-                            ) : (
-                              <GlobeIcon size={24} color="#0B0E13" />
-                            )}
-                          </Animated.View>
-                        )
+                        <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
-                        <Text
-                          style={[
-                            styles.primaryText,
-                            armed && !preparing && styles.primaryTextOnDark,
-                          ]}>
-                          {ctaLabel}
-                        </Text>
+                        <Text style={styles.primaryText}>GO LIVE</Text>
                       )}
                     </TouchableOpacity>
                   </Animated.View>
-
-                  {/* SettingsIcon, not SlidersIcon: the Advanced button in the
-                      top corner already owns the sliders glyph, and two different
-                      destinations behind one icon is a lie in the UI. */}
-                  <RoundAction
-                    icon={<SettingsIcon size={20} color="#F5F8FB" />}
-                    label="Settings"
-                    glyphRot={glyphRot}
-                    onPress={() => goToPage(PAGE_SETTINGS)}
-                  />
                 </View>
+                  ) : null}
+                </>
               )}
-
-              {/* The way out, centred under the button and nowhere else. A hot
-                  go-live button with no visible exit is how an accidental
-                  broadcast happens, and burying the exit in a corner is the same
-                  thing with extra steps. */}
-              {!editing && armed && !preparing ? (
-                <Animated.View style={armStyle}>
-                  <TouchableOpacity
-                    onPress={disarm}
-                    accessibilityRole="button"
-                    accessibilityLabel="Cancel"
-                    style={styles.armCancelTap}>
-                    <Text style={styles.armCancel}>Cancel</Text>
-                  </TouchableOpacity>
-                </Animated.View>
-              ) : null}
             </FrostedPanel>
+            ) : null}
           </View>
 
           {/* ── RIGHT: everything about the broadcast that is not the shot ──
@@ -2767,6 +3031,14 @@ export default function GoLiveScreen({navigation}) {
         />
       </ControlSheet>
 
+      <StreamConfigSheet
+        visible={configOpen}
+        platform={configPlatform}
+        initial={{}}
+        onCancel={() => setConfigOpen(false)}
+        onSave={saveConfigDestination}
+      />
+
     </View>
   );
 }
@@ -2851,31 +3123,6 @@ function ReadinessStrip({checks, overall, probing, expanded, onToggle, onRecheck
         </View>
       ) : null}
     </View>
-  );
-}
-
-/**
- * A round icon action flanking the primary button. Sized to the camera rail's
- * buttons rather than to the primary, so the row reads as one big control with
- * two small ones — not as three peers, which is what a matched set would say.
- */
-function RoundAction({icon, label, badge, glyphRot, onPress}) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.8}
-      accessibilityRole="button"
-      accessibilityLabel={badge ? `${label}, ${badge} selected` : label}
-      style={styles.roundAction}>
-      {/* The glyph turns with the phone; the badge does NOT — it is a number,
-          and a number on its side is unreadable. */}
-      <Animated.View style={glyphRot}>{icon}</Animated.View>
-      {badge ? (
-        <View style={styles.roundActionBadge}>
-          <Text style={styles.roundActionBadgeText}>{badge}</Text>
-        </View>
-      ) : null}
-    </TouchableOpacity>
   );
 }
 

@@ -2,8 +2,36 @@ import fs from 'fs';
 import path from 'path';
 import {CATALOG, getCatalogItem, createOverlayInstance} from '../../src/components/overlays/catalog';
 import {groupedColorSlots, resolveOverlayColors} from '../../src/components/overlays/overlayColors';
+import {makeWebOverlay} from '../../src/components/overlays/WebOverlay';
 
 describe('catalog colour wiring (smoke)', () => {
+  test('visible web graphics have a catalog thumb so the grid never parses SVG', () => {
+    const missing = CATALOG.filter(o => !o.hidden && o.kind === 'web' && !o.thumb).map(o => o.id);
+    expect(missing).toEqual([]);
+  });
+
+  test('lazy web arts do not carry derived colours at catalog import', () => {
+    const colourful = CATALOG.find(o => o.id === 'web-colourful');
+    expect(colourful.component.lazy).toBe(true);
+    expect(colourful.thumb).toBeTruthy();
+    expect(colourful.defaultColor).toBeFalsy();
+  });
+
+  test('a thunk is not invoked until the overlay is actually used', () => {
+    let called = 0;
+    const Comp = makeWebOverlay(() => {
+      called += 1;
+      return '<svg viewBox="0 0 10 10"><rect fill="#111111"/></svg>';
+    }, []);
+    expect(Comp.lazy).toBe(true);
+    expect(called).toBe(0);
+    Comp.ensure();
+    expect(called).toBe(1);
+    expect(Comp.colorSlots.defaultColor.c1).toBe('#111111');
+    Comp.ensure();
+    expect(called).toBe(1);
+  });
+
   test('every catalog item resolves without throwing', () => {
     for (const item of CATALOG) {
       expect(() => resolveOverlayColors(item, {customColors: {}})).not.toThrow();
@@ -13,14 +41,15 @@ describe('catalog colour wiring (smoke)', () => {
   // Colour slots are read out of the exported SVG, so they exist for exactly
   // those web entries still rendered by makeWebOverlay. A handful are
   // deliberately swapped for live hand-written components (the tier boards
-  // become WebTierBoard; the watch-along date/time/ticker become live clocks) —
-  // those have no raw XML to read, and get slots only if hand-authored.
+  // become Pickleball boards; the watch-along date/time/ticker become live
+  // clocks) — those have no raw XML to read, and get slots only if hand-authored.
   test('every web art still rendered from exported XML derives colour slots', () => {
-    const fromXml = CATALOG.filter(o => o.id.startsWith('web-') && o.component?.colorSlots);
+    const fromXml = CATALOG.filter(o => o.component?.lazy);
     expect(fromXml.length).toBeGreaterThan(20);
     for (const item of fromXml) {
-      expect(Object.keys(item.defaultColor || {}).length).toBeGreaterThan(0);
-      expect(item.colorLiterals).toBeTruthy();
+      const slots = item.component.colorSlots;
+      expect(Object.keys(slots.defaultColor).length).toBeGreaterThan(0);
+      expect(slots.literals).toBeTruthy();
     }
   });
 
@@ -29,9 +58,13 @@ describe('catalog colour wiring (smoke)', () => {
   // They are now hand-drawn boards carrying the web's twelve semantic slots, so
   // only the live-clock graphics remain without a palette.
   test('the components swapped for live ones are the only web entries without slots', () => {
-    const without = CATALOG.filter(
-      o => o.id.startsWith('web-') && !Object.keys(o.defaultColor || {}).length,
-    ).map(o => o.id);
+    const without = CATALOG.filter(o => {
+      if (!o.id.startsWith('web-')) return false;
+      if (o.component?.lazy) {
+        return !Object.keys(o.component.colorSlots?.defaultColor || {}).length;
+      }
+      return !Object.keys(o.defaultColor || {}).length;
+    }).map(o => o.id);
     expect(without.sort()).toEqual(
       [
         'web-watch-along-date-blue',

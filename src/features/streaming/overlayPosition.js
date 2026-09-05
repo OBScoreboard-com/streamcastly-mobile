@@ -30,6 +30,11 @@ export const MIN_OVERLAY_SCALE = 0.4;
 export const MAX_OVERLAY_SCALE = 2;
 export const DEFAULT_OVERLAY_SCALE = 1;
 
+// How close a layer's centre must be to the frame's middle (as a fraction of
+// that axis) before it snaps. Each axis is independent: a board can lock to
+// the vertical midline, the horizontal one, or both (dead centre).
+export const CENTER_SNAP = 0.035;
+
 /** True when `position` is a dragged {x, y} rather than a named anchor. */
 export function isFreePosition(position) {
   return !!position && typeof position === 'object' && typeof position.x === 'number';
@@ -69,6 +74,27 @@ export function clampFreePosition({x, y}, size) {
     return {x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y))};
   }
   return {x: span(x, size.w), y: span(y, size.h)};
+}
+
+/**
+ * Pull a free position onto the frame's middle when it is close enough.
+ *
+ * `size` is the layer's {w, h} as fractions of the frame — the CENTRE of the
+ * graphic is what snaps, not its corner, so a wide board and a small bug both
+ * lock to the same line. Axes are independent: near the vertical midline snaps
+ * X only, near the horizontal midline snaps Y only, near both is dead centre.
+ *
+ * Returns the input unchanged when there is no size to centre, so callers can
+ * run this unconditionally.
+ */
+export function snapToCenter(position, size) {
+  if (!position || !size) return position;
+  const {w, h} = size;
+  if (!Number.isFinite(w) || !Number.isFinite(h)) return position;
+  let {x, y} = position;
+  if (Math.abs(x + w / 2 - 0.5) <= CENTER_SNAP) x = 0.5 - w / 2;
+  if (Math.abs(y + h / 2 - 0.5) <= CENTER_SNAP) y = 0.5 - h / 2;
+  return {x, y};
 }
 
 /**
@@ -243,13 +269,19 @@ export function commitPlacement({
   const cy = origin.y + size.height / 2 + dy;
   const w = size.width * eff;
   const h = size.height * eff;
+  const sizeFrac = {w: w / frameW, h: h / frameH};
   return {
     scale,
     // Clamped against the layer's own POST-PINCH size, so growing a graphic near
     // an edge pushes it back in rather than pushing it out of the picture.
+    // Snapped to the frame's middle on either axis when close enough, so lining
+    // a graphic up dead-centre is a release, not a pixel chase.
     position: clampFreePosition(
-      {x: (cx - w / 2) / frameW, y: (cy - h / 2) / frameH},
-      {w: w / frameW, h: h / frameH},
+      snapToCenter(
+        {x: (cx - w / 2) / frameW, y: (cy - h / 2) / frameH},
+        sizeFrac,
+      ),
+      sizeFrac,
     ),
   };
 }

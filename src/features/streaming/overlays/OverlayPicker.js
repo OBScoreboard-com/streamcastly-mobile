@@ -1,7 +1,7 @@
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {memo, useCallback, useMemo, useRef, useState} from 'react';
 import {View, Text, FlatList, ScrollView, TouchableOpacity} from 'react-native';
 import {CATALOG, catalogFor, OVERLAY_CATEGORIES} from '../../../components/overlays/catalog';
-import OverlayTile from './OverlayTile';
+import OverlayTile, {useListIdle} from './OverlayTile';
 import styles from './OverlayPicker.styles';
 
 /**
@@ -29,6 +29,8 @@ import styles from './OverlayPicker.styles';
  *   addedIds   catalogIds already in the stack
  *   onAdd / onRemove   (catalogId) => void
  *   header     optional node rendered above the grid, inside the same scroll
+ *   ready      false while the host pager is still moving: tiles paint chrome
+ *              only, so the swipe onto this pane never pays an Image decode
  */
 
 // Only categories that actually hold something get a chip (see the same rule in
@@ -63,8 +65,9 @@ function chunk(arr, n) {
   return out;
 }
 
-export default function OverlayPicker({sport, addedIds = [], onAdd, onRemove, header}) {
+function OverlayPicker({sport, addedIds = [], onAdd, onRemove, header, ready = true}) {
   const [category, setCategory] = useState('all');
+  const {idle, onScrollBeginDrag, onMomentumScrollEnd, onScrollEndDrag} = useListIdle();
 
   const items = useMemo(() => catalogFor({sport, category}), [sport, category]);
 
@@ -130,6 +133,7 @@ export default function OverlayPicker({sport, addedIds = [], onAdd, onRemove, he
               removable
               sport={sport}
               colors={TILE_COLORS}
+              artEnabled={idle && ready}
               onAdd={handleAdd}
               onRemove={handleRemove}
             />
@@ -138,10 +142,10 @@ export default function OverlayPicker({sport, addedIds = [], onAdd, onRemove, he
         </View>
       );
     },
-    [addedSet, sport, handleAdd, handleRemove],
+    [addedSet, sport, idle, ready, handleAdd, handleRemove],
   );
 
-  const listHeader = (
+  const listHeader = useMemo(() => (
     <View style={styles.head}>
       {header}
       <ScrollView
@@ -164,14 +168,14 @@ export default function OverlayPicker({sport, addedIds = [], onAdd, onRemove, he
         })}
       </ScrollView>
     </View>
-  );
+  ), [header, category]);
 
   return (
     <FlatList
       data={listData}
       keyExtractor={entry => entry.key}
       renderItem={renderEntry}
-      extraData={addedSet}
+      extraData={`${idle && ready}:${[...addedSet].join(',')}`}
       ListHeaderComponent={listHeader}
       ListEmptyComponent={
         <Text style={styles.empty}>No overlays for this sport in that category yet.</Text>
@@ -179,8 +183,14 @@ export default function OverlayPicker({sport, addedIds = [], onAdd, onRemove, he
       style={styles.list}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
-      // Each tile is an SVG parse. A small first window is what keeps the swipe
-      // onto this pane at full frame rate; the rest fill in two rows at a time.
+      nestedScrollEnabled
+      keyboardShouldPersistTaps="handled"
+      onScrollBeginDrag={onScrollBeginDrag}
+      onScrollEndDrag={onScrollEndDrag}
+      onMomentumScrollEnd={onMomentumScrollEnd}
+      // Chrome-only first window: art mounts after the list is idle. Keep the
+      // window size stable — shrinking it on a fling unmounts tiles that had
+      // already parsed, so scrolling back paid the cost again.
       initialNumToRender={4}
       maxToRenderPerBatch={2}
       updateCellsBatchingPeriod={50}
@@ -189,3 +199,5 @@ export default function OverlayPicker({sport, addedIds = [], onAdd, onRemove, he
     />
   );
 }
+
+export default memo(OverlayPicker);

@@ -33,6 +33,26 @@ export default StyleSheet.create({
   tickBL: {bottom: 0, left: 0, borderBottomWidth: 2, borderLeftWidth: 2},
   tickBR: {bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2},
 
+  // Rule-of-thirds while placing. Hairline on a camera feed disappears, so these
+  // are a real pixel; the centre pair is the snap target and reads brighter.
+  gridV: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 1,
+    marginLeft: -0.5,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  gridH: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1,
+    marginTop: -0.5,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  gridMid: {backgroundColor: 'rgba(77,171,247,0.7)'},
+
   // The selected layer's outline. Sits exactly on the art's bounds (absolutely
   // filling the same wrapper the gesture moves), so it also shows how big the
   // graphic actually is — several of the web arts carry transparent margin.
@@ -105,4 +125,58 @@ export default StyleSheet.create({
   // The two steppers are a single glyph and carry the row's weight; a labelled
   // button next to them should not shout as loudly.
   hudBtnTextWithIcon: {...type.caption, color: '#C5CFD9', fontWeight: '600'},
+
+  // Fixed so a selection fills this slot rather than growing the docked panel
+  // (and moving the frame). See OverlayInspector.
+  hudEditSlot: {height: 168},
+  hudEditFloat: {maxHeight: 220},
+  hudEditBody: {gap: 10, paddingTop: 2, paddingBottom: 4},
+  hudEmpty: {...type.caption, color: '#8A97A5'},
+  hudField: {gap: 6},
+  hudFieldLabel: {...type.label, color: '#8A97A5'},
+  hudFieldHint: {...type.caption, color: '#8A97A5'},
+  hudChipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
+  hudChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  hudChipOn: {
+    backgroundColor: '#1C7ED6',
+    borderColor: '#1C7ED6',
+  },
+  hudChipText: {...type.caption, color: '#C5CFD9'},
+  hudChipTextOn: {...type.caption, color: '#FFFFFF'},
+  hudNameRow: {flexDirection: 'row', gap: 8},
+  hudImageRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  hudImageThumb: {
+    width: 48,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  hudImageThumbImg: {width: '100%', height: '100%'},
+  hudImageSample: {...type.caption, color: '#8A97A5'},
+  hudImageActions: {flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6},
+  hudInput: {
+    ...type.sub,
+    color: '#F5F8FB',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  hudInputFlex: {flex: 1},
+  hudInputMulti: {minHeight: 64, textAlignVertical: 'top'},
+  hudInputLocked: {opacity: 0.55},
 });

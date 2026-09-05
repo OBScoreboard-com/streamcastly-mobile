@@ -193,9 +193,9 @@ export default StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     // paddingBottom is applied at render — it depends on the safe-area inset
-    // and on the floating tab bar's height (see TAB_BAR_SPACE). It used to be a
+    // and on the docked tab bar's height (see TAB_BAR_SPACE). It used to be a
     // flat 32 here, which only worked while the tab bar occupied layout space.
-    gap: 10,
+    gap: 8,
     // No backgroundColor: <FrostedPanel tone="dark"> supplies the surface. The
     // flat rgba(8,11,15,0.88) that used to sit here read as a black plate laid
     // over the bottom third of the shot.
@@ -261,6 +261,24 @@ export default StyleSheet.create({
     lineHeight: 17,
     marginTop: 4,
   },
+
+  // Swipe coach mark. Left of centre so it sits next to the peeking overlays
+  // column rather than covering it, and on a dark plate because it has to
+  // read over an arbitrary camera image the same way holdNotice does.
+  swipeHint: {
+    position: 'absolute',
+    top: '32%',
+    left: 16,
+    alignItems: 'flex-start',
+    gap: 2,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: 'rgba(9,12,17,0.86)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  swipeHintText: {...type.subStrong, color: '#F5F8FB'},
 
   // Floating corner control over the viewfinder (Advanced setup).
   topBtn: {
@@ -610,96 +628,104 @@ export default StyleSheet.create({
   sheetRowLabelOn: {color: '#F5F8FB'},
   sheetRowSub: {...type.caption, color: '#8A97A5'},
 
-  // Soft rectangle, not a capsule — it's a button, and the pill shape is spent
-  // on the status dot above. Full width: the one primary action on the screen.
-  // ── The action row: [overlays] [ READY ] [settings] ─────────────────────
-  // Centred, with generous space either side of the primary. The gap is what
-  // does the work: too tight and the three read as a segmented control, too
-  // wide and the icons stop belonging to the same row.
-  actionRow: {
+  // ── Live bar: destination + GO LIVE ────────────────────────────────────
+  // One short row so the shot and any placed overlays stay visible above it.
+  // Unset destinations grow the tab bar instead; this row is only for a
+  // connected destination plus GO LIVE.
+  liveBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 22,
-    paddingTop: 2,
+    gap: 10,
   },
-  // Sideways the primary is a square rather than a bar, so the row would bunch
-  // into a 230pt cluster in the middle of the panel. Widening the gap keeps the
-  // three controls as far apart under a sideways grip as they were under an
-  // upright one — the point of the spacing is thumb separation, not symmetry.
-  actionRowLand: {gap: 44},
-  // Bare glyphs, no chrome. They sit on the bottom panel, which already gives
-  // them their contrast, and a ring around each one turns two quiet shortcuts
-  // into two more buttons competing with the primary. This is how the reference
-  // (Prism Live) draws its flanking controls too.
-  roundAction: {
-    width: 46,
-    height: 46,
+  destChip: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  destChipGlyph: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
-  // A circle because it carries a count — one of the few places the pill shape
-  // means something (CLAUDE.md → Shape and depth).
-  roundActionBadge: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    minWidth: 17,
-    height: 17,
-    paddingHorizontal: 4,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#1C7ED6',
-    borderWidth: 1.5,
-    borderColor: '#0B0E13',
-  },
-  roundActionBadgeText: {...type.caption, color: '#FFFFFF', fontWeight: '800'},
+  destChipName: {...type.subStrong, color: '#F5F8FB', flex: 1},
 
-  // Wide, short and centred — the proportions of the reference's Ready button,
-  // which is roughly 40% of the screen. Wide enough to be the obvious thing in
-  // the row, short enough that the viewfinder above it still owns the screen.
-  //
-  // Soft rectangle, NOT the reference's capsule: CLAUDE.md reserves radius 999
-  // for badges, dots and crests, and one exception here would be the start of
-  // everything being a capsule again. It is the single deviation from the
-  // reference and it is one number if you want it back.
+  // Compact GO LIVE. Soft rectangle, not a capsule (CLAUDE.md → Shape).
   primary: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    minWidth: 190,
-    paddingVertical: 16,
-    paddingHorizontal: 28,
-    borderRadius: 16,
+    minWidth: 112,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    backgroundColor: '#E5484D',
   },
-  // HELD SIDEWAYS: a square with a glyph in it. The 190pt minimum existed to
-  // fit the word; with the word gone it would only be dead white space, and a
-  // bar that wide with a single small glyph in the middle reads as a button
-  // that lost its label. Still 60pt on the short side — well over the 44pt
-  // target minimum, and this is the one control that must not be missed.
-  primaryLand: {minWidth: 0, width: 76, height: 60, paddingHorizontal: 0, paddingVertical: 0},
-  // AT REST: white, and it says READY. A neutral state that claims nothing —
-  // the button is not the trigger yet, so it does not wear the trigger colour.
-  primaryIdle: {backgroundColor: '#FFFFFF'},
-  // ARMED: red, and it says GO LIVE. Red on this screen means "you are live",
-  // so the button only takes it at the moment it genuinely is the trigger.
-  primaryArmed: {backgroundColor: '#E5484D'},
-  // Amber, not red: nothing is broken, something is missing.
-  primarySetup: {backgroundColor: '#F59E0B'},
-  // Resolving the ingest is a network round-trip. Dim rather than grey out:
-  // the button is still the thing happening, it just isn't ready yet.
   primaryBusy: {opacity: 0.75},
-  // Dark text is the DEFAULT here, because two of the three states (white,
-  // amber) are light fills. Only the armed red flips it.
-  primaryText: {...type.button, color: '#0B0E13', fontWeight: '700'},
-  primaryTextOnDark: {color: '#FFFFFF'},
+  primaryText: {...type.button, color: '#FFFFFF', fontWeight: '700'},
 
-  // Cancel: centred under the button, on its own line. Plain text, because the
-  // way OUT of an armed state must be unmistakable but must not look like a
-  // second action competing with GO LIVE.
-  armCancelTap: {alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 24},
-  armCancel: {...type.bodyStrong, color: '#C5CFD9'},
-
+  // Operator scoring on the Camera tab. Frosted with the panel, never captured.
+  scoreBar: {},
+  scoreToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  scoreToolbarGrow: {flex: 1},
+  scoreToolBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  scoreToolBtnOff: {opacity: 0.4},
+  scoreTeams: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+    paddingTop: 8,
+  },
+  scoreSide: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    padding: 8,
+    gap: 6,
+  },
+  scoreSideOn: {borderColor: 'rgba(77,171,247,0.55)'},
+  scoreSideHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  scoreName: {...type.caption, color: '#C5CFD9', flex: 1},
+  scorePoint: {...type.numeric, color: '#F5F8FB'},
+  scoreMeta: {...type.caption, color: '#8A97A5'},
+  scoreBtns: {flexDirection: 'row', gap: 8, justifyContent: 'flex-end'},
+  scoreBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scoreBtnOff: {opacity: 0.4},
 });

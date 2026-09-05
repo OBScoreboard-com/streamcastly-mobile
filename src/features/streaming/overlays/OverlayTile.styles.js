@@ -17,6 +17,7 @@ export default StyleSheet.create({
     paddingHorizontal: 8,
     overflow: 'hidden',
   },
+  previewThumb: {width: '100%', height: '100%'},
   previewLabel: {fontSize: 12, fontWeight: '700', textAlign: 'center'},
   previewSub: {fontSize: 10, marginTop: 3, textAlign: 'center'},
   tileFooter: {

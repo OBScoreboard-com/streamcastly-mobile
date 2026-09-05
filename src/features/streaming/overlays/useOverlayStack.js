@@ -1,4 +1,4 @@
-import {useCallback, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 import {createOverlayInstance} from '../../../components/overlays/catalog';
 import {
   clampFreePosition,
@@ -211,30 +211,54 @@ export default function useOverlayStack({initialStack = [], staged = false} = {}
   // Discard staged edits, reverting preview to the on-air program.
   const revert = useCallback(() => setPvw(pgm), [pgm]);
 
-  return {
-    // State
-    stack: pvw, // the editable/preview stack the manager renders
-    program: pgm, // what's on air (=== stack when not staged)
-    staged,
-    dirty: staged && pgm !== pvw,
-    // Mutations
-    addOverlay,
-    removeOverlay,
-    removeByCatalogId,
-    patchInstance,
-    updateFields,
-    toggleVisible,
-    setTheme,
-    setPlacement,
-    setPosition,
-    setFreePosition,
-    setScale,
-    setColors,
-    resetColors,
-    reorder,
-    setStack,
-    // Program control
-    take,
-    revert,
-  };
+  return useMemo(
+    () => ({
+      // State
+      stack: pvw, // the editable/preview stack the manager renders
+      program: pgm, // what's on air (=== stack when not staged)
+      staged,
+      dirty: staged && pgm !== pvw,
+      // Mutations
+      addOverlay,
+      removeOverlay,
+      removeByCatalogId,
+      patchInstance,
+      updateFields,
+      toggleVisible,
+      setTheme,
+      setPlacement,
+      setPosition,
+      setFreePosition,
+      setScale,
+      setColors,
+      resetColors,
+      reorder,
+      setStack,
+      // Program control
+      take,
+      revert,
+    }),
+    [
+      pvw,
+      pgm,
+      staged,
+      addOverlay,
+      removeOverlay,
+      removeByCatalogId,
+      patchInstance,
+      updateFields,
+      toggleVisible,
+      setTheme,
+      setPlacement,
+      setPosition,
+      setFreePosition,
+      setScale,
+      setColors,
+      resetColors,
+      reorder,
+      setStack,
+      take,
+      revert,
+    ],
+  );
 }

@@ -16,6 +16,7 @@ import {templatesForSport} from '../../components/scoreboards';
 import {isImageFlag} from '../../components/scoreboards/FlagMark';
 import {SPORT_LIST, getSport, formatControls, formatValue, sampleScoreContext} from '../streaming/scoring';
 import {COMMON_OVERLAYS, defaultCommonConfig} from '../../components/overlays';
+import {mediaPickerCategory} from '../../components/overlays/catalog';
 import {createTemplate, updateTemplate, getTemplate} from './data';
 import MediaPickerSheet from '../media/MediaPickerSheet';
 import TeamPicker from '../teams/TeamPicker';
@@ -141,6 +142,7 @@ export default function TemplateEditorScreen({route, navigation}) {
   const [teamBColor, setTeamBColor] = useState(null);
   const [logoPicker, setLogoPicker] = useState(null); // 'A' | 'B' | null
   const [flagPicker, setFlagPicker] = useState(null); // 'A' | 'B' | null
+  const [commonImageField, setCommonImageField] = useState(null); // {id, key, category, label}
 
   const [streamPlatform, setStreamPlatform] = useState(null);
   const [streamHandle, setStreamHandle] = useState('');
@@ -764,6 +766,19 @@ export default function TemplateEditorScreen({route, navigation}) {
         onSelect={onPickFlag}
       />
 
+      <MediaPickerSheet
+        visible={commonImageField !== null}
+        onClose={() => setCommonImageField(null)}
+        category={commonImageField ? mediaPickerCategory(commonImageField.category) : undefined}
+        title={commonImageField?.label || 'Choose image'}
+        selectedUrl={
+          commonImageField ? commonConfig[commonImageField.id]?.[commonImageField.key] : null
+        }
+        onSelect={item => {
+          if (commonImageField) setCommonField(commonImageField.id, commonImageField.key, item.url);
+        }}
+      />
+
       <OverlayLibrarySheet
         visible={libraryOpen}
         onClose={() => setLibraryOpen(false)}
@@ -1317,7 +1332,48 @@ export default function TemplateEditorScreen({route, navigation}) {
                         </ChipRow>
                       </>
                     ) : null}
-                    {o.fields.map(f => (
+                    {o.fields.map(f => {
+                      if (f.type === 'image') {
+                        const url = c[f.key] || '';
+                        return (
+                          <View key={f.key}>
+                            <SectionLabel tone="sub">{f.label}</SectionLabel>
+                            <View style={styles.logoRow}>
+                              <View style={[styles.logoPreview, {backgroundColor: t.surfaceMuted, borderColor: t.hairline}]}>
+                                {url ? (
+                                  <Image source={{uri: url}} style={styles.logoImage} resizeMode="contain" />
+                                ) : (
+                                  <Text style={[styles.logoPlaceholder, {color: t.textFaint}]}>None</Text>
+                                )}
+                              </View>
+                              <View style={styles.logoActions}>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  label={url ? 'Replace' : 'Choose'}
+                                  onPress={() =>
+                                    setCommonImageField({
+                                      id: o.id,
+                                      key: f.key,
+                                      category: f.imageCategory,
+                                      label: f.label,
+                                    })
+                                  }
+                                />
+                                {url ? (
+                                  <Button
+                                    variant="danger"
+                                    size="sm"
+                                    label="Remove"
+                                    onPress={() => setCommonField(o.id, f.key, '')}
+                                  />
+                                ) : null}
+                              </View>
+                            </View>
+                          </View>
+                        );
+                      }
+                      return (
                       <View key={f.key}>
                         <SectionLabel tone="sub">{f.label}</SectionLabel>
                         <TextField
@@ -1328,7 +1384,8 @@ export default function TemplateEditorScreen({route, navigation}) {
                           style={f.type === 'multiline' ? styles.multiline : null}
                         />
                       </View>
-                    ))}
+                      );
+                    })}
                   </>
                 ) : null}
               </Card>

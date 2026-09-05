@@ -1,6 +1,12 @@
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef} from 'react';
-import {View, Text, Animated, PanResponder, TouchableOpacity, StyleSheet} from 'react-native';
-import {getCatalogItem} from '../../../components/overlays/catalog';
+import React, {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {View, Text, TextInput, Image, ScrollView, Animated, PanResponder, TouchableOpacity, StyleSheet} from 'react-native';
+import {
+  getCatalogItem,
+  hasLiveTextFields,
+  liveFieldSource,
+  liveFieldValue,
+  mediaPickerCategory,
+} from '../../../components/overlays/catalog';
 import OverlayBoundary from '../../../components/overlays/OverlayBoundary';
 import {
   renderOverlayInstance,
@@ -16,12 +22,14 @@ import {
   fitScale,
   placementOf,
   placementPatch,
+  snapToCenter,
   stepPlacement,
   isFreePosition,
   MAX_OVERLAY_SCALE,
   MIN_OVERLAY_SCALE,
 } from '../overlayPosition';
 import {EyeIcon, EyeOffIcon, LayersIcon, ResetIcon} from '../../../components/ui';
+import MediaPickerSheet from '../../media/MediaPickerSheet';
 import styles from './OverlayPlacementEditor.styles';
 
 /**
@@ -45,12 +53,13 @@ import styles from './OverlayPlacementEditor.styles';
  *
  * WHAT IT DRAWS AND WHEN. The host gives it `box` — the encoded frame's rect on
  * screen, which is NOT the screen's own aspect (see `stagedBox` in
- * GoLiveScreen). While a layer is selected the box gets a hairline and corner
- * ticks; with nothing selected it draws no chrome at all. That split is the
- * whole compromise on a viewfinder: the frame edge is what stops a graphic being
- * placed outside the picture, and it is genuinely needed while dragging — but a
- * permanent box over the shot is exactly the frame guide that was removed from
- * this screen by request. Selection is the moment it earns its place.
+ * GoLiveScreen). While a layer is selected the box gets a hairline, a thirds
+ * grid with emphasised centre lines, and corner ticks; with nothing selected it
+ * draws no chrome at all. That split is the whole compromise on a viewfinder:
+ * the frame edge is what stops a graphic being placed outside the picture, and
+ * the midlines are what a drag snaps to — but a permanent box over the shot is
+ * exactly the frame guide that was removed from this screen by request.
+ * Selection is the moment it earns its place.
  *
  * WHY IT REUSES renderOverlayInstance. The layers are laid out here by exactly
  * the code OverlayStackCanvas uses to build the burned PNG — same widthFrac,
@@ -88,7 +97,7 @@ import styles from './OverlayPlacementEditor.styles';
  *                it to hold its pager still — see PlacementLayer, where the
  *                whole reason is written down.
  */
-export default function OverlayPlacementEditor({
+function OverlayPlacementEditor({
   overlay,
   context = {},
   orientation = ORIENTATION.LANDSCAPE,
@@ -189,6 +198,7 @@ export default function OverlayPlacementEditor({
           {selectedInst ? (
             <>
               <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.frameEdge]} />
+              <PlacementGrid />
               <View pointerEvents="none" style={[styles.tick, styles.tickTL]} />
               <View pointerEvents="none" style={[styles.tick, styles.tickTR]} />
               <View pointerEvents="none" style={[styles.tick, styles.tickBL]} />
@@ -217,12 +227,15 @@ export default function OverlayPlacementEditor({
           // focus and the camera pinch with it — the way out is stated here,
           // next to the thing it closes.
           onDone={() => onSelect?.(null)}
+          context={editorContext}
           style={{bottom: inspectorBottom}}
         />
       ) : null}
     </View>
   );
 }
+
+export default memo(OverlayPlacementEditor);
 
 /**
  * MEASURE ONCE, RESIZE ANYWHERE.
@@ -266,7 +279,8 @@ export function useOverlayScaleCap(frameW, frameH, orientation) {
 }
 
 /**
- * THE CONTROLS FOR THE SELECTED LAYER — size, order, visibility, reset.
+ * THE CONTROLS FOR THE SELECTED LAYER — size, order, visibility, reset, and
+ * the overlay's own text / theme / name fields.
  *
  * Its own component because it has two homes. FLOATED over the shot it is a
  * transient card that comes with a selection and goes with it. DOCKED (`docked`)
@@ -274,7 +288,9 @@ export function useOverlayScaleCap(frameW, frameH, orientation) {
  * then it must render with NO selection too — as a hint with its buttons spent
  * — because the panel's height decides how much of the screen is left for the
  * frame, and a panel that grew when a graphic was tapped would move the picture
- * out from under the finger that had just tapped it.
+ * out from under the finger that had just tapped it. Text fields therefore live
+ * in a FIXED-HEIGHT slot when docked: selecting a layer fills the slot, it
+ * does not grow it.
  *
  * Everything it changes goes through the same store the drag commits to, so
  * there is no apply step and nothing to keep in sync.
@@ -282,6 +298,8 @@ export function useOverlayScaleCap(frameW, frameH, orientation) {
 export function OverlayInspector({
   overlay,
   selected = null,
+  // Live names the bound text fields follow until Custom is switched on.
+  context = {},
   // WHICH ARRANGEMENT it edits. Every layer holds one placement per broadcast
   // shape, so a size or a reset applies to the orientation on screen and leaves
   // the other alone — see overlayPosition#placementOf.
@@ -292,7 +310,7 @@ export function OverlayInspector({
   fit = {cap: MAX_OVERLAY_SCALE},
   onDone,
   doneLabel = 'Done',
-  hint = 'Tap a graphic to move or resize it',
+  hint = 'Tap a graphic to move, resize or edit it',
   docked = false,
   style,
 }) {
@@ -300,6 +318,7 @@ export function OverlayInspector({
   const inst = stack.find(o => o.instanceId === selected) || null;
   const item = inst ? getCatalogItem(inst.catalogId) : null;
   const place = placementOf(inst, orientation, item);
+  const [imageField, setImageField] = useState(null);
 
   // The −/+ stepper. Pinching is the fast way and the one people reach for, but
   // it cannot land on a round number and it is unusable one-handed on a phone
@@ -405,6 +424,43 @@ export function OverlayInspector({
           accessibilityLabel="Reset position and size"
         />
       </View>
+      {/* TEXT / THEME / NAMES. Docked this slot is a FIXED height so tapping a
+          graphic cannot grow the panel and shove the frame out from under the
+          finger that selected it. Floated it sizes to its content, capped. */}
+      {docked || inst ? (
+        <ScrollView
+          style={docked ? styles.hudEditSlot : styles.hudEditFloat}
+          contentContainerStyle={styles.hudEditBody}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}>
+          {inst && item ? (
+            <InspectorFields
+              item={item}
+              inst={inst}
+              overlay={overlay}
+              context={context}
+              onPickImage={setImageField}
+            />
+          ) : (
+            <Text style={styles.hudEmpty}>
+              Select a graphic to change what it says.
+            </Text>
+          )}
+        </ScrollView>
+      ) : null}
+      <MediaPickerSheet
+        visible={imageField !== null}
+        onClose={() => setImageField(null)}
+        category={imageField ? mediaPickerCategory(imageField.category) : undefined}
+        title={imageField?.label}
+        selectedUrl={imageField && inst ? inst.fields?.[imageField.key] : null}
+        onSelect={picked => {
+          if (imageField && inst) {
+            overlay.updateFields(inst.instanceId, {[imageField.key]: picked.url});
+          }
+        }}
+      />
     </View>
   );
 }
@@ -421,6 +477,188 @@ function HudButton({label, icon, onPress, disabled, accessibilityLabel}) {
       {icon}
       <Text style={[styles.hudBtnText, icon && styles.hudBtnTextWithIcon]}>{label}</Text>
     </TouchableOpacity>
+  );
+}
+
+function HudChip({label, active, onPress}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.75}
+      accessibilityRole="button"
+      accessibilityState={{selected: !!active}}
+      style={[styles.hudChip, active && styles.hudChipOn]}>
+      <Text style={[styles.hudChipText, active && styles.hudChipTextOn]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+/**
+ * Per-overlay text, theme, names and image slots — the same fields
+ * OverlayManager offers, restyled for the viewfinder so a tap on the graphic
+ * is enough to edit it. Image slots open the Media Library (flags, crests,
+ * sponsors, player photos) rather than asking for a URL.
+ */
+function InspectorFields({item, inst, overlay, context, onPickImage}) {
+  const {updateFields, setTheme, patchInstance} = overlay;
+  const imageFields = (item.fields || []).filter(f => f.type === 'image');
+  const textFields = (item.fields || []).filter(f => f.type !== 'image');
+  const teamA = context?.teamA;
+  const teamB = context?.teamB;
+  const hasThemes = !!(item.themes && item.themes.length);
+  const hasNames = !!item.configs?.hasCustomTeamNames;
+  const hasAbbr = !!item.configs?.hasAbbreviateTeamNames;
+  const liveText = hasLiveTextFields(item.id);
+
+  if (!textFields.length && !imageFields.length && !hasThemes && !hasNames && !hasAbbr) {
+    return <Text style={styles.hudEmpty}>This graphic has no editable text.</Text>;
+  }
+
+  return (
+    <>
+      {imageFields.map(f => {
+        const url = inst.fields?.[f.key] || '';
+        return (
+          <View key={f.key} style={styles.hudField}>
+            <Text style={styles.hudFieldLabel}>{f.label}</Text>
+            <View style={styles.hudImageRow}>
+              <View style={styles.hudImageThumb}>
+                {url ? (
+                  <Image source={{uri: url}} style={styles.hudImageThumbImg} resizeMode="contain" />
+                ) : (
+                  <Text style={styles.hudImageSample}>None</Text>
+                )}
+              </View>
+              <View style={styles.hudImageActions}>
+                <HudChip
+                  label={url ? 'Replace' : 'Choose'}
+                  onPress={() => onPickImage?.({key: f.key, category: f.imageCategory, label: f.label})}
+                />
+                {url ? (
+                  <HudChip
+                    label="Clear"
+                    onPress={() => updateFields(inst.instanceId, {[f.key]: ''})}
+                  />
+                ) : null}
+              </View>
+            </View>
+          </View>
+        );
+      })}
+      {hasNames ? (
+        <View style={styles.hudField}>
+          <Text style={styles.hudFieldLabel}>Team names</Text>
+          <View style={styles.hudChipRow}>
+            <HudChip
+              label="From match"
+              active={!inst.useCustomTeamNames}
+              onPress={() => patchInstance(inst.instanceId, {useCustomTeamNames: false})}
+            />
+            <HudChip
+              label="Custom"
+              active={!!inst.useCustomTeamNames}
+              onPress={() => patchInstance(inst.instanceId, {useCustomTeamNames: true})}
+            />
+          </View>
+          {inst.useCustomTeamNames && !liveText ? (
+            <View style={styles.hudNameRow}>
+              <TextInput
+                value={String(inst.teamAName ?? '')}
+                placeholder={teamA || 'Team A'}
+                placeholderTextColor="rgba(245,248,251,0.35)"
+                keyboardAppearance="dark"
+                onChangeText={v => patchInstance(inst.instanceId, {teamAName: v})}
+                style={[styles.hudInput, styles.hudInputFlex]}
+              />
+              <TextInput
+                value={String(inst.teamBName ?? '')}
+                placeholder={teamB || 'Team B'}
+                placeholderTextColor="rgba(245,248,251,0.35)"
+                keyboardAppearance="dark"
+                onChangeText={v => patchInstance(inst.instanceId, {teamBName: v})}
+                style={[styles.hudInput, styles.hudInputFlex]}
+              />
+            </View>
+          ) : null}
+          {liveText ? (
+            <Text style={styles.hudFieldHint}>
+              {inst.useCustomTeamNames
+                ? 'Using the text you type below.'
+                : 'Following the match teams — switch to Custom to type your own.'}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {textFields.map(f => {
+        const liveSource = liveFieldSource(item.id, f.key);
+        const liveNow = liveSource ? liveFieldValue(liveSource, teamA, teamB) : null;
+        const locked = !!(liveSource && !inst.useCustomTeamNames);
+        return (
+          <View key={f.key} style={styles.hudField}>
+            <Text style={styles.hudFieldLabel}>{f.label}</Text>
+            <TextInput
+              value={locked ? liveNow ?? '' : String(inst.fields?.[f.key] ?? '')}
+              editable={!locked}
+              placeholder={liveNow ?? String(f.default ?? '')}
+              placeholderTextColor="rgba(245,248,251,0.35)"
+              keyboardAppearance="dark"
+              keyboardType={f.type === 'number' ? 'number-pad' : 'default'}
+              multiline={f.type === 'multiline'}
+              onChangeText={v =>
+                updateFields(inst.instanceId, {
+                  [f.key]: f.type === 'number' ? v.replace(/[^0-9]/g, '') : v,
+                })
+              }
+              style={[
+                styles.hudInput,
+                f.type === 'multiline' && styles.hudInputMulti,
+                locked && styles.hudInputLocked,
+              ]}
+            />
+            {locked ? (
+              <Text style={styles.hudFieldHint}>
+                From the match — set Team names to Custom to edit.
+              </Text>
+            ) : null}
+          </View>
+        );
+      })}
+
+      {hasThemes ? (
+        <View style={styles.hudField}>
+          <Text style={styles.hudFieldLabel}>Theme</Text>
+          <View style={styles.hudChipRow}>
+            {item.themes.map(th => (
+              <HudChip
+                key={th}
+                label={th}
+                active={inst.theme === th}
+                onPress={() => setTheme(inst.instanceId, th)}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {hasAbbr ? (
+        <View style={styles.hudField}>
+          <Text style={styles.hudFieldLabel}>Name length</Text>
+          <View style={styles.hudChipRow}>
+            <HudChip
+              label="Full"
+              active={!inst.abbreviateTeamNames}
+              onPress={() => patchInstance(inst.instanceId, {abbreviateTeamNames: false})}
+            />
+            <HudChip
+              label="Short (3 letters)"
+              active={!!inst.abbreviateTeamNames}
+              onPress={() => patchInstance(inst.instanceId, {abbreviateTeamNames: true})}
+            />
+          </View>
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -451,6 +689,25 @@ function HudButton({label, icon, onPress, disabled, accessibilityLabel}) {
  * it; the way to turn the page is a swipe that starts anywhere else, which is
  * the whole frame minus the art.
  */
+/**
+ * Rule-of-thirds plus emphasised centre lines. Drawn only while a layer is
+ * selected (same moment as the frame edge): a permanent grid over the shot is
+ * chrome, but while placing it is the target a drag snaps onto. The midlines
+ * are brighter so they read as the snap, not as just another third.
+ */
+function PlacementGrid() {
+  return (
+    <>
+      <View pointerEvents="none" style={[styles.gridV, {left: '33.333%'}]} />
+      <View pointerEvents="none" style={[styles.gridV, {left: '66.667%'}]} />
+      <View pointerEvents="none" style={[styles.gridH, {top: '33.333%'}]} />
+      <View pointerEvents="none" style={[styles.gridH, {top: '66.667%'}]} />
+      <View pointerEvents="none" style={[styles.gridV, styles.gridMid, {left: '50%'}]} />
+      <View pointerEvents="none" style={[styles.gridH, styles.gridMid, {top: '50%'}]} />
+    </>
+  );
+}
+
 /**
  * How much of the frame a layer is NOT allowed to use.
  *
@@ -642,6 +899,20 @@ function PlacementLayer({
         };
         g.dx = bound(travel.dx, originX, w, live.current.frameW);
         g.dy = bound(travel.dy, originY, h, live.current.frameH);
+        // Magnetic snap onto the frame's middle, per axis — same window
+        // commitPlacement uses, so what is seen under the finger is what is
+        // stored on release. Convert through fractions so a 16:9 frame and a
+        // 9:16 one both snap at the same visual closeness.
+        const fw = live.current.frameW;
+        const fh = live.current.frameH;
+        if (fw > 0 && fh > 0 && w > 0 && h > 0) {
+          const snapped = snapToCenter(
+            {x: (originX + g.dx) / fw, y: (originY + g.dy) / fh},
+            {w: w / fw, h: h / fh},
+          );
+          g.dx = snapped.x * fw - originX;
+          g.dy = snapped.y * fh - originY;
+        }
         pan.setValue({x: g.dx, y: g.dy});
       },
       onPanResponderRelease: () => finish(true),

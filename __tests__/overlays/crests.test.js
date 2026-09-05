@@ -100,9 +100,9 @@ describe('every art with crest slots is advertised', () => {
       const id = `web-${file.replace(/\.js$/, '')}`;
       const item = CATALOG.find(o => o.id === id);
       // Some arts are no longer rendered from XML (the Pickleball boards are
-      // hand-drawn now); only the ones still in the catalog as web overlays
-      // need the flag.
-      if (item && item.component?.hasCrests && !flagged.has(id)) missing.push(id);
+      // hand-drawn now); only lazy web overlays still in the catalog need the
+      // flag. Do not read `component.hasCrests` — that getter loads the SVG.
+      if (item?.component?.lazy && !flagged.has(id)) missing.push(id);
     }
     expect(missing).toEqual([]);
   });
@@ -111,6 +111,24 @@ describe('every art with crest slots is advertised', () => {
     const titles = CATALOG.filter(o => o.id.startsWith('web-title-fullscreen'));
     expect(titles).toHaveLength(5);
     for (const t of titles) expect(t.hasCrests).toBe(true);
+  });
+
+  test('scoreboards and crested arts expose Media Library image fields', () => {
+    const missing = CATALOG.filter(o => !o.hidden).filter(o => {
+      const wants = o.hasCrests || o.category === 'scoreboard';
+      if (!wants) return false;
+      const keys = new Set((o.fields || []).map(f => f.key));
+      return !(
+        keys.has('crestAOverride') ||
+        keys.has('flagAOverride') ||
+        keys.has('imageA')
+      );
+    }).map(o => o.id);
+    expect(missing).toEqual([]);
+    for (const o of CATALOG.filter(x => !x.hidden && (x.hasCrests || x.category === 'scoreboard'))) {
+      const images = (o.fields || []).filter(f => f.type === 'image');
+      expect(images.length).toBeGreaterThan(0);
+    }
   });
 });
 

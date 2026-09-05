@@ -84,7 +84,7 @@ const DARK = {
   elevated: '#1B232E',
   hairline: 'rgba(255,255,255,0.07)',
   shadow: '#000000',
-  // ── The floating tab bar ──────────────────────────────────────────────
+  // ── The docked tab bar ────────────────────────────────────────────────
   // A FROSTED panel: a real backdrop blur, one scrim for legibility, one quiet
   // edge. It used to be a "liquid glass" object — a sheen gradient, an interior
   // depth gradient, a bright top rim and a lensed selection droplet, all

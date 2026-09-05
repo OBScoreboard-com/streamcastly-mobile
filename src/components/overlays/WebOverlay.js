@@ -219,36 +219,43 @@ export function withOverlayImages(xml) {
  * the overlay instance's `fields`). Each provided value is rendered into its
  * matching <text> node, so the overlay is dynamic, not a static placeholder.
  *
- * The returned component also carries its derived colour slots on
- * `WebOverlay.colorSlots`, which webCatalog folds into the catalog item — the
- * art is raw XML, so the slots have to come from reading it rather than from a
- * hand-authored table. Recolouring arrives as a `colors` prop.
+ * `rawXmlOrLoad` is either the SVG string or a thunk that returns it
+ * (`() => require('…/web/colourful').default`). The thunk is what keeps the
+ * catalog from evaluating ~1.8MB of XML at import — Metro still bundles the
+ * module, but the string is not created until the overlay is actually placed
+ * on a stack. Colour slots are derived on that first load and cached.
+ *
+ * Recolouring arrives as a `colors` prop.
  */
-export function makeWebOverlay(rawXml, fields = []) {
-  // Resolve the art's CSS-style font stacks to bundled PostScript names. Done
-  // LAZILY and once: doing it eagerly would run a regex over every art at
-  // import (~1.8MB of SVG across the catalog) on each cold start, and most
-  // streams use two or three overlays.
-  let xmlCache = null;
-  const art = () => {
-    if (xmlCache === null) xmlCache = withOverlayImages(withOverlayFonts(rawXml));
-    return xmlCache;
-  };
+export function makeWebOverlay(rawXmlOrLoad, fields = []) {
+  const load = typeof rawXmlOrLoad === 'function' ? rawXmlOrLoad : () => rawXmlOrLoad;
+  const lazy = typeof rawXmlOrLoad === 'function';
 
-  // Available width for clamping = most of the art's width (leaves a small
-  // margin so condensed text doesn't kiss the bar edges).
-  const vb =
-    rawXml.match(/viewBox="[\d.-]+\s+[\d.-]+\s+([\d.]+)/) || rawXml.match(/width="([\d.]+)"/);
-  const maxWidth = vb ? parseFloat(vb[1]) * 0.9 : 0;
-  // Full art width — the marquee wraps against the whole frame, not the inset
-  // that static text is clamped to.
-  const viewWidth = vb ? parseFloat(vb[1]) : 0;
-  // Colour slots read the raw art — the font pass never touches colours.
-  const slots = deriveColorSlots(rawXml);
-  const hasCrests = artHasCrests(rawXml);
-  // Shaped like a catalog item so recolorTransform reads the same fields here
-  // as it does for a hand-authored board.
-  const colorItem = {defaultColor: slots.defaultColor, colorLiterals: slots.literals};
+  let loaded = false;
+  let xmlCache = null;
+  let slots = {defaultColor: {}, colorLabels: {}, colorGroups: {}, literals: {}};
+  let hasCrests = false;
+  let maxWidth = 0;
+  let viewWidth = 0;
+  let colorItem = {defaultColor: {}, colorLiterals: {}};
+
+  function ensure() {
+    if (loaded) return xmlCache;
+    const raw = load();
+    const rawXml = typeof raw === 'string' ? raw : raw?.default ?? String(raw ?? '');
+    xmlCache = withOverlayImages(withOverlayFonts(rawXml));
+    const vb =
+      rawXml.match(/viewBox="[\d.-]+\s+[\d.-]+\s+([\d.]+)/) || rawXml.match(/width="([\d.]+)"/);
+    maxWidth = vb ? parseFloat(vb[1]) * 0.9 : 0;
+    viewWidth = vb ? parseFloat(vb[1]) : 0;
+    slots = deriveColorSlots(rawXml);
+    hasCrests = artHasCrests(rawXml);
+    colorItem = {defaultColor: slots.defaultColor, colorLiterals: slots.literals};
+    loaded = true;
+    return xmlCache;
+  }
+
+  const art = () => ensure();
 
   const WebOverlay = function WebOverlay({
     width,
@@ -263,6 +270,7 @@ export function makeWebOverlay(rawXml, fields = []) {
     marqueeFields = null,
     ...props
   }) {
+    ensure();
     const scrollSet = useMemo(
       () => new Set(Array.isArray(marqueeFields) ? marqueeFields : []),
       // Compared by content: the compositor hands back a fresh array each render.
@@ -316,7 +324,23 @@ export function makeWebOverlay(rawXml, fields = []) {
 
     return <SvgArt xml={out} width={width} style={style} />;
   };
-  WebOverlay.colorSlots = slots;
-  WebOverlay.hasCrests = hasCrests;
+  WebOverlay.lazy = lazy;
+  WebOverlay.ensure = ensure;
+  Object.defineProperty(WebOverlay, 'colorSlots', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      ensure();
+      return slots;
+    },
+  });
+  Object.defineProperty(WebOverlay, 'hasCrests', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      ensure();
+      return hasCrests;
+    },
+  });
   return WebOverlay;
 }

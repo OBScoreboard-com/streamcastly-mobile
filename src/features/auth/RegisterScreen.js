@@ -82,7 +82,11 @@ export default function RegisterScreen({ navigation }) {
                     variant="primary"
                     size="lg"
                     label="Back to sign in"
-                    onPress={() => navigation.goBack()}
+                    onPress={() =>
+                      navigation.canGoBack()
+                        ? navigation.goBack()
+                        : navigation.navigate('Login')
+                    }
                     style={styles.cta}
                   />
                 </View>
@@ -110,7 +114,11 @@ export default function RegisterScreen({ navigation }) {
 
                   <TouchableOpacity
                     style={styles.linkBtn}
-                    onPress={() => navigation.goBack()}>
+                    onPress={() =>
+                      navigation.canGoBack()
+                        ? navigation.goBack()
+                        : navigation.navigate('Login')
+                    }>
                     <Text style={[styles.linkText, { color: t.textMuted }]}>
                       Already have an account?{' '}
                       <Text style={[styles.linkStrong, { color: t.accent }]}>

@@ -1,30 +1,39 @@
 import React, {useEffect, useRef} from 'react';
 import {View, StyleSheet, Animated} from 'react-native';
+import StreamingBridge, {STREAM_EVENTS} from './StreamingBridge';
 
 // Compact vertical-bar meter (4 segments) showing mic input level.
-// Segments light up green → yellow → red as level rises. A peak-decay
-// indicator (the brightest lit segment) holds for ~600ms so transients
-// register visually even if level is bouncy.
+// Segments light up green → yellow → red as level rises.
+//
+// THE METER LISTENS ITSELF. Native emits onAudioLevel at ~10 Hz while live,
+// and putting that on the streaming hook re-rendered the whole live screen
+// (two full overlay SVG trees) ten times a second. The Animated.Value is
+// written from the event; this component does not setState on each tick.
 const SEGMENTS = 4;
 const THRESHOLDS = [0.04, 0.18, 0.5, 0.8];
 const COLORS = ['#2E7D32', '#7CB342', '#FFA000', '#D32F2F'];
 
-export default function AudioLevelMeter({level = 0, horizontal = false}) {
-  // Smoothed level via Animated for less jitter than driving setState.
-  const smoothed = useRef(new Animated.Value(0)).current;
-  const peakHoldRef = useRef({value: 0, until: 0});
+export default function AudioLevelMeter({level, horizontal = false}) {
+  const smoothed = useRef(new Animated.Value(level ?? 0)).current;
 
   useEffect(() => {
-    Animated.timing(smoothed, {
-      toValue: level,
-      duration: 80,
-      useNativeDriver: false,
-    }).start();
-    // Track peak hold purely for visual emphasis.
-    const now = Date.now();
-    if (level > peakHoldRef.current.value || now > peakHoldRef.current.until) {
-      peakHoldRef.current = {value: level, until: now + 600};
+    if (level != null) {
+      Animated.timing(smoothed, {
+        toValue: level,
+        duration: 80,
+        useNativeDriver: false,
+      }).start();
+      return undefined;
     }
+    const sub = StreamingBridge.addEventListener(STREAM_EVENTS.AUDIO_LEVEL, data => {
+      const next = Math.max(0, Math.min(1, Number(data?.level) || 0));
+      Animated.timing(smoothed, {
+        toValue: next,
+        duration: 80,
+        useNativeDriver: false,
+      }).start();
+    });
+    return () => sub.remove();
   }, [level, smoothed]);
 
   return (
@@ -34,7 +43,6 @@ export default function AudioLevelMeter({level = 0, horizontal = false}) {
       {Array.from({length: SEGMENTS}).map((_, i) => {
         const threshold = THRESHOLDS[i];
         const color = COLORS[i];
-        // Each segment is either lit or dim based on the current level.
         return (
           <Animated.View
             key={i}

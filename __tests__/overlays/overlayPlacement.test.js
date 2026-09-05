@@ -8,6 +8,7 @@ import {
   placementKey,
   placementOf,
   placementPatch,
+  snapToCenter,
   stepPlacement,
   MAX_OVERLAY_SCALE,
   MIN_OVERLAY_SCALE,
@@ -209,6 +210,35 @@ describe('commitPlacement', () => {
     });
     expect(position.x).toBeCloseTo(1 - (80 * scale) / 400);
     expect(position.y).toBeCloseTo(1 - (40 * scale) / 225);
+  });
+
+  test('a drag that lands near the middle snaps onto it, per axis', () => {
+    // Layer 80×40, centre starts at (140, 70). Frame centre is (200, 112.5).
+    // 55px right / 40px down lands the centre at (195, 110) — inside the snap
+    // window on BOTH axes — so release locks dead centre, not "almost".
+    const {position} = commitPlacement({...layer, ...frame, dx: 55, dy: 40});
+    expect(position.x * 400).toBeCloseTo(200 - 40);
+    expect(position.y * 225).toBeCloseTo(112.5 - 20);
+  });
+});
+
+describe('snapToCenter', () => {
+  const size = {w: 0.2, h: 0.1};
+
+  test('near the vertical midline snaps X only', () => {
+    expect(snapToCenter({x: 0.38, y: 0.2}, size)).toEqual({x: 0.4, y: 0.2});
+  });
+
+  test('near the horizontal midline snaps Y only', () => {
+    expect(snapToCenter({x: 0.1, y: 0.43}, size)).toEqual({x: 0.1, y: 0.45});
+  });
+
+  test('near both midlines is dead centre', () => {
+    expect(snapToCenter({x: 0.38, y: 0.43}, size)).toEqual({x: 0.4, y: 0.45});
+  });
+
+  test('far from either midline is left alone', () => {
+    expect(snapToCenter({x: 0.1, y: 0.2}, size)).toEqual({x: 0.1, y: 0.2});
   });
 });
 

@@ -111,9 +111,26 @@ export function deriveColorSlots(xml) {
  * The colours an instance should render with: the item's defaults with the
  * instance's overrides on top. Port of the web's `resolveOverlayColors` — an
  * instance that has never been recoloured renders the art untouched.
+ *
+ * Lazy web arts do not carry `defaultColor` on the catalog item (deriving it
+ * would parse the SVG at import). Hydrate from `component.colorSlots` the first
+ * time colours are actually needed — inspector, burn-in — and cache on the item.
  */
+export function overlayColorModel(item) {
+  if (!item) return item;
+  if (item.defaultColor && Object.keys(item.defaultColor).length) return item;
+  const slots = item.component?.colorSlots;
+  if (!slots?.defaultColor || !Object.keys(slots.defaultColor).length) return item;
+  item.defaultColor = slots.defaultColor;
+  item.colorLabels = item.colorLabels || slots.colorLabels;
+  item.colorGroups = item.colorGroups || slots.colorGroups;
+  item.colorLiterals = item.colorLiterals || slots.literals;
+  return item;
+}
+
 export function resolveOverlayColors(item, instance) {
-  const defaults = item?.defaultColor;
+  const model = overlayColorModel(item);
+  const defaults = model?.defaultColor;
   const custom = instance?.customColors;
   if (!defaults && !custom) return null;
   if (!custom || Object.keys(custom).length === 0) return defaults ?? null;
@@ -161,14 +178,15 @@ export function stripGroupPrefix(label, groupLabel) {
  */
 export function groupedColorSlots(item, colors, sport) {
   if (!colors || Object.keys(colors).length === 0) return [];
-  const hidden = hiddenColorKeys(item, sport);
-  const labels = item?.colorLabels || {};
+  const model = overlayColorModel(item) || item;
+  const hidden = hiddenColorKeys(model, sport);
+  const labels = model?.colorLabels || {};
   const isAllowed = key => !hidden?.has(key) && colors[key] !== undefined;
 
   const used = new Set();
   const groups = [];
 
-  for (const [groupLabel, keys] of Object.entries(item?.colorGroups || {})) {
+  for (const [groupLabel, keys] of Object.entries(model?.colorGroups || {})) {
     const items = [];
     for (const key of keys) {
       if (!isAllowed(key)) continue;

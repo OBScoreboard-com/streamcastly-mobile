@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Play,
   Pencil,
@@ -104,6 +105,7 @@ export const SwitchCameraIcon = make(SwitchCamera);
 export const BackIcon = make(ArrowLeft);
 export const CheckIcon = make(Check);
 export const ChevronDownIcon = make(ChevronDown);
+export const ChevronLeftIcon = make(ChevronLeft);
 export const ChevronRightIcon = make(ChevronRight);
 export const ChevronUpIcon = make(ChevronUp);
 export const GripIcon = make(GripVertical);

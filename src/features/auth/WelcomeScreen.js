@@ -9,8 +9,9 @@ import styles from './WelcomeScreen.styles';
 
 // Where signing out lands, and where a cold start lands once the funnel has
 // been seen. Two ways in and nothing else on the screen: GET STARTED runs the
-// onboarding funnel — which ends on the signup form with a stream already
-// built — and SIGN IN goes to the form for an account that already exists.
+// onboarding funnel — type, sport, overlays, then Create account so the
+// stream can be saved — and SIGN IN goes to the form for an account that
+// already exists.
 //
 // The logo keeps the size and placement it has on the sign-in screen, so
 // moving between the two reads as one surface rather than two.

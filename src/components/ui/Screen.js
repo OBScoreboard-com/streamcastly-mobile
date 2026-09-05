@@ -13,9 +13,9 @@ import Backdrop from './Backdrop';
 // behind the content (the safe-area padding sits on an inner layer so the
 // glow bleeds under the status bar).
 // Pass `tabBar` for screens hosted inside the bottom-tab navigator. The bar
-// FLOATS over the content, so these screens drop the bottom inset entirely and
-// run full-bleed to the screen edge — the translucent pill is meant to have
-// content passing beneath it.
+// sits over the content, so these screens drop the bottom inset entirely and
+// run full-bleed to the screen edge — the blur is meant to have content
+// passing beneath it.
 //
 // Reserving the bar's height HERE was wrong: it shortened the screen, leaving a
 // band of flat background below the content that read as a separate panel

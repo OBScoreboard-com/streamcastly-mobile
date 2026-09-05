@@ -48,6 +48,8 @@ target 'PadelScoreboard' do
     view_shot_file = "#{Pod::Config.instance.installation_root}/../node_modules/react-native-view-shot/ios/RNViewShot.mm"
     if File.exist?(view_shot_file)
       content = File.read(view_shot_file)
+      content = content.gsub("#import <React/RCTScrollView.h>\n", '')
+      content = content.gsub('[RCTScrollView class]', '[UIScrollView class]')
       content = content.gsub('RCTScrollView* rctScrollView = view;', 'UIScrollView* rctScrollView = (UIScrollView*)view;')
       content = content.gsub('scrollView = rctScrollView.scrollView;', 'scrollView = rctScrollView;')
       File.write(view_shot_file, content)

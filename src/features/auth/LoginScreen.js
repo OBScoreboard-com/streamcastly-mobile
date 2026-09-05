@@ -49,8 +49,8 @@ function friendlyError(err) {
 
 export default function LoginScreen({navigation}) {
   const {signInEmail, signInGoogle} = useAuth();
-  // Creating an account runs the onboarding funnel: it ends on the same signup
-  // form, but the new account arrives with its first stream already built.
+  // Creating an account runs the onboarding funnel: it picks the first stream
+  // (type, sport, overlays), then Register saves it onto the new account.
   const startOnboarding = useStartOnboarding();
   const insets = useSafeAreaInsets();
   const {palette: t} = useTheme();

@@ -41,6 +41,16 @@ export function TikTokMark({size = 26, color = '#FFFFFF'}) {
   );
 }
 
+// Compact tiles for the Camera tab's destination strip. Brand colour on the
+// dark bar, so TikTok is white (its black mark would vanish) and Custom uses
+// the house accent.
+export const DEST_TILES = {
+  youtube: {Mark: YouTubeMark, color: '#FF0000', label: 'YouTube'},
+  twitch: {Mark: TwitchMark, color: '#9146FF', label: 'Twitch'},
+  tiktok: {Mark: TikTokMark, color: '#FFFFFF', label: 'TikTok'},
+  custom: {Mark: LiveIcon, color: '#4DABF7', label: 'RTMP'},
+};
+
 // Per-platform display glyph + the colour it renders in on a dark tile.
 // (TikTok's brand black would vanish on the dark surface, so it shows white.)
 // Scope: YouTube, Twitch, TikTok (+ custom RTMP falls back to a neutral mark).

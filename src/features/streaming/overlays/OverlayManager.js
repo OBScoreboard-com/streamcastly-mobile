@@ -5,6 +5,7 @@ import {
   hasLiveTextFields,
   liveFieldSource,
   liveFieldValue,
+  mediaPickerCategory,
 } from '../../../components/overlays/catalog';
 import OverlayStackCanvas from './OverlayStackCanvas';
 import OverlayColorEditor from './OverlayColorEditor';
@@ -587,7 +588,7 @@ export default function OverlayManager({
                           variant="secondary"
                           size="sm"
                           label={url ? 'Replace' : 'Choose'}
-                          onPress={() => setImageField({key: f.key, category: f.imageCategory || 'crest'})}
+                          onPress={() => setImageField({key: f.key, category: mediaPickerCategory(f.imageCategory)})}
                         />
                         {url ? (
                           // Revert to the bundled sample by clearing the field.
@@ -827,7 +828,8 @@ export default function OverlayManager({
         <MediaPickerSheet
           visible={imageField !== null}
           onClose={() => setImageField(null)}
-          category={imageField?.category || 'crest'}
+          category={imageField?.category}
+          title={imageField ? selectedItem?.fields?.find(f => f.key === imageField.key)?.label : undefined}
           selectedUrl={imageField ? selected?.fields?.[imageField.key] : null}
           onSelect={item => {
             if (imageField && selected) updateFields(selected.instanceId, {[imageField.key]: item.url});

@@ -10,7 +10,7 @@ import {
   InteractionManager,
 } from 'react-native';
 import {CATALOG, catalogFor, getCatalogItem, OVERLAY_CATEGORIES} from '../../../components/overlays/catalog';
-import OverlayTile from './OverlayTile';
+import OverlayTile, {useListIdle} from './OverlayTile';
 import {useTheme} from '../../../theme/ThemeContext';
 import {Chip, ChipRow, TextField} from '../../../components/ui';
 import styles from './OverlayLibrarySheet.styles';
@@ -64,14 +64,13 @@ export default function OverlayLibrarySheet({
   const {palette: t} = useTheme();
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
+  const {idle, onScrollBeginDrag, onMomentumScrollEnd, onScrollEndDrag} = useListIdle();
 
-  // The grid mounts only after the sheet's slide-in has finished. Tiles render
-  // real overlay art — for the web-exported graphics that is a full SVG parse
-  // per tile — and mounting even the first window of them DURING the open
-  // animation stalls the JS thread: the sheet visibly hung mid-slide for a
-  // couple of seconds, then everything was smooth. Deferring costs one frame
-  // of skeleton and buys a 60fps open; the skeleton keeps the layout stable
-  // so the swap doesn't jump.
+  // The grid mounts only after the sheet's slide-in has finished. Even Image
+  // thumbs cost a decode, and mounting a window of them DURING the open
+  // animation still fights the slide. Deferring costs one frame of skeleton
+  // and buys a 60fps open; the skeleton keeps the layout stable so the swap
+  // doesn't jump.
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!visible) {
@@ -178,6 +177,7 @@ export default function OverlayLibrarySheet({
               removable={it.id !== lastBoardId}
               sport={sport}
               colors={tileColors}
+              artEnabled={idle}
               onAdd={handleAdd}
               onRemove={handleRemove}
             />
@@ -186,7 +186,7 @@ export default function OverlayLibrarySheet({
         </View>
       );
     },
-    [addedSet, lastBoardId, sport, t, tileColors, handleAdd, handleRemove],
+    [addedSet, lastBoardId, sport, t, tileColors, idle, handleAdd, handleRemove],
   );
 
   return (
@@ -234,8 +234,8 @@ export default function OverlayLibrarySheet({
               </View>
 
               {!ready ? (
-                // Placeholder grid, plain Views only — nothing here costs an
-                // SVG parse, so the slide-in animates at full rate.
+                // Placeholder grid, plain Views only — nothing here costs a
+                // decode, so the slide-in animates at full rate.
                 <View style={styles.gridContent}>
                   {[0, 1, 2].map(i => (
                     <View key={i} style={styles.row}>
@@ -255,15 +255,16 @@ export default function OverlayLibrarySheet({
                   data={listData}
                   keyExtractor={entry => entry.key}
                   renderItem={renderEntry}
-                  extraData={addedSet}
+                  extraData={`${idle}:${[...addedSet].join(',')}`}
                   style={styles.list}
                   contentContainerStyle={styles.gridContent}
                   showsVerticalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
-                  // Small first window: each tile is an SVG parse, so the
-                  // fewer mounted up front, the sooner first paint lands.
-                  // Batches of 2 rows every 50ms fill the rest without ever
-                  // blocking long enough to drop scroll frames.
+                  onScrollBeginDrag={onScrollBeginDrag}
+                  onScrollEndDrag={onScrollEndDrag}
+                  onMomentumScrollEnd={onMomentumScrollEnd}
+                  // Small first window so first paint lands sooner. Art itself
+                  // waits for the list to be idle (see OverlayTile).
                   initialNumToRender={3}
                   maxToRenderPerBatch={2}
                   updateCellsBatchingPeriod={50}

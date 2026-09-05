@@ -72,7 +72,7 @@ const STATUS_META = {
 };
 
 export default function TemplatesScreen({ navigation }) {
-  // Room at the end of the list so the last row clears the floating tab bar.
+  // Room at the end of the list so the last row clears the docked tab bar.
   const tabBarSpace = useTabBarSpace();
   const { palette: t } = useTheme();
   const [templates, setTemplates] = useState([]);
@@ -330,7 +330,7 @@ export default function TemplatesScreen({ navigation }) {
     <Screen backdrop tabBar>
       <ScreenHeader
         align="left"
-        title="Your Streams"
+        title="Dashboard"
         subtitle="Create a stream, add overlays, go live."
         right={headerRight}
       />

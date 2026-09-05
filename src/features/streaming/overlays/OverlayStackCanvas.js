@@ -1,4 +1,4 @@
-import React, {forwardRef, useMemo} from 'react';
+import React, {forwardRef, memo, useMemo} from 'react';
 import {View, StyleSheet} from 'react-native';
 import {
   getCatalogItem,
@@ -68,7 +68,7 @@ export function usePreviewContext(context, stack) {
   );
 }
 
-const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
+const OverlayStackCanvas = memo(forwardRef(function OverlayStackCanvas(
   {
     stack = [],
     width = 960,
@@ -125,7 +125,9 @@ const OverlayStackCanvas = forwardRef(function OverlayStackCanvas(
       })}
     </View>
   );
-});
+}));
+
+OverlayStackCanvas.displayName = 'OverlayStackCanvas';
 
 // ── placement ───────────────────────────────────────────────────────────────
 //
@@ -277,12 +279,23 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
     showNotice = false,
   } = ctx;
 
+  const resolvedFields = {};
+  for (const f of item.fields || []) {
+    resolvedFields[f.key] = inst.fields && inst.fields[f.key] !== undefined ? inst.fields[f.key] : f.default;
+  }
+  // Per-layer crest/flag from the Media Library wins over the stream's, then
+  // the sport placeholder — same precedence the web arts use for hasCrests.
+  const overA = resolvedFields.crestAOverride || '';
+  const overB = resolvedFields.crestBOverride || '';
+
   // Never-empty rule, matching the web: a board with no crest set falls back to
   // the sport's placeholder crest, so it looks broadcast-complete on add. For
   // every sport this app supports the web's map resolves to Brazil / Spain.
   // Real template/match flags override these.
-  const effFlagA = flagA || getPlaceholderCrest(ctx.sport, 0);
-  const effFlagB = flagB || getPlaceholderCrest(ctx.sport, 1);
+  const effFlagA = overA || flagA || getPlaceholderCrest(ctx.sport, 0);
+  const effFlagB = overB || flagB || getPlaceholderCrest(ctx.sport, 1);
+  const effLogoA = overA || logoA;
+  const effLogoB = overB || logoB;
 
   // Per-overlay name handling (custom names / abbreviation) resolves BEFORE the
   // court swap, so an override always names the team it was typed for.
@@ -315,11 +328,6 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
       : 'B'
     : null;
 
-  const resolvedFields = {};
-  for (const f of item.fields || []) {
-    resolvedFields[f.key] = inst.fields && inst.fields[f.key] !== undefined ? inst.fields[f.key] : f.default;
-  }
-
   return {
     ...(item.props || {}),
     ...resolvedFields,
@@ -349,8 +357,8 @@ function buildScoreboardProps(item, inst, ctx, width, animated) {
     seedB: swap ? seedA : seedB,
     teamAColor: swap ? teamBColor : teamAColor,
     teamBColor: swap ? teamAColor : teamBColor,
-    logoA: swap ? logoB : logoA,
-    logoB: swap ? logoA : logoB,
+    logoA: swap ? effLogoB : effLogoA,
+    logoB: swap ? effLogoA : effLogoB,
     sponsors,
     clock,
     width,

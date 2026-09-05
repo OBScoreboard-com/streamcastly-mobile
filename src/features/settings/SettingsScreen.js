@@ -119,7 +119,7 @@ function ProfileHeader({user, t}) {
 }
 
 export default function SettingsScreen({navigation}) {
-  // Room at the end of the list so the last row clears the floating tab bar.
+  // Room at the end of the list so the last row clears the docked tab bar.
   const tabBarSpace = useTabBarSpace();
   const {user, signOut, deleteAccount} = useAuth();
   const {plan} = useSubscription();
