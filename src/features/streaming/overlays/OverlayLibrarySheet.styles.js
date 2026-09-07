@@ -58,44 +58,10 @@ export default StyleSheet.create({
   },
   sectionCount: {fontSize: 12, fontWeight: '600'},
 
-  tile: {
-    flex: 1,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-  preview: {
-    height: 96,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    overflow: 'hidden',
-  },
-  previewLabel: {fontSize: 12, fontWeight: '700', textAlign: 'center'},
-  previewSub: {fontSize: 10, marginTop: 3, textAlign: 'center'},
-  tileFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  tileName: {flex: 1, fontSize: 13, fontWeight: '700', lineHeight: 16},
-  addPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  addText: {fontSize: 12, fontWeight: '700'},
-
   empty: {paddingVertical: 40, alignItems: 'center'},
   emptyText: {fontSize: 13},
 
-  // Matches a real tile's box (96 preview + ~36 footer) so the skeleton→grid
+  // Matches a real tile's box (108 preview + ~36 name) so the skeleton→grid
   // swap doesn't shift layout.
-  skeletonTile: {flex: 1, height: 132, borderRadius: 14},
+  skeletonTile: {flex: 1, height: 144, borderRadius: 12},
 });

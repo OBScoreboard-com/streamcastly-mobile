@@ -1,41 +1,43 @@
 import {StyleSheet} from 'react-native';
+import {type} from '../../../theme/typography';
 
 // Layout only — every colour is passed in, because this tile is drawn on two
 // very different surfaces (see OverlayTile.js).
 export default StyleSheet.create({
   tile: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 12,
     overflow: 'hidden',
   },
   tileIdle: {borderWidth: 1},
   tileAdded: {borderWidth: 1.5},
   preview: {
-    height: 96,
+    height: 108,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     overflow: 'hidden',
   },
   previewThumb: {width: '100%', height: '100%'},
-  previewLabel: {fontSize: 12, fontWeight: '700', textAlign: 'center'},
-  previewSub: {fontSize: 10, marginTop: 3, textAlign: 'center'},
-  tileFooter: {
-    flexDirection: 'row',
+  previewLabel: {...type.subStrong, textAlign: 'center'},
+  previewSub: {...type.status, marginTop: 4, textAlign: 'center'},
+  check: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 22,
+    height: 22,
+    borderRadius: 999,
+    borderWidth: 1.5,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
   },
-  tileName: {flex: 1, fontSize: 13, fontWeight: '700', lineHeight: 16},
-  addPill: {
+  // Name sits under the art with no divider and no CTA — the whole card is
+  // the control, so a footer pill was competing with the preview for space.
+  meta: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
+    paddingTop: 8,
+    paddingBottom: 10,
   },
-  addText: {fontSize: 12, fontWeight: '700'},
+  tileName: type.subStrong,
 });

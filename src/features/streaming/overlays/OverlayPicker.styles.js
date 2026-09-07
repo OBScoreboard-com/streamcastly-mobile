@@ -8,20 +8,18 @@ export default StyleSheet.create({
   content: {paddingBottom: 20, gap: 12},
   head: {gap: 10, paddingBottom: 2},
 
-  // Category chips. Local rather than the ui/Chip primitive for the same reason
-  // the rest of this screen is unthemed: a themed chip on a light palette would
-  // render a pale pill over a camera image.
-  tabs: {gap: 8, paddingRight: 16},
+  // Category chips. Local rather than the ui/Chip primitive: a themed chip on a
+  // light palette would render a pale pill over a camera image. Quiet fill,
+  // no border — the grid is the page, the tabs should not compete with it.
+  tabs: {gap: 6, paddingRight: 16},
   tab: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'transparent',
   },
-  tabOn: {backgroundColor: 'rgba(28,126,214,0.24)', borderColor: '#4DABF7'},
-  tabText: {...type.caption, color: '#C5CFD9', fontWeight: '700'},
+  tabOn: {backgroundColor: 'rgba(255,255,255,0.12)'},
+  tabText: {...type.caption, color: '#8A97A5'},
   tabTextOn: {color: '#F5F8FB'},
 
   row: {flexDirection: 'row', gap: 12},

@@ -57,24 +57,6 @@ export default StyleSheet.create({
   // explanation would eat the top of every scroll for a sentence that is only
   // read once.
   pickerHead: {gap: 2, paddingBottom: 6},
-  // The step after browsing, pinned under the grid. Full width and accent-
-  // filled because it is the pane's one forward action — everything else here
-  // is a toggle.
-  previewCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 14,
-    marginTop: 10,
-    backgroundColor: '#1C7ED6',
-  },
-  // Dimmed rather than hidden: the button is how you learn placement exists,
-  // and a control that appears only once you have done the right thing cannot
-  // teach you to do it. Its label says what is missing.
-  previewCtaOff: {backgroundColor: 'rgba(255,255,255,0.10)'},
-  previewCtaText: {...type.button, color: '#FFFFFF'},
 
   // ── Settings pane: grouped cards ────────────────────────────────────────
   // A surface, not a divider list. On a BLURRED background a bare divider list
@@ -262,22 +244,25 @@ export default StyleSheet.create({
     marginTop: 4,
   },
 
-  // Swipe coach mark. Left of centre so it sits next to the peeking overlays
-  // column rather than covering it, and on a dark plate because it has to
-  // read over an arbitrary camera image the same way holdNotice does.
+  // Swipe coach mark. A compact pill on the left of the viewfinder, next to
+  // the peeking overlays column. Quiet plate so it reads over an arbitrary
+  // camera image without covering the shot the way a boxed arrow did.
   swipeHint: {
     position: 'absolute',
-    top: '32%',
+    top: '34%',
     left: 16,
-    alignItems: 'flex-start',
-    gap: 2,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: 'rgba(9,12,17,0.86)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingLeft: 10,
+    paddingRight: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(8,11,16,0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.14)',
   },
+  swipeHintKicker: {...type.status, color: '#8A97A5'},
   swipeHintText: {...type.subStrong, color: '#F5F8FB'},
 
   // Floating corner control over the viewfinder (Advanced setup).
@@ -610,6 +595,40 @@ export default StyleSheet.create({
   },
   sportTileLabelOn: {color: '#F5F8FB'},
 
+  // Camera-tab first step: pick a game before the remote and dest strip.
+  // Same caption-over-glyphs shape as "Where are you streaming" so the two
+  // decisions read as a pair once the dest strip appears after the tap.
+  gamePick: {
+    gap: 10,
+    paddingTop: 4,
+    paddingBottom: 2,
+  },
+  gamePickLabel: {
+    ...type.caption,
+    color: '#8A97A5',
+    textAlign: 'center',
+  },
+  gamePickRail: {flexDirection: 'row', gap: 8},
+  gamePickTile: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 14,
+    paddingHorizontal: 2,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  gamePickTileLabel: {
+    ...type.caption,
+    fontSize: 11,
+    lineHeight: 13,
+    color: '#C5CFD9',
+    textAlign: 'center',
+  },
+
   sheetBusyRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
   sheetRow: {
     flexDirection: 'row',
@@ -707,23 +726,56 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
     padding: 8,
-    gap: 6,
+    gap: 8,
   },
-  scoreSideOn: {borderColor: 'rgba(77,171,247,0.55)'},
-  scoreSideHead: {
+  scoreIdentity: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
+    gap: 8,
   },
-  scoreName: {...type.caption, color: '#C5CFD9', flex: 1},
+  scoreCrest: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scoreCrestImg: {width: '100%', height: '100%'},
+  scoreCrestInitial: {...type.subStrong, color: '#C5CFD9'},
+  scoreIdentityText: {flex: 1, minWidth: 0, gap: 1},
+  scoreNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  scoreName: {...type.subStrong, color: '#F5F8FB', flex: 1},
+  scoreNameInput: {
+    ...type.subStrong,
+    color: '#F5F8FB',
+    flex: 1,
+    padding: 0,
+    margin: 0,
+    height: 18,
+  },
+  scoreEditBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
   scorePoint: {...type.numeric, color: '#F5F8FB'},
   scoreMeta: {...type.caption, color: '#8A97A5'},
-  scoreBtns: {flexDirection: 'row', gap: 8, justifyContent: 'flex-end'},
+  scoreBtns: {flexDirection: 'row', gap: 8},
   scoreBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },

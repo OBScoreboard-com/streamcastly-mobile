@@ -429,8 +429,8 @@ export default function StreamDetailScreen({ route, navigation }) {
         sport={sport}
         addedIds={addedIds}
         // Keep the library open so the user can add several overlays in one go;
-        // they dismiss it themselves via Done. The per-tile "Added" pill
-        // confirms each add.
+        // they dismiss it themselves via Done. The check on each tile confirms
+        // each add.
         onAdd={id => addOverlay(id)}
         onRemove={id => removeByCatalogId(id)}
       />

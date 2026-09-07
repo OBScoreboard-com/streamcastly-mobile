@@ -98,6 +98,14 @@ export default StyleSheet.create({
   hudHint: {...type.sub, color: '#8A97A5'},
   // The size readout is the pinch's only feedback once the fingers are off it.
   hudScale: {...type.subStrong, color: '#4DABF7'},
+  hudDelete: {
+    width: 32,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(250,82,82,0.14)',
+  },
   // The way out of a selection. Quiet — it closes a panel, it does not act on
   // the broadcast — but a real target, since it is the ONLY way out.
   hudDone: {

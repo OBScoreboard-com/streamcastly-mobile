@@ -146,9 +146,6 @@ export default function OverlayLibrarySheet({
       textSubtle: t.textSubtle,
       addBg: t.accent,
       addOn: t.accentOn,
-      removeBg: t.surfaceMuted,
-      danger: t.danger,
-      success: t.success,
     }),
     [t],
   );

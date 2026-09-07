@@ -54,9 +54,6 @@ const TILE_COLORS = {
   textSubtle: '#8A97A5',
   addBg: '#1C7ED6',
   addOn: '#FFFFFF',
-  removeBg: 'rgba(255,255,255,0.10)',
-  danger: '#E5484D',
-  success: '#3FB950',
 };
 
 function chunk(arr, n) {

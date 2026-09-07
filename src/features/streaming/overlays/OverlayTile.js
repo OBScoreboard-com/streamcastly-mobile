@@ -2,7 +2,7 @@ import React, {memo, startTransition, useCallback, useEffect, useState} from 're
 import {View, Text, TouchableOpacity, Image} from 'react-native';
 import OverlayBoundary from '../../../components/overlays/OverlayBoundary';
 import ScoreboardPreview from '../../../components/ScoreboardPreview';
-import {PlusIcon, MinusIcon, CheckIcon} from '../../../components/ui';
+import {CheckIcon, CloseIcon} from '../../../components/ui';
 import styles from './OverlayTile.styles';
 
 /**
@@ -21,11 +21,11 @@ import styles from './OverlayTile.styles';
  * still mount the real component.
  *
  * colors: {surface, border, borderActive, previewBg, text, textSubtle,
- *          addBg, addOn, removeBg, danger, success}
+ *          addBg, addOn}
  *
  * artEnabled: the host list flips this false for the length of a scroll so new
- * tiles paint chrome only (name + Add). Once a preview has mounted it stays
- * mounted, so scrolling back over it is free.
+ * tiles paint chrome only (name). Once a preview has mounted it stays mounted,
+ * so scrolling back over it is free.
  */
 
 /**
@@ -157,14 +157,15 @@ const OverlayTile = memo(function OverlayTile({
   onRemove,
   artEnabled = true,
 }) {
-  // The tile is a TOGGLE: tap to add, tap again to remove. An added tile is
-  // outlined in the accent colour so "already in your stack" still reads at a
-  // glance, and the pill says Remove rather than Added — a pill that only
-  // reports state gives no clue that tapping does anything.
+  // The tile is a TOGGLE: tap to add, tap again to remove. Selected is the
+  // accent ring plus an X on the preview — two points of contrast, because
+  // on the viewfinder pane a hairline alone sits on a blurred camera image and
+  // is not reliably visible over an arbitrary shot. The X is the remove
+  // affordance: a check looked like "keep this" rather than "tap to delete".
   //
   // The exception is the LAST scoreboard: every sport stream is meant to keep
-  // one, so that tile stays on the old "Added" state rather than offering a
-  // Remove that would leave the stream with no board.
+  // one, so that tile stays selected rather than offering a remove that would
+  // leave the stream with no board.
   const canRemove = added && removable;
   const toggle = () => {
     if (!added) return onAdd(item.id);
@@ -184,10 +185,6 @@ const OverlayTile = memo(function OverlayTile({
       disabled={added && !canRemove}
       style={[
         styles.tile,
-        // The added state is carried by a second point of contrast as well as
-        // the colour: on the viewfinder pane the accent outline alone sits on a
-        // blurred camera image, where a hairline is not reliably visible over
-        // an arbitrary shot.
         added ? styles.tileAdded : styles.tileIdle,
         {
           backgroundColor: colors.surface,
@@ -202,33 +199,29 @@ const OverlayTile = memo(function OverlayTile({
           enabled={artEnabled}
         />
       </View>
-      <View style={[styles.tileFooter, {borderTopColor: colors.border}]}>
+      {added ? (
+        <View
+          style={[
+            styles.check,
+            {
+              backgroundColor: canRemove ? '#E03131' : colors.addBg,
+              borderColor: colors.surface,
+            },
+          ]}>
+          {canRemove ? (
+            <CloseIcon size={12} color="#FFFFFF" strokeWidth={3} />
+          ) : (
+            <CheckIcon size={12} color={colors.addOn} strokeWidth={3} />
+          )}
+        </View>
+      ) : null}
+      <View style={styles.meta}>
         {/* Two lines, because several web names share a long prefix — the five
             "Title Fullscreen …" cards were indistinguishable on one line, all
             truncating to the same string. */}
         <Text style={[styles.tileName, {color: colors.text}]} numberOfLines={2}>
           {item.name}
         </Text>
-        <View
-          style={[
-            styles.addPill,
-            {backgroundColor: added ? colors.removeBg : colors.addBg},
-          ]}>
-          {!added ? (
-            <PlusIcon size={13} color={colors.addOn} strokeWidth={3} />
-          ) : canRemove ? (
-            <MinusIcon size={13} color={colors.danger} strokeWidth={3} />
-          ) : (
-            <CheckIcon size={13} color={colors.success} strokeWidth={3} />
-          )}
-          <Text
-            style={[
-              styles.addText,
-              {color: !added ? colors.addOn : canRemove ? colors.danger : colors.textSubtle},
-            ]}>
-            {!added ? 'Add' : canRemove ? 'Remove' : 'Added'}
-          </Text>
-        </View>
       </View>
     </TouchableOpacity>
   );

@@ -28,7 +28,7 @@ import {
   MAX_OVERLAY_SCALE,
   MIN_OVERLAY_SCALE,
 } from '../overlayPosition';
-import {EyeIcon, EyeOffIcon, LayersIcon, ResetIcon} from '../../../components/ui';
+import {EyeIcon, EyeOffIcon, LayersIcon, ResetIcon, TrashIcon} from '../../../components/ui';
 import MediaPickerSheet from '../../media/MediaPickerSheet';
 import styles from './OverlayPlacementEditor.styles';
 
@@ -279,8 +279,8 @@ export function useOverlayScaleCap(frameW, frameH, orientation) {
 }
 
 /**
- * THE CONTROLS FOR THE SELECTED LAYER — size, order, visibility, reset, and
- * the overlay's own text / theme / name fields.
+ * THE CONTROLS FOR THE SELECTED LAYER — size, order, visibility, reset,
+ * delete, and the overlay's own text / theme / name fields.
  *
  * Its own component because it has two homes. FLOATED over the shot it is a
  * transient card that comes with a selection and goes with it. DOCKED (`docked`)
@@ -314,7 +314,7 @@ export function OverlayInspector({
   docked = false,
   style,
 }) {
-  const {stack, patchInstance, toggleVisible, reorder} = overlay;
+  const {stack, patchInstance, toggleVisible, reorder, removeOverlay} = overlay;
   const inst = stack.find(o => o.instanceId === selected) || null;
   const item = inst ? getCatalogItem(inst.catalogId) : null;
   const place = placementOf(inst, orientation, item);
@@ -357,6 +357,11 @@ export function OverlayInspector({
     if (from > 0) reorder(from, 0);
   }, [inst, stack, reorder]);
 
+  const deleteSelected = useCallback(() => {
+    if (!inst) return;
+    removeOverlay(inst.instanceId);
+  }, [inst, removeOverlay]);
+
   // Floated, there is nothing to say without a selection. Docked, the slot has
   // to keep its height — see the note above.
   if (!docked && (!inst || !item)) return null;
@@ -371,6 +376,17 @@ export function OverlayInspector({
           {item ? item.name : hint}
         </Text>
         {inst ? <Text style={styles.hudScale}>{Math.round(scale * 100)}%</Text> : null}
+        {inst ? (
+          <TouchableOpacity
+            onPress={deleteSelected}
+            activeOpacity={0.75}
+            hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${item?.name || 'overlay'}`}
+            style={styles.hudDelete}>
+            <TrashIcon size={16} color="#FA5252" />
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity
           onPress={onDone}
           activeOpacity={0.75}

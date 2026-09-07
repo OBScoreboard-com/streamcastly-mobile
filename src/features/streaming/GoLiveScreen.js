@@ -14,6 +14,7 @@ import {
   StyleSheet,
   Switch,
   Keyboard,
+  TextInput,
   useWindowDimensions,
 } from 'react-native';
 import Reanimated, {
@@ -23,7 +24,6 @@ import Reanimated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, {Path} from 'react-native-svg';
 import {BlurView} from '@react-native-community/blur';
 import {
   BottomSheetModal,
@@ -71,6 +71,8 @@ import {connectTwitch} from './twitchLive';
 import {saveStreamKey} from '../../utils/secureStorage';
 import {saveCustomRtmp} from './customRtmp';
 import StreamConfigSheet from './StreamConfigSheet';
+import MediaPickerSheet from '../media/MediaPickerSheet';
+import {getPlaceholderCrest} from '../../assets/placeholder-crests';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {
   SEVERITY,
@@ -95,13 +97,13 @@ import {
   CheckIcon,
   SwitchCameraIcon,
   SlidersIcon,
-  LayersIcon,
   FlashlightIcon,
   SignalIcon,
   MicIcon,
   BatteryIcon,
   ThermometerIcon,
   ChevronRightIcon,
+  ChevronLeftIcon,
   ChevronUpIcon,
   ChevronDownIcon,
   EditIcon,
@@ -116,9 +118,10 @@ import styles from './GoLiveScreen.styles';
 // GO LIVE — the app's master screen and its launch tab.
 //
 // Everything needed to start a broadcast is decided here, over a live camera
-// preview, so the common path is: open app -> see the shot -> tap. Sport,
-// orientation and destination are the only three decisions, and each is a
-// single tap on this screen rather than a step in a wizard.
+// preview. The camera is first; the first decision is WHICH GAME. Until that
+// tap, the scoring remote and the destination strip stay off — they only make
+// sense once a sport is on the board. After the pick, destination and scoring
+// appear together, still one tap each rather than a wizard.
 //
 // THE RULE THIS SCREEN NOW KEEPS: the button says GO LIVE, so it goes live.
 //
@@ -225,15 +228,26 @@ const SCORE_SLIDE = {
   easing: ReEasing.bezier(0.22, 1, 0.36, 1),
 };
 
+// Button fills sit a step darker than the serve accents — same hue, less
+// neon — so a pair of 48pt keys does not light the bottom of the shot.
+const TEAM_BTN = {A: '#1A5A94', B: '#1A6B42'};
+const TEAM_ACCENT = {A: '#4DABF7', B: '#22C55E'};
+
 function PreviewScoreBar({
   teamA,
   teamB,
+  logoA,
+  logoB,
+  sport,
   display,
   score,
   isRally,
   onAward,
   onMinus,
   canRemove,
+  onChangeName,
+  onPickCrest,
+  onNameFocusChange,
   onUndo,
   canUndo,
   onRedo,
@@ -314,33 +328,47 @@ function PreviewScoreBar({
           <View style={styles.scoreTeams}>
             <PreviewScoreSide
               name={teamA}
+              fallback="TEAM A"
+              crest={logoA}
+              placeholderCrest={getPlaceholderCrest(sport, 0)}
               point={display.pointsA}
               meta={
                 isRally
                   ? `Games ${score.setsA}`
                   : `G ${score.gamesA} · S ${score.setsA}`
               }
-              tint="#4DABF7"
+              accent={TEAM_ACCENT.A}
+              btnFill={TEAM_BTN.A}
               serving={score.servingTeam === 'A'}
               disabled={!!score.matchOver}
               onPlus={() => onAward('A')}
               onMinus={() => onMinus('A')}
               minusDisabled={!canRemove.A}
+              onChangeName={v => onChangeName('A', v)}
+              onPickCrest={() => onPickCrest('A')}
+              onNameFocusChange={onNameFocusChange}
             />
             <PreviewScoreSide
               name={teamB}
+              fallback="TEAM B"
+              crest={logoB}
+              placeholderCrest={getPlaceholderCrest(sport, 1)}
               point={display.pointsB}
               meta={
                 isRally
                   ? `Games ${score.setsB}`
                   : `G ${score.gamesB} · S ${score.setsB}`
               }
-              tint="#22C55E"
+              accent={TEAM_ACCENT.B}
+              btnFill={TEAM_BTN.B}
               serving={score.servingTeam === 'B'}
               disabled={!!score.matchOver}
               onPlus={() => onAward('B')}
               onMinus={() => onMinus('B')}
               minusDisabled={!canRemove.B}
+              onChangeName={v => onChangeName('B', v)}
+              onPickCrest={() => onPickCrest('B')}
+              onNameFocusChange={onNameFocusChange}
             />
           </View>
         </Reanimated.View>
@@ -351,28 +379,96 @@ function PreviewScoreBar({
 
 function PreviewScoreSide({
   name,
+  fallback,
+  crest,
+  placeholderCrest,
   point,
   meta,
-  tint,
+  accent,
+  btnFill,
   serving,
   disabled,
   onPlus,
   onMinus,
   minusDisabled,
+  onChangeName,
+  onPickCrest,
+  onNameFocusChange,
 }) {
+  const [renaming, setRenaming] = useState(false);
+  const crestUri = crest || placeholderCrest;
+
+  const finishRename = () => {
+    const next = String(name || '').trim() || fallback;
+    if (next !== name) onChangeName(next);
+    setRenaming(false);
+    onNameFocusChange?.(false);
+  };
+
   return (
-    <View style={[styles.scoreSide, serving && styles.scoreSideOn]}>
-      <View style={styles.scoreSideHead}>
-        <Text style={styles.scoreName} numberOfLines={1}>
-          {name}
-        </Text>
+    <View style={[styles.scoreSide, serving && {borderColor: accent}]}>
+      <View style={styles.scoreIdentity}>
+        <TouchableOpacity
+          onPress={onPickCrest}
+          activeOpacity={0.8}
+          hitSlop={{top: 4, bottom: 4, left: 4, right: 4}}
+          accessibilityRole="button"
+          accessibilityLabel={`Change ${name} crest`}
+          style={styles.scoreCrest}>
+          {crestUri ? (
+            <Image source={{uri: crestUri}} resizeMode="cover" style={styles.scoreCrestImg} />
+          ) : (
+            <Text style={styles.scoreCrestInitial}>
+              {(name || fallback).charAt(0)}
+            </Text>
+          )}
+        </TouchableOpacity>
+        <View style={styles.scoreIdentityText}>
+          <View style={styles.scoreNameRow}>
+            {renaming ? (
+              <TextInput
+                value={name}
+                onChangeText={onChangeName}
+                onFocus={() => onNameFocusChange?.(true)}
+                onBlur={finishRename}
+                onSubmitEditing={finishRename}
+                autoFocus
+                selectTextOnFocus
+                returnKeyType="done"
+                maxLength={18}
+                underlineColorAndroid="transparent"
+                placeholder={fallback}
+                placeholderTextColor="#8A97A5"
+                style={styles.scoreNameInput}
+                accessibilityLabel={`${fallback} name`}
+              />
+            ) : (
+              <Text style={styles.scoreName} numberOfLines={1}>
+                {name}
+              </Text>
+            )}
+            <TouchableOpacity
+              onPress={() => (renaming ? finishRename() : setRenaming(true))}
+              hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={renaming ? `Save ${fallback} name` : `Edit ${name}`}
+              style={styles.scoreEditBtn}>
+              {renaming ? (
+                <CheckIcon size={12} color="#4DABF7" strokeWidth={2.6} />
+              ) : (
+                <EditIcon size={12} color="#8A97A5" strokeWidth={2.2} />
+              )}
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.scoreMeta} numberOfLines={1}>
+            {meta}
+          </Text>
+        </View>
         <Text style={styles.scorePoint} numberOfLines={1}>
           {String(point ?? 0)}
         </Text>
       </View>
-      <Text style={styles.scoreMeta} numberOfLines={1}>
-        {meta}
-      </Text>
       <View style={styles.scoreBtns}>
         <TouchableOpacity
           onPress={onMinus}
@@ -380,8 +476,8 @@ function PreviewScoreSide({
           activeOpacity={0.75}
           accessibilityRole="button"
           accessibilityLabel={`Remove last point from ${name}`}
-          style={[styles.scoreBtn, {backgroundColor: tint}, minusDisabled && styles.scoreBtnOff]}>
-          <MinusIcon size={18} color="#FFFFFF" />
+          style={[styles.scoreBtn, {backgroundColor: btnFill}, minusDisabled && styles.scoreBtnOff]}>
+          <MinusIcon size={22} color="#FFFFFF" strokeWidth={2.6} />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={onPlus}
@@ -389,8 +485,8 @@ function PreviewScoreSide({
           activeOpacity={0.75}
           accessibilityRole="button"
           accessibilityLabel={`Add point to ${name}`}
-          style={[styles.scoreBtn, {backgroundColor: tint}, disabled && styles.scoreBtnOff]}>
-          <PlusIcon size={18} color="#FFFFFF" />
+          style={[styles.scoreBtn, {backgroundColor: btnFill}, disabled && styles.scoreBtnOff]}>
+          <PlusIcon size={22} color="#FFFFFF" strokeWidth={2.6} />
         </TouchableOpacity>
       </View>
     </View>
@@ -398,11 +494,10 @@ function PreviewScoreSide({
 }
 
 /**
- * Swipe coach mark on the viewfinder: a curved arrow pointing at the
- * overlays pane (left of LIVE) and the line that names the gesture. Lives
- * inside the LIVE pane so it travels with the peek rather than covering the
- * tiles the peek is there to show. Never interactive — a tap through it is
- * tap-to-focus, the same as the rest of the shot.
+ * Swipe coach mark on the viewfinder: a quiet pill pointing at the overlays
+ * pane (left of LIVE). Lives inside the LIVE pane so it travels with the peek
+ * rather than covering the tiles the peek is there to show. Never interactive
+ * — a tap through it is tap-to-focus, the same as the rest of the shot.
  */
 function OverlaySwipeHint({opacity, nudge}) {
   return (
@@ -410,32 +505,14 @@ function OverlaySwipeHint({opacity, nudge}) {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.swipeHint,
-        {opacity, transform: [{translateX: nudge}]},
-      ]}>
-      <Text style={styles.swipeHintText}>Swipe to add overlays</Text>
-      <Svg width={108} height={58} viewBox="0 0 108 58">
-        {/* Shaft ends travelling left; the head sits on that tangent so the
-            tip is a continuation of the curve rather than a chevron the
-            line T-bones into. */}
-        <Path
-          d="M96 11 C 42 2, 58 43, 32 43"
-          stroke="rgba(0,0,0,0.55)"
-          strokeWidth={5}
-          fill="none"
-          strokeLinecap="butt"
-        />
-        <Path d="M9 43 L32 28 L32 58 Z" fill="rgba(0,0,0,0.55)" />
-        <Path
-          d="M96 11 C 42 2, 58 43, 32 43"
-          stroke="#FFFFFF"
-          strokeWidth={2.4}
-          fill="none"
-          strokeLinecap="butt"
-        />
-        <Path d="M12 43 L32 31 L32 55 Z" fill="#FFFFFF" />
-      </Svg>
+      style={[styles.swipeHint, {opacity}]}>
+      <Animated.View style={{transform: [{translateX: nudge}]}}>
+        <ChevronLeftIcon size={16} color="#F5F8FB" strokeWidth={2.4} />
+      </Animated.View>
+      <View>
+        <Text style={styles.swipeHintKicker}>Swipe left</Text>
+        <Text style={styles.swipeHintText}>Overlays</Text>
+      </View>
     </Animated.View>
   );
 }
@@ -523,6 +600,10 @@ export default function GoLiveScreen({navigation}) {
   const [cameraDenied, setCameraDenied] = useState(false);
   const [permsGranted, setPermsGranted] = useState(true);
   const [sport, setSport] = useState('padel');
+  // Restored last-used sport is a seed, not a choice. The remote and dest
+  // strip wait for an explicit tap this session so opening the app is always
+  // "pick the game", not last Saturday's padel remote over today's tennis.
+  const [sportChosen, setSportChosen] = useState(false);
   // Format MODE: 'auto' (PRISM-style — the broadcast matches how the phone is
   // physically held at go-live) or an explicit orientation override.
   const [formatMode, setFormatMode] = useState('auto');
@@ -944,8 +1025,9 @@ export default function GoLiveScreen({navigation}) {
   // without covering the graphic being edited. The tab bar is behind the
   // keyboard in that window, so padding uses keyboard height instead.
   const [keyboardH, setKeyboardH] = useState(0);
+  const [nameFocused, setNameFocused] = useState(false);
   useEffect(() => {
-    if (!editing) {
+    if (!editing && !nameFocused) {
       setKeyboardH(0);
       return undefined;
     }
@@ -957,13 +1039,18 @@ export default function GoLiveScreen({navigation}) {
       a.remove();
       b.remove();
     };
-  }, [editing]);
+  }, [editing, nameFocused]);
   // Nothing to edit once the last graphic is removed (the picker is a swipe
   // away and the stack is filtered when the sport changes), and a mode with no
   // subject is a panel of spent buttons.
   useEffect(() => {
     if (!pickedOverlays.length) setEditing(false);
   }, [pickedOverlays.length]);
+  useEffect(() => {
+    if (placing && !pickedOverlays.some(o => o.instanceId === placing)) {
+      setPlacing(pickedOverlays.length === 1 ? pickedOverlays[0].instanceId : null);
+    }
+  }, [pickedOverlays, placing]);
   const endEditing = useCallback(() => {
     setEditing(false);
     setPlacing(null);
@@ -992,6 +1079,7 @@ export default function GoLiveScreen({navigation}) {
   // one is selected regardless of how many are already on the stack.
   const beginEditing = useCallback((instanceId) => {
     setEditing(true);
+    setNameFocused(false);
     // The PRO strip is manual CAMERA control and it lives in the panel edit
     // mode takes over. Closed rather than hidden: its own button goes with the
     // rail, so a strip left open would be a tier of controls in the panel with
@@ -1342,6 +1430,11 @@ export default function GoLiveScreen({navigation}) {
   // an untouched quick start still takes the sport's own defaults; the keys are
   // the ones the sport's engine reads (scoring/index.js#formatControls).
   const [scoring, setScoring] = useState({});
+  const [teamA, setTeamA] = useState('TEAM A');
+  const [teamB, setTeamB] = useState('TEAM B');
+  const [logoA, setLogoA] = useState(null);
+  const [logoB, setLogoB] = useState(null);
+  const [crestPicker, setCrestPicker] = useState(null);
   const gameControls = useMemo(() => formatControls(sport), [sport]);
   const lengthKey = matchLengthKey(sport);
   const lengthValue = scoring[lengthKey] ?? formatValue(sport, scoring, lengthKey) ?? 2;
@@ -1381,20 +1474,19 @@ export default function GoLiveScreen({navigation}) {
       board: previewBoard,
       display: previewDisplay,
       score: previewScore,
-      teamA: 'TEAM A',
-      teamB: 'TEAM B',
+      teamA,
+      teamB,
+      logoA,
+      logoB,
     }),
-    [sport, previewBoard, previewDisplay, previewScore],
+    [sport, previewBoard, previewDisplay, previewScore, teamA, teamB, logoA, logoB],
   );
 
   const pickerHeader = useMemo(
     () => (
       <View style={styles.pickerHead}>
         <Text style={styles.paneTitle}>Overlays</Text>
-        <Text style={styles.paneSub}>
-          Tap to add or remove. Everything you pick is burned into the
-          broadcast from the first frame.
-        </Text>
+        <Text style={styles.paneSub}>Tap to add. Tap again to remove.</Text>
       </View>
     ),
     [],
@@ -1663,13 +1755,20 @@ export default function GoLiveScreen({navigation}) {
 
   const configured = !!destination;
   const checking = destinations === undefined;
-  // Dest logos live IN the tab bar. Offer them only on the live viewfinder
-  // once we know nothing is connected — showing them then collapsing after
-  // the dest check would flash a strip on every visit that already has one.
+  // Dest logos live IN the tab bar. Offer them only AFTER the game is picked
+  // and only on the live viewfinder once we know nothing is connected —
+  // showing them then collapsing after the dest check would flash a strip on
+  // every visit that already has one.
   const destStripOpen =
-    isFocused && !checking && !configured && !editing && page === PAGE_LIVE;
-  // Always on: the scoring strip lives here (operator chrome above the tabs),
-  // and GO LIVE / the inspector join it when they have something to say.
+    isFocused &&
+    sportChosen &&
+    !checking &&
+    !configured &&
+    !editing &&
+    page === PAGE_LIVE;
+  // Always on: game picker first, then the scoring remote (operator chrome
+  // above the tabs). GO LIVE / the inspector join it when they have something
+  // to say.
   const showLivePanel = true;
 
   // One caption under the broadcast title: where it goes and how it's shared.
@@ -1743,6 +1842,7 @@ export default function GoLiveScreen({navigation}) {
 
   const pickSport = useCallback(id => {
     setSport(id);
+    setSportChosen(true);
     setViewfinderPref('sport', id);
   }, []);
 
@@ -1934,9 +2034,8 @@ export default function GoLiveScreen({navigation}) {
   }, [titleDraft]);
 
   // Everything the live screen needs, assembled here rather than collected by a
-  // form. Mirrors the payload StreamSetupScreen builds, minus the fields that
-  // only a template or the advanced form can supply (teams, sponsors, custom
-  // overlay stacks) — those default sensibly and stay editable live.
+  // form. Team names and crests come from the scoring remote on this screen;
+  // sponsors and the rest stay on Advanced / the hub.
   const buildStreamParams = useCallback(
     ({rtmpUrl, watchUrl}) => ({
       rtmpUrl,
@@ -1952,8 +2051,10 @@ export default function GoLiveScreen({navigation}) {
         secondaryUrls: [],
       },
       broadcastTitle: shownTitle,
-      teamA: 'TEAM A',
-      teamB: 'TEAM B',
+      teamA,
+      teamB,
+      teamALogoUrl: logoA,
+      teamBLogoUrl: logoB,
       sport,
       streamType: 'sports',
       platform: destination?.platform.id,
@@ -1979,7 +2080,7 @@ export default function GoLiveScreen({navigation}) {
       // for a second press of a button the user already pressed here.
       autoStart: true,
     }),
-    [dims, targetBitrate, fps, adaptive, recordLocally, shownTitle, sport, destination, prefs, pickedOverlays, scoring],
+    [dims, targetBitrate, fps, adaptive, recordLocally, shownTitle, sport, destination, prefs, pickedOverlays, scoring, teamA, teamB, logoA, logoB],
   );
 
   const handleGoLive = useCallback(async () => {
@@ -2067,9 +2168,13 @@ export default function GoLiveScreen({navigation}) {
         // to the full form does not quietly discard them.
         overlays: pickedOverlays,
         scoringConfig: Object.keys(scoring).length ? scoring : undefined,
+        teamA,
+        teamB,
+        teamALogoUrl: logoA,
+        teamBLogoUrl: logoB,
       },
     });
-  }, [navigation, sport, dims, targetBitrate, fps, adaptive, destination, pickedOverlays, scoring]);
+  }, [navigation, sport, dims, targetBitrate, fps, adaptive, destination, pickedOverlays, scoring, teamA, teamB, logoA, logoB]);
 
   // Press feedback, as a squash rather than a dim. Scale reads the same on
   // the amber destination button and the red GO LIVE.
@@ -2221,14 +2326,9 @@ export default function GoLiveScreen({navigation}) {
             setPagerMoving(false);
           }}>
           {/* ── LEFT: overlays, over the live feed ──
-              THE LIBRARY ITSELF, not a way to reach it. This pane used to be
-              the layer editor with an "Add overlay" button that opened the
-              library in a modal on top of it, which meant the graphics — the
-              thing being chosen — sat two taps behind a menu, and the first
-              thing a new operator saw was an empty list. Tapping a tile adds,
-              tapping it again removes, and WHERE each one sits is the next step
-              rather than a set of anchor chips: Preview puts them on the actual
-              shot to be dragged. See overlays/OverlayPicker.js. */}
+              THE LIBRARY ITSELF, not a way to reach it. Tapping a tile adds
+              it to the shot (and opens placement); tapping an added tile
+              removes it. See overlays/OverlayPicker.js. */}
           <View style={[styles.pane, {width: pageW}]}>
             {!panesReady ? null : (
             <View style={[styles.paneBody, {paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE + insets.bottom + 10}]}>
@@ -2244,45 +2344,6 @@ export default function GoLiveScreen({navigation}) {
               ) : (
                 pickerHeader
               )}
-              {/* The way from WHICH to WHERE. Pinned under the grid rather than
-                  scrolling with it: it is the step after browsing, and an
-                  operator who has just added a board should not have to scroll
-                  43 tiles back to find it. It goes to the VIEWFINDER, which is
-                  both where the graphics now are and where the next swipe
-                  leads — a button and a gesture that land somewhere different
-                  would be two ways forward, not one. Disabled with a reason on
-                  it when the stack is empty: the shot is still one swipe away,
-                  but there is nothing on it to place and a button should not
-                  promise otherwise. */}
-              <TouchableOpacity
-                // TURNS THE PAGE, NOTHING ELSE. It used to enter edit mode on
-                // the way, on the reasoning that a button saying "place" should
-                // arrive able to place. By request that is wrong: EDIT is a mode
-                // of the viewfinder and the pencil is the only thing that opens
-                // it, so arriving from here with a graphic already picked up —
-                // the panel replaced, the rail gone — is the screen deciding
-                // something the operator did not ask for. They came to SEE the
-                // graphics on the shot; moving them is a second decision, and it
-                // has its own button. The label was changed to match rather than
-                // leaving the promise on it.
-                onPress={() => goToPage(PAGE_LIVE)}
-                disabled={!pickedOverlays.length}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  pickedOverlays.length
-                    ? `Show ${pickedOverlays.length} overlays on the shot`
-                    : 'Add an overlay to see it on the shot'
-                }
-                accessibilityState={{disabled: !pickedOverlays.length}}
-                style={[styles.previewCta, !pickedOverlays.length && styles.previewCtaOff]}>
-                <LayersIcon size={18} color="#FFFFFF" />
-                <Text style={styles.previewCtaText}>
-                  {pickedOverlays.length
-                    ? `Show on the shot (${pickedOverlays.length})`
-                    : 'Add an overlay to see it'}
-                </Text>
-              </TouchableOpacity>
             </View>
             )}
           </View>
@@ -2539,9 +2600,10 @@ export default function GoLiveScreen({navigation}) {
                 ui/FrostedPanel.js.
 
                 Unset destinations no longer live here: the tab bar grows and
-                holds the logos. This panel still sits above the tabs so the
-                scoring controls (and GO LIVE / the inspector) stay on the
-                shot as frosted chrome — never burned into the stream. */}
+                holds the logos, but only after a game is picked. Until then
+                this panel is the sport picker. After the pick it holds the
+                scoring remote (and GO LIVE / the inspector) as frosted
+                chrome — never burned into the stream. */}
             {showLivePanel ? (
             <FrostedPanel
               tone="dark"
@@ -2580,17 +2642,28 @@ export default function GoLiveScreen({navigation}) {
                   context={overlayPreviewContext}
                   docked
                 />
+              ) : !sportChosen ? (
+                <GamePicker sports={sports} onSelect={pickSport} />
               ) : (
                 <>
                   <PreviewScoreBar
-                    teamA="TEAM A"
-                    teamB="TEAM B"
+                    teamA={teamA}
+                    teamB={teamB}
+                    logoA={logoA}
+                    logoB={logoB}
+                    sport={sport}
                     display={previewDisplay}
                     score={previewScore}
                     isRally={isRally}
                     onAward={awardPoint}
                     onMinus={removeLastPointFor}
                     canRemove={canRemovePoint}
+                    onChangeName={(side, value) => {
+                      if (side === 'A') setTeamA(value);
+                      else setTeamB(value);
+                    }}
+                    onPickCrest={setCrestPicker}
+                    onNameFocusChange={setNameFocused}
                     onUndo={undoPreviewScore}
                     canUndo={canUndoPreview}
                     onRedo={redoPreviewScore}
@@ -3039,6 +3112,19 @@ export default function GoLiveScreen({navigation}) {
         onSave={saveConfigDestination}
       />
 
+      <MediaPickerSheet
+        visible={crestPicker !== null}
+        onClose={() => setCrestPicker(null)}
+        category="crest"
+        title={`${crestPicker === 'B' ? teamB : teamA} crest`}
+        selectedUrl={crestPicker === 'B' ? logoB : logoA}
+        onSelect={item => {
+          if (crestPicker === 'A') setLogoA(item.url);
+          else if (crestPicker === 'B') setLogoB(item.url);
+          setCrestPicker(null);
+        }}
+      />
+
     </View>
   );
 }
@@ -3329,6 +3415,37 @@ function FormatControl({label, note, options, selected, onSelect}) {
         />
       )}
     </ControlRow>
+  );
+}
+
+/** First decision on the Camera tab. Caption + sport tiles, same shape as
+ *  the dest strip that appears after a pick — a quiet label over a row of
+ *  named glyphs. Nothing is selected: last-used sport is a seed, not a
+ *  choice, so opening the app is always "pick the game". */
+function GamePicker({sports, onSelect}) {
+  return (
+    <View
+      style={styles.gamePick}
+      accessibilityRole="radiogroup"
+      accessibilityLabel="What are you playing">
+      <Text style={styles.gamePickLabel}>What are you playing</Text>
+      <View style={styles.gamePickRail}>
+        {sports.map(sp => (
+          <TouchableOpacity
+            key={sp.id}
+            onPress={() => onSelect(sp.id)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={sp.label}
+            style={styles.gamePickTile}>
+            <SportGlyph sport={sp.id} size={26} color="#C5CFD9" />
+            <Text style={styles.gamePickTileLabel} numberOfLines={2}>
+              {sp.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
   );
 }
 
